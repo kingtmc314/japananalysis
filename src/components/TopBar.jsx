@@ -266,10 +266,10 @@ export default function TopBar({
                   <span>🔍 {isZh ? '搜尋全國鐵路・高速・海空路線' : 'Search All JP Rail & Corridors'}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'journey' ? 'active' : ''}`} onClick={() => runNavAction(onOpenJourneyPlanner)}>
-                  <span>🚄 {isZh ? '新幹線 / 航空 / 高速 車程計算' : 'Shinkansen / Air / Drive Planner'}</span>
+                  <span>🧭 {isZh ? '日本乘換案內 Pro (早・安・楽)' : 'Japan Norikae Annai Pro'}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${overlays?.live_trains ? 'active' : ''}`} onClick={() => toggleOverlay('live_trains')}>
-                  <span>🚅 {isZh ? '新幹線實時動態列車位置' : 'Live Shinkansen Trains'}</span>
+                  <span>🌐 {isZh ? '全交通實時動態 (鐵路/巴士/船/機)' : 'All-System Live Transit'}</span>
                   <span className={`nav-dropdown-badge ${overlays?.live_trains ? 'on' : ''}`}>{overlays?.live_trains ? 'ON' : 'OFF'}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'expressways' ? 'active' : ''}`} onClick={() => runNavAction(onOpenExpresswaysDrawer)}>

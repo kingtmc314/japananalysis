@@ -512,7 +512,10 @@ export function getRailLineProfile(line, explicitCategory = null) {
   }
 
   // Curated Urban / Limited Express lines
-  const urb = (line?.code && URBAN_BY_CODE[line.code]) || URBAN_RAIL_LINES.find((u) => u.code === line?.code);
+  const lineTargetName = line?.n || line?.zh || '';
+  const urb =
+    (line?.code && URBAN_BY_CODE[line.code]) ||
+    URBAN_RAIL_LINES.find((u) => u.code === line?.code || (lineTargetName && u.zh === lineTargetName));
   if (urb || cat === 'urban_rail') {
     const name = urb?.zh || line?.zh || line?.n || '';
     const isAirport = /N'EX|Haruka|Airport|空港/i.test(name);
@@ -542,7 +545,10 @@ export function getRailLineProfile(line, explicitCategory = null) {
     };
   }
 
-  const lx = (line?.id && LIMEXP_BY_ID[line.id]) || null;
+  const lx =
+    (line?.id && LIMEXP_BY_ID[line.id]) ||
+    (lineTargetName && JP_LIMITED_EXPRESS.find((x) => x.zh === lineTargetName)) ||
+    null;
   if (lx || cat === 'limited_express') {
     return {
       categoryKey: 'jr',
@@ -863,6 +869,34 @@ export function getOrderedStationsForLine(line, allStationsData) {
     ordered.push(sortedAxis[best]);
   }
   return ordered;
+}
+
+export function findNearestStationOnLine(orderedStations, lat, lng) {
+  if (!orderedStations?.length) return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    const midIdx = Math.floor(orderedStations.length / 2);
+    return { station: orderedStations[midIdx], idx: midIdx, distKm: null };
+  }
+  let bestIdx = -1;
+  let bestKm = Infinity;
+  for (let i = 0; i < orderedStations.length; i++) {
+    const st = orderedStations[i];
+    if (!Number.isFinite(st?.lat) || !Number.isFinite(st?.lng)) continue;
+    const d = haversineKm([lat, lng], [st.lat, st.lng]);
+    if (d < bestKm) {
+      bestKm = d;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx < 0) {
+    const midIdx = Math.floor(orderedStations.length / 2);
+    return { station: orderedStations[midIdx], idx: midIdx, distKm: null };
+  }
+  return {
+    station: orderedStations[bestIdx],
+    idx: bestIdx,
+    distKm: Math.round(bestKm * 10) / 10,
+  };
 }
 
 export function buildTrainRouteStops({
@@ -1892,6 +1926,112 @@ export function buildStationTimetable({
   return { jst, lines: linesOut, unifiedDepartures };
 }
 
+function formatPopupDest(dest, isZh = true) {
+  const s = String(dest || '').trim();
+  if (!s) return '';
+  if (!isZh) return s;
+  if (/(方面|方向|外回り|内回り|）|行)$/.test(s)) return s;
+  return `${s}行`;
+}
+
+export function collectPopupDepartures(timetable, limit = 4) {
+  const lines = timetable?.lines || [];
+  if (!lines.length) return [];
+  const guaranteed = [];
+  const extras = [];
+  lines.forEach((ln) => {
+    const cleanLn = (ln.lineName || '').replace('新幹線', '');
+    (ln.directions || []).forEach((dir) => {
+      const deps = dir.departures || [];
+      deps.forEach((dep, dIdx) => {
+        const entry = {
+          ...dep,
+          lineName: dep.lineName || ln.lineName,
+          lineShort: dep.lineShort || cleanLn,
+          lineColor: dep.lineColor || ln.color,
+          alertStatus: dep.alertStatus || ln.alertStatus,
+        };
+        if (dIdx === 0) guaranteed.push(entry);
+        else if (dIdx === 1) extras.push(entry);
+      });
+    });
+  });
+
+  const cmp = (a, b) => {
+    const na = a.isNextDay ? 1 : 0;
+    const nb = b.isNextDay ? 1 : 0;
+    if (na !== nb) return na - nb;
+    const wa = a.waitMin ?? a.depMin ?? 9999;
+    const wb = b.waitMin ?? b.depMin ?? 9999;
+    if (wa !== wb) return wa - wb;
+    return (a.depMin ?? 9999) - (b.depMin ?? 9999);
+  };
+
+  guaranteed.sort(cmp);
+  extras.sort(cmp);
+  const picked = [...guaranteed, ...extras.slice(0, Math.max(0, limit - guaranteed.length))];
+  picked.sort(cmp);
+  return picked.slice(0, limit);
+}
+
+function renderPopupTimetableHtml({
+  timetable,
+  headerLabelZh = '最近班次預告',
+  headerLabelEn = 'Next Departures',
+  isZh = true,
+  limit = 4,
+}) {
+  const topDeps = collectPopupDepartures(timetable, limit);
+  if (!topDeps.length) return '';
+  const jst = timetable?.jst || getJstNow();
+
+  const rowsHtml = topDeps
+    .map((dep) => {
+      const rowColor = dep.lineColor || dep.serviceColor || '#0b5cab';
+      const rowTextColor = getContrastTextColor(rowColor);
+      const platTextColor = getContrastTextColor(rowColor) === '#0f172a' ? '#334155' : rowColor;
+      const platNum = String(dep.platform || '').replace(/番線$/, '');
+      const platLabel = platNum ? (isZh ? `${platNum}番` : `P${platNum}`) : '';
+      const isSusp = dep.alertStatus === 'suspended';
+      const isDel = dep.alertStatus === 'delayed';
+      const etaTxt = dep.isNextDay
+        ? isZh
+          ? '明首班'
+          : 'Next'
+        : isSusp
+        ? isZh
+          ? '停駛'
+          : 'Susp.'
+        : isDel
+        ? isZh
+          ? '延誤'
+          : 'Delay'
+        : dep.waitMin <= 1
+        ? isZh
+          ? '即將進站'
+          : 'Due'
+        : `${dep.waitMin}分`;
+      const destLabel = formatPopupDest(dep.destination, isZh);
+
+      return `<div class="popup-tt-row">
+        <span class="popup-tt-badge" style="background:${escHtml(rowColor)};color:${escHtml(rowTextColor)};" title="${escHtml(dep.lineName || '')}">${escHtml(dep.trainLabel || dep.service)}</span>
+        <span class="popup-tt-dest" title="${escHtml(destLabel)}">${escHtml(destLabel)}</span>
+        ${platLabel ? `<span class="popup-tt-plat num" style="border-color:${escHtml(rowColor)};color:${escHtml(platTextColor)};">${escHtml(platLabel)}</span>` : '<span></span>'}
+        <span class="popup-tt-time num">${escHtml(dep.timeStr)}</span>
+        <span class="popup-tt-eta num${(isSusp || isDel) && !dep.isNextDay ? ' delayed' : ''}">${escHtml(etaTxt)}</span>
+      </div>`;
+    })
+    .join('');
+
+  return `<div class="popup-tt-box">
+    <div class="popup-tt-hdr">
+      <span>🕐 ${escHtml(isZh ? headerLabelZh : headerLabelEn)}</span>
+      <span class="num">JST ${escHtml(jst.timeStr)}</span>
+    </div>
+    ${rowsHtml}
+  </div>`;
+}
+
 export function buildLinePopupHtml({
   name,
   operator,
@@ -1902,6 +2042,8 @@ export function buildLinePopupHtml({
   profile,
   terminiZh = '',
   alerts = [],
+  timetable = null,
+  nearestStation = null,
   isZh = true,
 }) {
   const hasSuspended = alerts.some((a) => a.severity === 'suspended');
@@ -1914,8 +2056,20 @@ export function buildLinePopupHtml({
 
   const svcNames = (profile?.services || []).slice(0, 3).map((s) => s.short).join('・');
   const textColor = getContrastTextColor(color);
+  const nearName = nearestStation?.name
+    ? String(nearestStation.name).endsWith('駅')
+      ? nearestStation.name
+      : `${nearestStation.name}駅`
+    : '';
+  const ttHtml = renderPopupTimetableHtml({
+    timetable,
+    headerLabelZh: nearName ? `最近班次 · ${nearName}` : '最近班次預告',
+    headerLabelEn: nearestStation?.name ? `Next · ${nearestStation.nameEn || nearestStation.name}` : 'Next Departures',
+    isZh,
+    limit: 4,
+  });
 
-  return `<div style="min-width:230px;max-width:275px;font-family:Inter,'Noto Sans TC',sans-serif;">
+  return `<div style="min-width:240px;max-width:295px;font-family:Inter,'Noto Sans TC',sans-serif;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px;flex-wrap:wrap;">
       <div style="display:flex;align-items:center;gap:4px;min-width:0;">
         <span style="background:${escHtml(color)};color:${escHtml(textColor)};font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;white-space:nowrap;">${escHtml(categoryLabel)}</span>
@@ -1935,6 +2089,7 @@ export function buildLinePopupHtml({
       ${svcNames ? `<div><strong>${isZh ? '車種' : 'Types'}：</strong>${escHtml(svcNames)}</div>` : ''}
       ${profile?.firstTrain ? `<div><strong>${isZh ? '營運' : 'Hours'}：</strong>${escHtml(profile.firstTrain)} – ${escHtml(profile.lastTrain)}</div>` : ''}
     </div>
+    ${ttHtml}
   </div>`;
 }
 
@@ -1946,7 +2101,6 @@ export function buildStationPopupHtml({
   xfer = '',
   isZh = true,
 }) {
-  const jst = timetable?.jst || getJstNow();
   const lines = timetable?.lines || [];
   const cleanName = String(name || '').endsWith('駅') ? name : `${name}駅`;
 
@@ -1966,44 +2120,15 @@ export function buildStationPopupHtml({
     })
     .join(' ');
 
-  // Collect next 3 imminent departures across served lines/directions
-  const imminent = [];
-  lines.forEach((ln) => {
-    ln.directions.forEach((dir) => {
-      const nextDep = dir.departures?.[0];
-      if (!nextDep) return;
-      imminent.push({
-        lineName: ln.lineName.replace('新幹線', ''),
-        lineColor: ln.color,
-        ...nextDep,
-      });
-    });
+  const ttHtml = renderPopupTimetableHtml({
+    timetable,
+    headerLabelZh: '最近班次預告',
+    headerLabelEn: 'Next Departures',
+    isZh,
+    limit: 4,
   });
-  imminent.sort((a, b) => (a.waitMin ?? 9999) - (b.waitMin ?? 9999));
-  const topDeps = imminent.slice(0, 3);
 
-  const ttRowsHtml = topDeps
-    .map((dep) => {
-      const etaTxt =
-        dep.isNextDay
-          ? isZh
-            ? '明首班'
-            : 'Next'
-          : dep.waitMin <= 1
-          ? isZh
-            ? '即將進站'
-            : 'Due'
-          : `${dep.waitMin}分`;
-      return `<div class="popup-tt-row">
-        <span class="popup-tt-badge" style="background:${escHtml(dep.lineColor || dep.serviceColor)};color:${escHtml(getContrastTextColor(dep.lineColor || dep.serviceColor))};">${escHtml(dep.trainLabel || dep.service)}</span>
-        <span class="popup-tt-dest">${escHtml(dep.destination)}</span>
-        <span class="popup-tt-time num">${escHtml(dep.timeStr)}</span>
-        <span class="popup-tt-eta num">${escHtml(etaTxt)}</span>
-      </div>`;
-    })
-    .join('');
-
-  return `<div style="min-width:235px;max-width:280px;font-family:Inter,'Noto Sans TC',sans-serif;">
+  return `<div style="min-width:240px;max-width:295px;font-family:Inter,'Noto Sans TC',sans-serif;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
       <div style="font-size:14px;font-weight:800;color:#0f172a;">🚉 ${escHtml(cleanName)}${nameEn ? ` <span style="font-size:11px;font-weight:500;color:#64748b;">${escHtml(nameEn)}</span>` : ''}</div>
       ${statusBadge}
@@ -2011,16 +2136,6 @@ export function buildStationPopupHtml({
     ${pills ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:5px 0;">${pills}${lines.length > 5 ? `<span style="font-size:10px;color:#64748b;">+${lines.length - 5}線</span>` : ''}</div>` : ''}
     ${operators.length > 0 ? `<div style="font-size:10.8px;color:#475569;">🏢 ${escHtml(operators.join(' · '))}</div>` : ''}
     ${xfer ? `<div style="font-size:10.8px;color:#334155;margin-top:2px;">🔄 ${escHtml(xfer)}</div>` : ''}
-    ${
-      topDeps.length > 0
-        ? `<div class="popup-tt-box">
-            <div class="popup-tt-hdr">
-              <span>🕐 ${isZh ? '即時發車預告' : 'Next Departures'}</span>
-              <span class="num">JST ${escHtml(jst.timeStr)}</span>
-            </div>
-            ${ttRowsHtml}
-          </div>`
-        : ''
-    }
+    ${ttHtml}
   </div>`;
 }

@@ -89,6 +89,9 @@ const DEFAULT_OVERLAYS = {
   events: false,
   outdoor_trails: false,
   sakura_koyo: false,
+  highway_buses: false,
+  domestic_flights: false,
+  city_water_transit: false,
 };
 
 const ALL_RAIL_CATS = ['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'lrt_tram', 'cable_ropeway', 'mono_other'];
@@ -142,6 +145,7 @@ export default function App() {
   const [showWeatherDrawer, setShowWeatherDrawer] = useState(false);
   const [showJourneyDrawer, setShowJourneyDrawer] = useState(false);
   const [journeyInitOrigin, setJourneyInitOrigin] = useState(null);
+  const [journeyInitDest, setJourneyInitDest] = useState(null);
   const [showRouteSearchDrawer, setShowRouteSearchDrawer] = useState(false);
   const [showExpresswaysDrawer, setShowExpresswaysDrawer] = useState(false);
   const [showAirportDrawer, setShowAirportDrawer] = useState(false);
@@ -273,7 +277,18 @@ export default function App() {
   const handleSetOverlays = useCallback((updater) => {
     setOverlays((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
-      if (!prev.live_trains && next.live_trains && !next.shinkansen && !next.all_railways) {
+      const hasAnyTransportOn = Boolean(
+        next.shinkansen ||
+          next.all_railways ||
+          next.cable_lrt_other ||
+          next.urban_rail ||
+          next.limited_express ||
+          next.highway_buses ||
+          next.domestic_flights ||
+          next.ferries ||
+          next.city_water_transit
+      );
+      if (!prev.live_trains && next.live_trains && !hasAnyTransportOn) {
         return { ...next, shinkansen: true };
       }
       return next;
@@ -286,6 +301,7 @@ export default function App() {
       overlays.cable_lrt_other ||
       overlays.urban_rail ||
       overlays.limited_express ||
+      showJourneyDrawer ||
       showRouteSearchDrawer ||
       Boolean(activeTrailOverlay?.lineName) ||
       Boolean(selectedStationId && poiExpanded) ||
@@ -298,6 +314,7 @@ export default function App() {
     overlays.cable_lrt_other,
     overlays.urban_rail,
     overlays.limited_express,
+    showJourneyDrawer,
     showRouteSearchDrawer,
     activeTrailOverlay,
     selectedStationId,
@@ -764,6 +781,10 @@ export default function App() {
               ensureAllRailLoaded();
               setActiveTrailOverlay({ segments: line.s, color: line.col, lineName: line.n, lineObj: line });
             }}
+            onOpenJourneyPlanner={() => {
+              closeAllDrawers();
+              setShowJourneyDrawer(true);
+            }}
             onOpenRouteSearch={() => {
               closeAllDrawers();
               setShowRouteSearchDrawer(true);
@@ -844,8 +865,36 @@ export default function App() {
                 if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
               }}
               onHighlightTrainRoute={handleHighlightTrainRoute}
-              onStartJourneyToPoi={() => {
+              onHighlightLiveVehicle={(veh) => {
+                if (!veh?.track?.length) return;
+                setActiveTrailOverlay({
+                  segments: [veh.track],
+                  color: veh.color || '#0284c7',
+                  lineName: veh.routeName || veh.zh,
+                  trainTitle: `${veh.serviceName || veh.zh}${veh.originName && veh.destName ? ` · ${veh.originName}→${veh.destName}` : ''}`,
+                });
+              }}
+              onStartJourneyToPoi={(targetPoi, role = 'dest') => {
+                const placeSeed =
+                  targetPoi && Number.isFinite(targetPoi.lat) && Number.isFinite(targetPoi.lng)
+                    ? {
+                        id: `poi_${targetPoi.id || targetPoi.zh}`,
+                        type: 'city',
+                        zh: targetPoi.zh || targetPoi.name || '',
+                        en: targetPoi.en || targetPoi.zh || '',
+                        sub: targetPoi.routeName || targetPoi.category || '',
+                        lat: targetPoi.lat,
+                        lng: targetPoi.lng,
+                      }
+                    : null;
                 closeAllDrawers();
+                if (role === 'origin') {
+                  setJourneyInitOrigin(placeSeed);
+                  setJourneyInitDest(null);
+                } else {
+                  setJourneyInitOrigin(null);
+                  setJourneyInitDest(placeSeed);
+                }
                 setShowJourneyDrawer(true);
               }}
               onClose={() => {
@@ -872,6 +921,7 @@ export default function App() {
               onFocusRailLine={handleFocusRailLine}
               onStartJourneyFromStation={(st) => {
                 closeAllDrawers();
+                setJourneyInitDest(null);
                 setJourneyInitOrigin({ id: `st_${st.id}` });
                 setShowJourneyDrawer(true);
               }}
@@ -920,9 +970,25 @@ export default function App() {
 
           {showJourneyDrawer && (
             <JourneyPlannerDrawer
+              isOpen={showJourneyDrawer}
               lang={lang}
               initialOrigin={journeyInitOrigin}
+              initialDest={journeyInitDest}
+              activeRoute={activeRouteOverlay}
+              onSelectRoute={(opt) => setActiveRouteOverlay(opt)}
               onSelectRouteOverlay={(opt) => setActiveRouteOverlay(opt)}
+              allStationsData={allStationsData}
+              allRailwaysData={allRailwaysData}
+              cityLive={cityLive}
+              userLocation={userLocation}
+              railAlerts={cityLive?.railAlerts || []}
+              onSelectRailStation={(st) => handleSelectRailStation(st, true)}
+              onSelectShinkansenStation={(id) => {
+                setOverlays((p) => ({ ...p, shinkansen: true }));
+                handleSelectShinkansenStation(id, true);
+                const st = SHINKANSEN_STATIONS[id];
+                if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
+              }}
               onClose={() => setShowJourneyDrawer(false)}
             />
           )}

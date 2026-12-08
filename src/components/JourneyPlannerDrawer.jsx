@@ -1,152 +1,1116 @@
-import { useMemo, useState } from 'react';
-import { ArrowLeftRight, Car, Compass, Plane, TrainFront, X } from 'lucide-react';
-import { JP_MAJOR_CITIES } from '../data/jpData';
-import { SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
-import { planJapanJourney } from '../utils/jpJourneyPlanner';
-import { formatJpy } from '../utils/metrics';
+import React, { useMemo, useState } from 'react';
+import {
+  buildPlaceIndex,
+  planJapanJourney,
+  searchPlaces,
+} from '../utils/jpJourneyPlanner';
+import { getJstNow } from '../utils/jpRailTimetable';
+
+const SAVED_STORAGE_KEY = 'jp_norikae_saved';
+const HISTORY_STORAGE_KEY = 'jp_norikae_history';
+
+function readStorageArray(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStorageArray(key, arr) {
+  try {
+    localStorage.setItem(key, JSON.stringify(arr.slice(0, 20)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function buildJstBaseDate(timeStr) {
+  const [hh, mm] = String(timeStr || '').split(':').map(Number);
+  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return new Date();
+  return new Date(Date.UTC(2026, 0, 15, hh - 9, mm, 0));
+}
+
+function formatDuration(mins, isZh) {
+  const m = Math.max(0, Math.round(mins || 0));
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  if (isZh) return h > 0 ? `${h}小時${rem}分` : `${rem}分`;
+  return h > 0 ? `${h}h ${rem}m` : `${rem}m`;
+}
+
+function findPlaceFuzzy(placeIndex, queries) {
+  if (!placeIndex?.length) return null;
+  for (const q of queries) {
+    const ql = String(q).toLowerCase();
+    const hit =
+      placeIndex.find((p) => p.zh.replace(/(駅|站)$/g, '').toLowerCase() === ql) ||
+      placeIndex.find((p) => (p.en || '').toLowerCase() === ql) ||
+      placeIndex.find((p) => p.searchKey.includes(ql));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function resolveSeedPlace(placeIndex, seed) {
+  if (!seed) return null;
+  if (Number.isFinite(seed.lat) && Number.isFinite(seed.lng) && seed.zh) return seed;
+  if (seed.id) {
+    return placeIndex.find((p) => p.id === seed.id || p.stId === seed.id) || null;
+  }
+  return null;
+}
+
+const POPULAR_PRESETS = [
+  { labelZh: '東京→新大阪', labelEn: 'Tokyo→Shin-Osaka', o: ['東京'], d: ['新大阪'] },
+  { labelZh: '東京→京都', labelEn: 'Tokyo→Kyoto', o: ['東京'], d: ['京都'] },
+  { labelZh: '新宿→鎌倉', labelEn: 'Shinjuku→Kamakura', o: ['新宿'], d: ['鎌倉', '大船', '横浜'] },
+  { labelZh: '大阪→三宮', labelEn: 'Osaka→Sannomiya', o: ['大阪', '新大阪'], d: ['三ノ宮', '神戸', '新神戸'] },
+  { labelZh: '博多→熊本', labelEn: 'Hakata→Kumamoto', o: ['博多'], d: ['熊本'] },
+  { labelZh: '札幌→新千歲機場', labelEn: 'Sapporo→CTS', o: ['札幌'], d: ['cts', '新千歳空港', '新千歲'] },
+];
+
+const PLACE_TYPE_BADGE = {
+  shk: { zh: '新幹線', en: 'SHK', cls: 'type-shk' },
+  osm: { zh: '車站', en: 'STN', cls: 'type-osm' },
+  airport: { zh: '機場', en: 'AIR', cls: 'type-air' },
+  city: { zh: '都市', en: 'CITY', cls: 'type-city' },
+};
+
+const MODE_OPTIONS = [
+  { key: 'shinkansen', zh: '新幹線', en: 'Shinkansen' },
+  { key: 'nozomi', zh: 'のぞみ/みずほ', en: 'Nozomi/Mizuho' },
+  { key: 'limitedExpress', zh: '特急列車', en: 'Ltd Express' },
+  { key: 'localRail', zh: 'JR/私鐵/地下鐵', en: 'Rail/Metro' },
+  { key: 'bus', zh: '高速巴士', en: 'Highway Bus' },
+  { key: 'flight', zh: '國內航線', en: 'Domestic Air' },
+  { key: 'ferry', zh: '渡輪', en: 'Ferry' },
+  { key: 'drive', zh: '自駕高速', en: 'Drive' },
+];
 
 export default function JourneyPlannerDrawer({
-  lang,
-  initialOrigin,
-  onSelectRouteOverlay,
+  isOpen = true,
   onClose,
+  lang = 'zh',
+  onSelectRoute,
+  onSelectRouteOverlay,
+  activeRoute,
+  initialOrigin = null,
+  initialDest = null,
+  allStationsData = null,
+  allRailwaysData = null,
+  userLocation = null,
+  railAlerts = [],
+  onSelectRailStation,
+  onSelectShinkansenStation,
 }) {
   const isZh = lang === 'zh';
+  const emitRoute = onSelectRoute || onSelectRouteOverlay;
+  const placeIndex = useMemo(() => buildPlaceIndex(allStationsData), [allStationsData]);
 
-  const places = useMemo(() => {
-    const map = new Map();
-    JP_MAJOR_CITIES.forEach((c) => {
-      map.set(c.id, { id: c.id, zh: c.zh, en: c.en, lat: c.lat, lng: c.lng });
+  const defaultOrigin = useMemo(
+    () => findPlaceFuzzy(placeIndex, ['東京']) || placeIndex[0] || null,
+    [placeIndex]
+  );
+  const defaultDest = useMemo(
+    () => findPlaceFuzzy(placeIndex, ['新大阪']) || placeIndex[5] || placeIndex[1] || null,
+    [placeIndex]
+  );
+
+  // Sync incoming POI seed props cleanly without synchronous setState in useEffect
+  const [originSel, setOriginSel] = useState({ seed: initialOrigin, touched: false, val: null });
+  const [destSel, setDestSel] = useState({ seed: initialDest, touched: false, val: null });
+  const [viaPlace, setViaPlace] = useState(null);
+  const [showVia, setShowVia] = useState(false);
+
+  const origin = useMemo(() => {
+    if (originSel.seed === initialOrigin && originSel.touched) return originSel.val;
+    return resolveSeedPlace(placeIndex, initialOrigin) || defaultOrigin;
+  }, [originSel, initialOrigin, defaultOrigin, placeIndex]);
+
+  const dest = useMemo(() => {
+    if (destSel.seed === initialDest && destSel.touched) return destSel.val;
+    return resolveSeedPlace(placeIndex, initialDest) || defaultDest;
+  }, [destSel, initialDest, defaultDest, placeIndex]);
+
+  // Input query overrides while typing; null => display current selected place name
+  const [activeField, setActiveField] = useState(null); // 'origin' | 'via' | 'dest' | null
+  const [queryOverrides, setQueryOverrides] = useState({ origin: null, via: null, dest: null });
+
+  const [timeMode, setTimeMode] = useState('depart'); // 'depart' | 'arrive' | 'first' | 'last'
+  const [timeStr, setTimeStr] = useState(() => getJstNow(new Date()).timeStr);
+  const [diaType, setDiaType] = useState(() => getJstNow(new Date()).dayType);
+  const [sortBy, setSortBy] = useState('fast'); // 'fast' | 'cheap' | 'easy'
+
+  const [showFilters, setShowFilters] = useState(false);
+  const [fareType, setFareType] = useState('ic'); // 'ic' | 'cash'
+  const [seatType, setSeatType] = useState('reserved'); // 'non_reserved' | 'reserved' | 'green'
+  const [jrPass, setJrPass] = useState(false);
+  const [walkSpeed, setWalkSpeed] = useState('normal'); // 'fast' | 'normal' | 'slow'
+  const [allowModes, setAllowModes] = useState({
+    shinkansen: true,
+    nozomi: true,
+    limitedExpress: true,
+    localRail: true,
+    bus: true,
+    flight: true,
+    ferry: true,
+    drive: true,
+  });
+
+  const [shiftSteps, setShiftSteps] = useState(0);
+  const [expandedRouteId, setExpandedRouteId] = useState(null);
+  const [expandedSegStops, setExpandedSegStops] = useState({});
+  const [copiedId, setCopiedId] = useState(null);
+  const [gpsStatus, setGpsStatus] = useState('');
+
+  const [showSavedTab, setShowSavedTab] = useState(false);
+  const [savedList, setSavedList] = useState(() => readStorageArray(SAVED_STORAGE_KEY));
+  const [historyList, setHistoryList] = useState(() => readStorageArray(HISTORY_STORAGE_KEY));
+
+  const formatPlaceLabel = (p) => (p ? (isZh ? p.zh : p.en || p.zh) : '');
+
+  const originText =
+    queryOverrides.origin !== null ? queryOverrides.origin : formatPlaceLabel(origin);
+  const viaText =
+    queryOverrides.via !== null ? queryOverrides.via : formatPlaceLabel(viaPlace);
+  const destText =
+    queryOverrides.dest !== null ? queryOverrides.dest : formatPlaceLabel(dest);
+
+  const suggestions = useMemo(() => {
+    if (!activeField) return [];
+    const q = activeField === 'origin' ? originText : activeField === 'via' ? viaText : destText;
+    return searchPlaces(placeIndex, q, 14);
+  }, [activeField, originText, viaText, destText, placeIndex]);
+
+  const baseDate = useMemo(() => buildJstBaseDate(timeStr), [timeStr]);
+
+  const routes = useMemo(() => {
+    if (!isOpen || !origin || !dest) return [];
+    return planJapanJourney(origin, dest, {
+      via: showVia ? viaPlace : null,
+      timeMode,
+      baseDate,
+      diaType,
+      sortBy,
+      seatType,
+      fareType,
+      walkSpeed,
+      jrPass,
+      allowModes,
+      shiftSteps,
+      allStationsData,
+      allRailwaysData,
+      railAlerts,
     });
-    SHINKANSEN_STATION_LIST.filter((s) => s.major).forEach((s) => {
-      const k = `st_${s.id}`;
-      if (!map.has(k)) {
-        map.set(k, { id: k, zh: `${s.zh}站 (新幹線)`, en: `${s.en} Stn`, lat: s.lat, lng: s.lng });
-      }
+  }, [
+    isOpen,
+    origin,
+    dest,
+    showVia,
+    viaPlace,
+    timeMode,
+    baseDate,
+    diaType,
+    sortBy,
+    seatType,
+    fareType,
+    walkSpeed,
+    jrPass,
+    allowModes,
+    shiftSteps,
+    allStationsData,
+    allRailwaysData,
+    railAlerts,
+  ]);
+
+  if (!isOpen) return null;
+
+  const pushHistory = (orig, dst, via) => {
+    if (!orig || !dst) return;
+    const entry = {
+      id: `${orig.id}__${dst.id}__${via?.id || ''}`,
+      origin: { id: orig.id, zh: orig.zh, en: orig.en, lat: orig.lat, lng: orig.lng, stId: orig.stId, osmIdx: orig.osmIdx, type: orig.type, sub: orig.sub },
+      dest: { id: dst.id, zh: dst.zh, en: dst.en, lat: dst.lat, lng: dst.lng, stId: dst.stId, osmIdx: dst.osmIdx, type: dst.type, sub: dst.sub },
+      via: via ? { id: via.id, zh: via.zh, en: via.en, lat: via.lat, lng: via.lng, stId: via.stId, osmIdx: via.osmIdx, type: via.type, sub: via.sub } : null,
+      ts: new Date().toISOString().slice(11, 16),
+    };
+    setHistoryList((prev) => {
+      const next = [entry, ...prev.filter((x) => x.id !== entry.id)].slice(0, 15);
+      writeStorageArray(HISTORY_STORAGE_KEY, next);
+      return next;
     });
-    return [...map.values()];
-  }, []);
-
-  const [originId, setOriginId] = useState(initialOrigin?.id ? (places.some((p) => p.id === initialOrigin.id) ? initialOrigin.id : 'tokyo_st') : 'tokyo_st');
-  const [destId, setDestId] = useState('osaka_umeda');
-
-  const origin = useMemo(() => places.find((p) => p.id === originId) || places[0], [places, originId]);
-  const dest = useMemo(() => places.find((p) => p.id === destId) || places[5], [places, destId]);
-
-  const options = useMemo(() => planJapanJourney(origin, dest), [origin, dest]);
-
-  const swap = () => {
-    setOriginId(destId);
-    setDestId(originId);
   };
 
+  const selectPlace = (field, place) => {
+    if (field === 'origin') {
+      setOriginSel({ seed: initialOrigin, touched: true, val: place });
+      setQueryOverrides((prev) => ({ ...prev, origin: null }));
+      pushHistory(place, dest, showVia ? viaPlace : null);
+    } else if (field === 'via') {
+      setViaPlace(place);
+      setQueryOverrides((prev) => ({ ...prev, via: null }));
+      pushHistory(origin, dest, place);
+    } else {
+      setDestSel({ seed: initialDest, touched: true, val: place });
+      setQueryOverrides((prev) => ({ ...prev, dest: null }));
+      pushHistory(origin, place, showVia ? viaPlace : null);
+    }
+    setActiveField(null);
+    setShiftSteps(0);
+  };
+
+  const handleSwap = () => {
+    const prevO = origin;
+    const prevD = dest;
+    setOriginSel({ seed: initialOrigin, touched: true, val: prevD });
+    setDestSel({ seed: initialDest, touched: true, val: prevO });
+    setQueryOverrides({ origin: null, via: queryOverrides.via, dest: null });
+    setShiftSteps(0);
+    pushHistory(prevD, prevO, showVia ? viaPlace : null);
+  };
+
+  const handleUseCurrentLocation = () => {
+    const applyCoords = (lat, lng) => {
+      const nearest = findNearestPlace(placeIndex, lat, lng);
+      const gpsPlace = nearest
+        ? {
+            ...nearest,
+            zh: `${isZh ? '現在地附近' : 'Near'} (${nearest.zh})`,
+          }
+        : {
+            id: 'gps_current',
+            type: 'city',
+            zh: isZh ? '📍 目前位置' : '📍 Current Location',
+            en: 'Current Location',
+            sub: `${lat.toFixed(3)}, ${lng.toFixed(3)}`,
+            lat,
+            lng,
+          };
+      selectPlace('origin', gpsPlace);
+      setGpsStatus(isZh ? `已定位：${nearest?.zh || '目前座標'}` : `Located: ${nearest?.en || 'GPS'}`);
+    };
+
+    if (userLocation?.lat && userLocation?.lng) {
+      applyCoords(userLocation.lat, userLocation.lng);
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      setGpsStatus(isZh ? '定位中...' : 'Locating...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => applyCoords(pos.coords.latitude, pos.coords.longitude),
+        () => setGpsStatus(isZh ? '定位權限未開啟，請手動搜尋車站' : 'GPS unavailable'),
+        { enableHighAccuracy: false, timeout: 6000 }
+      );
+    } else {
+      setGpsStatus(isZh ? '裝置不支援定位' : 'Geolocation unsupported');
+    }
+  };
+
+  const handleApplyPreset = (preset) => {
+    const o = findPlaceFuzzy(placeIndex, preset.o);
+    const d = findPlaceFuzzy(placeIndex, preset.d);
+    if (o) setOriginSel({ seed: initialOrigin, touched: true, val: o });
+    if (d) setDestSel({ seed: initialDest, touched: true, val: d });
+    setQueryOverrides({ origin: null, via: null, dest: null });
+    setShowVia(false);
+    setViaPlace(null);
+    setActiveField(null);
+    setShiftSteps(0);
+    if (o && d) pushHistory(o, d, null);
+  };
+
+  const handleToggleMode = (key) => {
+    setAllowModes((prev) => ({ ...prev, [key]: !prev[key] }));
+    setShiftSteps(0);
+  };
+
+  const handleToggleSaveRoute = (route) => {
+    const pairId = `${origin?.id}__${dest?.id}__${showVia && viaPlace ? viaPlace.id : ''}__${route.id}`;
+    const exists = savedList.some((x) => x.pairId === pairId);
+    let next;
+    if (exists) {
+      next = savedList.filter((x) => x.pairId !== pairId);
+    } else {
+      next = [
+        {
+          pairId,
+          origin: origin ? { id: origin.id, zh: origin.zh, en: origin.en, lat: origin.lat, lng: origin.lng, stId: origin.stId, osmIdx: origin.osmIdx, type: origin.type, sub: origin.sub } : null,
+          dest: dest ? { id: dest.id, zh: dest.zh, en: dest.en, lat: dest.lat, lng: dest.lng, stId: dest.stId, osmIdx: dest.osmIdx, type: dest.type, sub: dest.sub } : null,
+          via: showVia && viaPlace ? { id: viaPlace.id, zh: viaPlace.zh, en: viaPlace.en, lat: viaPlace.lat, lng: viaPlace.lng, stId: viaPlace.stId, osmIdx: viaPlace.osmIdx, type: viaPlace.type, sub: viaPlace.sub } : null,
+          summary: `${route.depTimeStr}→${route.arrTimeStr} · ${route.badgeZh} · ¥${route.fareJpy.toLocaleString()}`,
+        },
+        ...savedList,
+      ].slice(0, 20);
+    }
+    setSavedList(next);
+    writeStorageArray(SAVED_STORAGE_KEY, next);
+  };
+
+  const handleRestorePair = (entry) => {
+    if (entry.origin) setOriginSel({ seed: initialOrigin, touched: true, val: entry.origin });
+    if (entry.dest) setDestSel({ seed: initialDest, touched: true, val: entry.dest });
+    if (entry.via) {
+      setViaPlace(entry.via);
+      setShowVia(true);
+    } else {
+      setViaPlace(null);
+      setShowVia(false);
+    }
+    setQueryOverrides({ origin: null, via: null, dest: null });
+    setShowSavedTab(false);
+    setShiftSteps(0);
+  };
+
+  const handleCopyItinerary = async (route) => {
+    const lines = [
+      `【日本乘換案內】${formatPlaceLabel(origin)} → ${formatPlaceLabel(dest)}${showVia && viaPlace ? ` (經由 ${formatPlaceLabel(viaPlace)})` : ''}`,
+      `${route.depTimeStr} 出發 → ${route.arrTimeStr} 抵達｜${formatDuration(route.totalMins, true)}｜¥${route.fareJpy.toLocaleString()}｜轉乘 ${route.transfers} 次`,
+      ...route.segments.map(
+        (s, idx) =>
+          `${idx + 1}. ${s.depTimeStr}-${s.arrTimeStr} [${s.lineName || s.zh}] ${s.fromName || ''} → ${s.toName || ''} (${s.mins}分)${s.platformHint ? ` ${s.platformHint}` : ''}`
+      ),
+    ];
+    try {
+      await navigator.clipboard?.writeText(lines.join('\n'));
+      setCopiedId(route.id);
+      setTimeout(() => setCopiedId((cur) => (cur === route.id ? null : cur)), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleStationClick = (stationName, seg) => {
+    if (!stationName) return;
+    const hit = findPlaceFuzzy(placeIndex, [stationName]);
+    if (!hit) return;
+    if (hit.type === 'shk' && hit.stId && onSelectShinkansenStation) {
+      onSelectShinkansenStation(hit.stId);
+    } else if (hit.type === 'osm' && hit.osmIdx != null && allStationsData?.s?.[hit.osmIdx] && onSelectRailStation) {
+      const row = allStationsData.s[hit.osmIdx];
+      const lineNames = (row[3] || []).map((li) => allStationsData.l[li]).filter(Boolean);
+      onSelectRailStation({
+        id: `osm_st_${hit.osmIdx}`,
+        name: row[0],
+        lat: row[1],
+        lng: row[2],
+        lines: lineNames,
+        operator: row[4] || '',
+        isShinkansen: Boolean(row[5]),
+        en: row[6] || '',
+        focusLineName: seg?.lineName || '',
+      });
+    }
+  };
+
+  const isRouteSaved = (routeId) => {
+    const pairId = `${origin?.id}__${dest?.id}__${showVia && viaPlace ? viaPlace.id : ''}__${routeId}`;
+    return savedList.some((x) => x.pairId === pairId);
+  };
+
+  const firstExpandedId = expandedRouteId || activeRoute?.id || routes[0]?.id || null;
+
   return (
-    <aside className="inspector" aria-label="Japan Multimodal Journey & Fare Planner">
+    <aside className="inspector norikae-drawer" aria-label="Japan Norikae Annai Pro">
       <div className="sheet-handle" />
-      <div className="inspector-header">
-        <div className="inspector-breadcrumb">
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0b5cab', fontWeight: 700 }}>
-            <Compass size={13} />
-            {isZh ? '全日本交通路線與車資估算' : 'Japan Multimodal Route & Fare Planner'}
-          </span>
-          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
-            <X size={14} />
-          </button>
-        </div>
-
-        <h2 className="inspector-title" style={{ fontSize: 16 }}>
-          {isZh ? '🚄 新幹線 / 國內航班 / 高速車程計算' : '🚄 Shinkansen · Air · Drive Planner'}
-        </h2>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-          <select className="slot-select" value={originId} onChange={(e) => setOriginId(e.target.value)}>
-            {places.map((p) => (
-              <option key={p.id} value={p.id}>
-                {isZh ? `出發：${p.zh}` : `From: ${p.en}`}
-              </option>
-            ))}
-          </select>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <select className="slot-select" value={destId} onChange={(e) => setDestId(e.target.value)} style={{ flex: 1 }}>
-              {places.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {isZh ? `目的：${p.zh}` : `To: ${p.en}`}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="btn btn-sm" onClick={swap} title="Swap Origin & Destination">
-              <ArrowLeftRight size={13} />
+      <div className="inspector-header norikae-header">
+        <div className="norikae-hdr-top">
+          <div>
+            <span className="detail-cat-badge" style={{ background: '#0369a1' }}>
+              {isZh ? '🧭 日本乘換案內 Pro' : '🧭 Norikae Annai Pro'}
+            </span>
+            <h3 className="inspector-title" style={{ marginTop: 4, fontSize: 15 }}>
+              {isZh ? '日本鐵路・新幹線・巴士・航空換乘檢索' : 'Japan Multi-Modal Route Planner'}
+            </h3>
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+            <button
+              type="button"
+              className={`norikae-hdr-btn ${showSavedTab ? 'active' : ''}`}
+              onClick={() => setShowSavedTab((v) => !v)}
+              title={isZh ? '收藏與檢索履歷' : 'Saved & History'}
+            >
+              ★ {isZh ? '履歷' : 'Saved'} {savedList.length > 0 ? `(${savedList.length})` : ''}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={onClose} title="Close" style={{ padding: '2px 7px' }}>
+              ✕
             </button>
           </div>
         </div>
       </div>
 
-      <div className="inspector-body">
-        {originId === destId ? (
-          <div className="stat-card" style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
-            {isZh ? '請選擇不同的出發地與目的地' : 'Select different origin and destination'}
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {options.map((opt) => {
-              const Icon = opt.mode === 'rail' ? TrainFront : opt.mode === 'flight' ? Plane : Car;
-              const hrs = Math.floor(opt.totalMins / 60);
-              const mins = opt.totalMins % 60;
-              const durLabel = hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
-              return (
-                <div key={opt.id} className="stat-card" style={{ padding: 10, borderColor: `${opt.color}40` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        background: `${opt.color}18`,
-                        color: opt.color,
-                        fontSize: 10.5,
-                        fontWeight: 800,
-                        padding: '2px 8px',
-                        borderRadius: 999,
-                      }}
-                    >
-                      <Icon size={12} /> {isZh ? opt.badgeZh : opt.badgeEn}
-                    </span>
-                    <span className="num" style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>
-                      {durLabel} · {formatJpy(opt.fareJpy)}
-                    </span>
-                  </div>
-
-                  <div style={{ fontSize: 13, fontWeight: 700, marginTop: 6, color: '#0f172a' }}>
-                    {isZh ? opt.titleZh : opt.titleEn}
-                  </div>
-                  <div style={{ fontSize: 11, color: '#475569', marginTop: 3 }}>
-                    {opt.distanceKm} km · {isZh ? opt.noteZh : opt.noteEn}
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 7, paddingLeft: 8, borderLeft: `2px solid ${opt.color}` }}>
-                    {opt.segments.map((seg, i) => (
-                      <div key={i} style={{ fontSize: 11.2, color: '#334155' }}>
-                        <strong>{Math.round(seg.mins)}分</strong> · {isZh ? seg.zh : seg.en}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+      <div className="inspector-body norikae-body">
+        {showSavedTab && (
+          <div className="norikae-saved-panel">
+            <div className="norikae-saved-sec">
+              <div className="norikae-sec-title">★ {isZh ? '已收藏路線' : 'Saved Routes'}</div>
+              {savedList.length === 0 ? (
+                <div className="norikae-empty-hint">{isZh ? '尚未收藏路線（可於下方結果按 ☆ 收藏）' : 'No saved routes yet.'}</div>
+              ) : (
+                savedList.map((item) => (
+                  <div key={item.pairId} className="norikae-saved-row">
+                    <button type="button" className="norikae-saved-pick" onClick={() => handleRestorePair(item)}>
+                      <strong>{item.origin?.zh} → {item.dest?.zh}{item.via ? ` (經 ${item.via.zh})` : ''}</strong>
+                      <span>{item.summary}</span>
+                    </button>
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
-                      style={{ background: opt.color, borderColor: opt.color }}
-                      onClick={() => onSelectRouteOverlay?.(opt)}
+                      className="norikae-saved-del"
+                      onClick={() => {
+                        const next = savedList.filter((x) => x.pairId !== item.pairId);
+                        setSavedList(next);
+                        writeStorageArray(SAVED_STORAGE_KEY, next);
+                      }}
                     >
-                      {isZh ? '在地圖繪製路線' : 'Show Route on Map'}
+                      ✕
                     </button>
                   </div>
-                </div>
+                ))
+              )}
+            </div>
+            <div className="norikae-saved-sec">
+              <div className="norikae-sec-title">🕘 {isZh ? '最近檢索履歷' : 'Recent Searches'}</div>
+              {historyList.length === 0 ? (
+                <div className="norikae-empty-hint">{isZh ? '尚無檢索紀錄' : 'No history yet.'}</div>
+              ) : (
+                historyList.slice(0, 6).map((item) => (
+                  <div key={item.id} className="norikae-saved-row">
+                    <button type="button" className="norikae-saved-pick" onClick={() => handleRestorePair(item)}>
+                      <strong>{item.origin?.zh} → {item.dest?.zh}{item.via ? ` (經 ${item.via.zh})` : ''}</strong>
+                      <span>{item.ts}</span>
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Origin / Via / Destination Box */}
+        <div className="norikae-od-card">
+          <div className="norikae-od-fields">
+            <div className="norikae-input-wrap">
+              <span className="norikae-dot origin">発</span>
+              <input
+                type="text"
+                className="norikae-input"
+                value={originText}
+                placeholder={isZh ? '出發車站 / 機場 / 都市...' : 'Origin station / city...'}
+                onFocus={() => setActiveField('origin')}
+                onChange={(e) => {
+                  setActiveField('origin');
+                  setQueryOverrides((prev) => ({ ...prev, origin: e.target.value }));
+                }}
+              />
+              {originText && (
+                <button
+                  type="button"
+                  className="norikae-input-clear"
+                  onClick={() => {
+                    setOriginSel({ seed: initialOrigin, touched: true, val: null });
+                    setQueryOverrides((prev) => ({ ...prev, origin: '' }));
+                    setActiveField('origin');
+                  }}
+                >
+                  ✕
+                </button>
+              )}
+              <button
+                type="button"
+                className="norikae-gps-btn"
+                onClick={handleUseCurrentLocation}
+                title={isZh ? '定位目前位置最近車站' : 'Use current location'}
+              >
+                📍
+              </button>
+            </div>
+
+            {showVia && (
+              <div className="norikae-input-wrap">
+                <span className="norikae-dot via">経</span>
+                <input
+                  type="text"
+                  className="norikae-input"
+                  value={viaText}
+                  placeholder={isZh ? '途經・換乘指定車站...' : 'Via station...'}
+                  onFocus={() => setActiveField('via')}
+                  onChange={(e) => {
+                    setActiveField('via');
+                    setQueryOverrides((prev) => ({ ...prev, via: e.target.value }));
+                  }}
+                />
+                <button
+                  type="button"
+                  className="norikae-input-clear"
+                  onClick={() => {
+                    setShowVia(false);
+                    setViaPlace(null);
+                    setQueryOverrides((prev) => ({ ...prev, via: null }));
+                    setShiftSteps(0);
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            <div className="norikae-input-wrap">
+              <span className="norikae-dot dest">着</span>
+              <input
+                type="text"
+                className="norikae-input"
+                value={destText}
+                placeholder={isZh ? '到達車站 / 機場 / 都市...' : 'Destination station / city...'}
+                onFocus={() => setActiveField('dest')}
+                onChange={(e) => {
+                  setActiveField('dest');
+                  setQueryOverrides((prev) => ({ ...prev, dest: e.target.value }));
+                }}
+              />
+              {destText && (
+                <button
+                  type="button"
+                  className="norikae-input-clear"
+                  onClick={() => {
+                    setDestSel({ seed: initialDest, touched: true, val: null });
+                    setQueryOverrides((prev) => ({ ...prev, dest: '' }));
+                    setActiveField('dest');
+                  }}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="norikae-od-side">
+            <button
+              type="button"
+              className="norikae-swap-btn"
+              onClick={handleSwap}
+              title={isZh ? '對調出發與到達地' : 'Swap Origin & Destination'}
+            >
+              ⇅
+            </button>
+            {!showVia && (
+              <button
+                type="button"
+                className="norikae-via-add-btn"
+                onClick={() => {
+                  setShowVia(true);
+                  setActiveField('via');
+                }}
+              >
+                ＋経由
+              </button>
+            )}
+          </div>
+        </div>
+
+        {gpsStatus && <div className="norikae-gps-note">{gpsStatus}</div>}
+
+        {/* Autocomplete Dropdown */}
+        {activeField && suggestions.length > 0 && (
+          <div className="norikae-suggest-box">
+            <div className="norikae-suggest-head">
+              <span>
+                {activeField === 'origin'
+                  ? (isZh ? '選擇出發地' : 'Pick Origin')
+                  : activeField === 'via'
+                  ? (isZh ? '選擇經由站' : 'Pick Via Station')
+                  : (isZh ? '選擇目的地' : 'Pick Destination')}
+                {allStationsData?.s?.length ? ` · ${allStationsData.s.length.toLocaleString()}+ 車站索引` : ''}
+              </span>
+              <button type="button" onClick={() => setActiveField(null)}>
+                {isZh ? '關閉' : 'Close'}
+              </button>
+            </div>
+            {suggestions.map((p) => {
+              const badge = PLACE_TYPE_BADGE[p.type] || PLACE_TYPE_BADGE.osm;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="norikae-suggest-row"
+                  onClick={() => selectPlace(activeField, p)}
+                >
+                  <span className={`norikae-type-pill ${badge.cls}`}>{isZh ? badge.zh : badge.en}</span>
+                  <span className="norikae-suggest-name">
+                    <strong>{p.zh}</strong>
+                    {p.en && <small> {p.en}</small>}
+                  </span>
+                  <span className="norikae-suggest-sub">{p.sub}</span>
+                </button>
               );
             })}
           </div>
         )}
+
+        {/* Popular Route Chips */}
+        <div className="norikae-popular-row">
+          {POPULAR_PRESETS.map((pr) => (
+            <button
+              key={pr.labelZh}
+              type="button"
+              className="norikae-popular-chip"
+              onClick={() => handleApplyPreset(pr)}
+            >
+              {isZh ? pr.labelZh : pr.labelEn}
+            </button>
+          ))}
+        </div>
+
+        {/* Time Mode + Dia Row */}
+        <div className="norikae-time-bar">
+          <div className="norikae-time-modes">
+            {[
+              { id: 'depart', zh: '出發', en: 'Dep' },
+              { id: 'arrive', zh: '到着', en: 'Arr' },
+              { id: 'first', zh: '始發', en: 'First' },
+              { id: 'last', zh: '終電', en: 'Last' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`norikae-tmode-btn ${timeMode === m.id ? 'active' : ''}`}
+                onClick={() => {
+                  setTimeMode(m.id);
+                  setShiftSteps(0);
+                }}
+              >
+                {isZh ? m.zh : m.en}
+              </button>
+            ))}
+          </div>
+          <div className="norikae-time-inputs">
+            <input
+              type="time"
+              className="norikae-time-input"
+              value={timeStr}
+              disabled={timeMode === 'first' || timeMode === 'last'}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setTimeStr(e.target.value);
+                  setShiftSteps(0);
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="norikae-now-btn"
+              onClick={() => {
+                const now = getJstNow(new Date());
+                setTimeStr(now.timeStr);
+                setDiaType(now.dayType);
+                setTimeMode('depart');
+                setShiftSteps(0);
+              }}
+              title={isZh ? '重設為日本現在時間' : 'Reset to JST Now'}
+            >
+              {isZh ? '現在' : 'Now'}
+            </button>
+            <button
+              type="button"
+              className={`norikae-dia-btn ${diaType === 'weekend' ? 'weekend' : ''}`}
+              onClick={() => {
+                setDiaType((d) => (d === 'weekday' ? 'weekend' : 'weekday'));
+                setShiftSteps(0);
+              }}
+            >
+              {diaType === 'weekend' ? (isZh ? '休日' : 'Wknd') : (isZh ? '平日' : 'Wkdy')}
+            </button>
+          </div>
+        </div>
+
+        {/* Collapsible Detailed Conditions */}
+        <div className="norikae-filter-bar">
+          <button
+            type="button"
+            className={`norikae-filter-toggle ${showFilters ? 'open' : ''}`}
+            onClick={() => setShowFilters((v) => !v)}
+          >
+            <span>
+              ⚙️ {isZh ? '詳細條件' : 'Options'} · {fareType === 'ic' ? 'IC卡' : '切符'} ·{' '}
+              {seatType === 'green' ? 'Green' : seatType === 'reserved' ? '指定席' : '自由席'}
+              {jrPass ? ' · JR Pass' : ''}
+            </span>
+            <span>{showFilters ? '▴' : '▾'}</span>
+          </button>
+
+          {showFilters && (
+            <div className="norikae-filter-body">
+              <div className="norikae-opt-row">
+                <label>{isZh ? '車資優先' : 'Fare'}</label>
+                <div className="norikae-pill-group">
+                  <button type="button" className={fareType === 'ic' ? 'active' : ''} onClick={() => setFareType('ic')}>
+                    IC (Suica/PASMO)
+                  </button>
+                  <button type="button" className={fareType === 'cash' ? 'active' : ''} onClick={() => setFareType('cash')}>
+                    {isZh ? '現金/切符' : 'Cash'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="norikae-opt-row">
+                <label>{isZh ? '席種' : 'Seat'}</label>
+                <div className="norikae-pill-group">
+                  <button type="button" className={seatType === 'non_reserved' ? 'active' : ''} onClick={() => setSeatType('non_reserved')}>
+                    {isZh ? '自由席' : 'Non-Res'}
+                  </button>
+                  <button type="button" className={seatType === 'reserved' ? 'active' : ''} onClick={() => setSeatType('reserved')}>
+                    {isZh ? '指定席' : 'Reserved'}
+                  </button>
+                  <button type="button" className={seatType === 'green' ? 'active' : ''} onClick={() => setSeatType('green')}>
+                    Green
+                  </button>
+                </div>
+              </div>
+
+              <div className="norikae-opt-row">
+                <label>{isZh ? '步速 / 周遊券' : 'Walk & Pass'}</label>
+                <div className="norikae-pill-group">
+                  {[
+                    { id: 'fast', zh: '快' },
+                    { id: 'normal', zh: '通常' },
+                    { id: 'slow', zh: '慢' },
+                  ].map((w) => (
+                    <button key={w.id} type="button" className={walkSpeed === w.id ? 'active' : ''} onClick={() => setWalkSpeed(w.id)}>
+                      {isZh ? `步速${w.zh}` : w.id}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={`pass-btn ${jrPass ? 'active' : ''}`}
+                    onClick={() => setJrPass((v) => !v)}
+                  >
+                    🎫 JR Pass
+                  </button>
+                </div>
+              </div>
+
+              <div className="norikae-opt-row" style={{ alignItems: 'flex-start' }}>
+                <label style={{ paddingTop: 4 }}>{isZh ? '利用手段' : 'Modes'}</label>
+                <div className="norikae-mode-checks">
+                  {MODE_OPTIONS.map((m) => (
+                    <button
+                      key={m.key}
+                      type="button"
+                      className={`norikae-mode-tag ${allowModes[m.key] ? 'on' : ''}`}
+                      onClick={() => handleToggleMode(m.key)}
+                    >
+                      {allowModes[m.key] ? '✓ ' : ''}{isZh ? m.zh : m.en}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Sort Tabs (早 / 安 / 楽) + Train Shift (- / +) */}
+        <div className="norikae-rank-bar">
+          <div className="norikae-rank-tabs">
+            {[
+              { id: 'fast', tag: '早', zh: '最快', en: 'Fast' },
+              { id: 'cheap', tag: '安', zh: '最省', en: 'Cheap' },
+              { id: 'easy', tag: '楽', zh: '少轉乘', en: 'Easy' },
+            ].map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={`norikae-rank-btn ${sortBy === s.id ? 'active' : ''}`}
+                onClick={() => setSortBy(s.id)}
+              >
+                <span className={`norikae-tag-badge ${s.id}`}>{s.tag}</span>
+                <span>{isZh ? s.zh : s.en}</span>
+              </button>
+            ))}
+          </div>
+          <div className="norikae-shift-btns">
+            <button
+              type="button"
+              onClick={() => setShiftSteps((s) => s - 1)}
+              title={isZh ? '前一班次' : 'Earlier train'}
+            >
+              ◀ {isZh ? '前一本' : 'Prev'}
+            </button>
+            {shiftSteps !== 0 && (
+              <button
+                type="button"
+                className="reset"
+                onClick={() => setShiftSteps(0)}
+                title={isZh ? '回到基準時間' : 'Reset'}
+              >
+                {shiftSteps > 0 ? `+${shiftSteps}` : shiftSteps}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShiftSteps((s) => s + 1)}
+              title={isZh ? '後一班次' : 'Later train'}
+            >
+              {isZh ? '後一本' : 'Next'} ▶
+            </button>
+          </div>
+        </div>
+
+        {!allStationsData && (
+          <div className="norikae-loading-hint">
+            ⏳ {isZh ? '正在背景載入全國 9,500+ 鐵路站圖路徑引擎...' : 'Loading 9,500+ rail graph in background...'}
+          </div>
+        )}
+
+        {/* Route Result Cards */}
+        <div className="journey-results">
+          {routes.length === 0 ? (
+            <div className="norikae-empty-box">
+              {isZh
+                ? '目前條件下沒有符合的方案，請嘗試放寬交通工具條件或改用主要車站。'
+                : 'No routes found with current filters. Try enabling more modes.'}
+            </div>
+          ) : (
+            routes.map((r) => {
+              const isSelected = activeRoute?.id === r.id;
+              const isExpanded = firstExpandedId === r.id;
+              const saved = isRouteSaved(r.id);
+
+              return (
+                <div
+                  key={r.id}
+                  className={`journey-card norikae-route-card ${isSelected ? 'active' : ''}`}
+                  style={{ '--card-accent': r.color }}
+                >
+                  {/* Summary Header */}
+                  <div
+                    className="norikae-card-head"
+                    onClick={() => setExpandedRouteId(r.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') setExpandedRouteId(r.id);
+                    }}
+                  >
+                    <div className="norikae-card-top">
+                      <div className="norikae-tags">
+                        {r.isFastest && <span className="norikae-tag-badge fast">早</span>}
+                        {r.isCheapest && <span className="norikae-tag-badge cheap">安</span>}
+                        {r.isEasiest && <span className="norikae-tag-badge easy">楽</span>}
+                        <span className="journey-mode-badge" style={{ background: r.color }}>
+                          {isZh ? r.badgeZh : r.badgeEn}
+                        </span>
+                      </div>
+                      <span className="norikae-dia-pill">{r.diaLabelZh}</span>
+                    </div>
+
+                    <div className="norikae-time-hero">
+                      <div className="norikae-clock-range">
+                        <strong>{r.depTimeStr}</strong>
+                        <span className="norikae-arrow">→</span>
+                        <strong>{r.arrTimeStr}</strong>
+                        <span className="norikae-dur">({formatDuration(r.totalMins, isZh)})</span>
+                      </div>
+                      <div className="norikae-fare-main">
+                        <strong>¥{r.fareJpy.toLocaleString()}</strong>
+                      </div>
+                    </div>
+
+                    <div className="norikae-meta-row">
+                      <span>
+                        {r.transfers === 0
+                          ? (isZh ? '🔄 直達免轉乘' : 'Direct')
+                          : (isZh ? `🔄 轉乘 ${r.transfers} 次` : `${r.transfers} transfer(s)`)}
+                      </span>
+                      <span>📏 {r.distanceKm} km</span>
+                      {r.expressFareJpy > 0 && (
+                        <span>
+                          {isZh
+                            ? `運賃¥${(r.baseFareJpy || 0).toLocaleString()} + 特急¥${r.expressFareJpy.toLocaleString()}`
+                            : `Base ¥${(r.baseFareJpy || 0).toLocaleString()} + Exp ¥${r.expressFareJpy.toLocaleString()}`}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="journey-note">
+                      {isZh ? r.noteZh : r.noteEn}
+                      <span className="norikae-expand-hint">{isExpanded ? ' ▴' : ' ▾'}</span>
+                    </div>
+                  </div>
+
+                  {/* Active Service Alerts on any segment */}
+                  {r.alerts?.length > 0 && (
+                    <div className="norikae-alert-banner">
+                      ⚠️ {isZh ? '運行情報：' : 'Alert: '}
+                      {r.alerts.slice(0, 2).map((a) => `${a.railwayName || ''} ${a.status || ''}`).join(' / ')}
+                    </div>
+                  )}
+
+                  {/* Vertical Colored Transfer Timeline */}
+                  {isExpanded && (
+                    <div className="norikae-timeline">
+                      {r.segments.map((seg, idx) => {
+                        const stopKey = `${r.id}_${idx}`;
+                        const showStops = Boolean(expandedSegStops[stopKey]);
+                        const stopCount = seg.stops || (seg.stopNames?.length ? Math.max(0, seg.stopNames.length - 2) : 0);
+
+                        return (
+                          <div key={stopKey} className="norikae-leg">
+                            {/* Departure node */}
+                            <div className="norikae-leg-node">
+                              <span className="norikae-leg-time">{seg.depTimeStr}</span>
+                              <span className="norikae-leg-dot" style={{ borderColor: seg.color }} />
+                              <button
+                                type="button"
+                                className="norikae-stn-link"
+                                onClick={() => handleStationClick(seg.fromName || (idx === 0 ? origin?.zh : ''), seg)}
+                              >
+                                {seg.fromName || (idx === 0 ? formatPlaceLabel(origin) : isZh ? '轉乘站' : 'Transfer')}
+                              </button>
+                              {seg.platformHint && (
+                                <span className="norikae-plat-tag">{seg.platformHint}</span>
+                              )}
+                            </div>
+
+                            {/* Line Bar & Segment Info */}
+                            <div className="norikae-leg-span" style={{ borderLeftColor: seg.color }}>
+                              <div className="norikae-leg-line-row">
+                                <span
+                                  className="norikae-line-pill"
+                                  style={{ background: seg.color, color: seg.textColor || '#ffffff' }}
+                                >
+                                  {seg.lineName || (isZh ? seg.zh : seg.en)}
+                                </span>
+                                {seg.trainLabel && <span className="norikae-train-no">{seg.trainLabel}</span>}
+                                <span className="norikae-leg-dur">{seg.mins}{isZh ? '分' : 'm'}</span>
+                                {seg.distKm > 0 && <span className="norikae-leg-km">{seg.distKm}km</span>}
+                              </div>
+
+                              <div className="norikae-leg-sub">
+                                {isZh ? seg.zh : seg.en}
+                              </div>
+
+                              {seg.carHint && (
+                                <div className="norikae-car-hint">🚪 {seg.carHint}</div>
+                              )}
+
+                              {(stopCount > 0 || seg.stopNames?.length > 2) && (
+                                <div className="norikae-stops-wrap">
+                                  <button
+                                    type="button"
+                                    className="norikae-stops-btn"
+                                    onClick={() =>
+                                      setExpandedSegStops((prev) => ({
+                                        ...prev,
+                                        [stopKey]: !prev[stopKey],
+                                      }))
+                                    }
+                                  >
+                                    {showStops ? '▾ ' : '▸ '}
+                                    {isZh ? `途經 ${stopCount || seg.stopNames.length - 2} 站` : `${stopCount} intermediate stops`}
+                                  </button>
+                                  {showStops && seg.stopNames?.length > 0 && (
+                                    <div className="norikae-stops-list">
+                                      {seg.stopNames.map((sn, si) => (
+                                        <span key={`${sn}_${si}`} className="norikae-stop-chip">
+                                          {sn}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Arrival node */}
+                            <div className="norikae-leg-node arrival">
+                              <span className="norikae-leg-time">{seg.arrTimeStr}</span>
+                              <span className="norikae-leg-dot end" style={{ borderColor: seg.color, background: seg.color }} />
+                              <button
+                                type="button"
+                                className="norikae-stn-link"
+                                onClick={() =>
+                                  handleStationClick(
+                                    seg.toName || (idx === r.segments.length - 1 ? dest?.zh : ''),
+                                    seg
+                                  )
+                                }
+                              >
+                                {seg.toName || (idx === r.segments.length - 1 ? formatPlaceLabel(dest) : isZh ? '轉乘站' : 'Transfer')}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {r.commuterPass && (
+                        <div className="norikae-commuter-box">
+                          <span>🎟️ {isZh ? '通勤定期券參考' : 'Commuter Pass'}:</span>
+                          <span>1月 ¥{r.commuterPass.m1.toLocaleString()}</span>
+                          <span>3月 ¥{r.commuterPass.m3.toLocaleString()}</span>
+                          <span>6月 ¥{r.commuterPass.m6.toLocaleString()}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Actions */}
+                  <div className="norikae-card-actions">
+                    <button
+                      type="button"
+                      className={`norikae-act-btn primary ${isSelected ? 'active' : ''}`}
+                      onClick={() => {
+                        pushHistory(origin, dest, showVia ? viaPlace : null);
+                        setExpandedRouteId(r.id);
+                        emitRoute?.(r);
+                      }}
+                    >
+                      {isSelected
+                        ? (isZh ? '✓ 地圖已繪製' : '✓ Shown on Map')
+                        : (isZh ? '🗺️ 地圖繪製路線' : '🗺️ Show on Map')}
+                    </button>
+                    <button
+                      type="button"
+                      className="norikae-act-btn"
+                      onClick={() => handleCopyItinerary(r)}
+                    >
+                      {copiedId === r.id ? (isZh ? '✓ 已複製' : '✓ Copied') : (isZh ? '📋 複製' : '📋 Copy')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`norikae-act-btn ${saved ? 'saved' : ''}`}
+                      onClick={() => handleToggleSaveRoute(r)}
+                    >
+                      {saved ? '★' : '☆'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {activeRoute && (
+          <button type="button" className="journey-clear-btn" onClick={() => emitRoute?.(null)}>
+            {isZh ? '✕ 清除地圖路線覆蓋' : '✕ Clear Active Map Route'}
+          </button>
+        )}
       </div>
     </aside>
   );
+}
+
+function findNearestPlace(placeIndex, lat, lng) {
+  let best = null;
+  let bestD = Infinity;
+  for (let i = 0; i < placeIndex.length; i++) {
+    const p = placeIndex[i];
+    if (p.type === 'airport') continue;
+    const d = Math.hypot(p.lat - lat, p.lng - lng);
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
 }

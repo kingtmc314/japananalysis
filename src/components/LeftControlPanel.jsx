@@ -34,7 +34,13 @@ import {
   ALL_JP_ATTRACTIONS,
   ALL_JP_ONSEN_SKI,
   ALL_JP_PARKS_MOUNTAINS,
+  JP_FERRIES,
 } from '../data/jpPoisData';
+import {
+  JP_CITY_WATER_TRANSIT,
+  JP_DOMESTIC_FLIGHTS,
+  JP_HIGHWAY_BUSES,
+} from '../data/jpTransitModesData';
 import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
 import { parseAmenityRow } from '../utils/jpAmenityPopups';
 import { METRICS, METRIC_BY_KEY } from '../utils/metrics';
@@ -49,12 +55,42 @@ const BASEMAP_OPTIONS = [
 ];
 
 const SCENARIOS = [
-  { id: 'clean', zh: '🗺️ 淨空', en: '🗺️ Clean', metric: 'none', overlays: {} },
-  { id: 'shinkansen_rail', zh: '🚄 全鐵路網', en: '🚄 All Rail', metric: 'none', overlays: { all_railways: true, shinkansen: true, live_trains: true } },
-  { id: 'disaster', zh: '🌋 防災監察', en: '🌋 Hazards', metric: 'none', overlays: { earthquakes: true, volcanoes: true, jma_warnings: true } },
-  { id: 'weather_radar', zh: '🌧️ 實時氣象', en: '🌧️ Weather', metric: 'liveTemp', overlays: { rain_radar: true, amedas: true } },
-  { id: 'roads_air', zh: '🛣️ 公路自駕', en: '🛣️ Road/Drive', metric: 'none', overlays: { expressways: true, michi_no_eki: true, airports: true } },
-  { id: 'tourism', zh: '🏯 觀光探索', en: '🏯 Explore', metric: 'none', overlays: { attractions: true, onsen_ski: true, events: true } },
+  { id: 'clean', zh: '🗺️ 淨空模式', en: '🗺️ Clean', metric: 'none', overlays: {} },
+  {
+    id: 'live_all',
+    zh: '🌐 全交通動態',
+    en: '🌐 Live All',
+    metric: 'none',
+    overlays: { shinkansen: true, live_trains: true, highway_buses: true, domestic_flights: true, ferries: true, city_water_transit: true },
+  },
+  {
+    id: 'rail_hub',
+    zh: '🚄 鐵路・轉乘',
+    en: '🚄 All Rail',
+    metric: 'none',
+    overlays: { shinkansen: true, all_railways: true, cable_lrt_other: true, live_trains: true, rail_alerts: true },
+  },
+  {
+    id: 'road_trip',
+    zh: '🛣️ 自駕・道之駅',
+    en: '🛣️ Road Trip',
+    metric: 'none',
+    overlays: { expressways: true, sa_pa: true, michi_no_eki: true, fuel_stations: true, ev_chargers: true },
+  },
+  {
+    id: 'disaster',
+    zh: '🌋 防災・氣象',
+    en: '🌋 Hazard/Met',
+    metric: 'none',
+    overlays: { earthquakes: true, volcanoes: true, jma_warnings: true, rain_radar: true, evacuation_shelters: true },
+  },
+  {
+    id: 'tourism',
+    zh: '🌸 觀光・賞櫻',
+    en: '🌸 Tourism',
+    metric: 'none',
+    overlays: { attractions: true, onsen_ski: true, gourmet_markets: true, sakura_koyo: true, public_toilets: true },
+  },
 ];
 
 const HUB_TABS = [
@@ -62,24 +98,58 @@ const HUB_TABS = [
     id: 'rail',
     icon: TrainFront,
     color: '#0066cc',
-    zh: '鐵路',
-    en: 'Rail',
-    keys: ['all_railways', 'cable_lrt_other', 'shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts'],
+    zh: '鐵道交通',
+    en: 'Transit',
+    keys: [
+      'live_trains',
+      'shinkansen',
+      'all_railways',
+      'cable_lrt_other',
+      'urban_rail',
+      'limited_express',
+      'rail_alerts',
+      'highway_buses',
+      'domestic_flights',
+      'airports',
+      'ferries',
+      'city_water_transit',
+      'cruise_ports',
+    ],
     groups: [
-      { titleZh: '路網・纜車輕軌與新幹線（含車站・時刻表）', titleEn: 'Networks, Cable/LRT & Shinkansen (+Stations)', keys: ['all_railways', 'cable_lrt_other', 'shinkansen', 'live_trains'] },
-      { titleZh: '都市特急走廊與運行警報', titleEn: 'Corridors & Live Status', keys: ['urban_rail', 'limited_express', 'rail_alerts'] },
+      {
+        id: 'rail_net',
+        titleZh: '全國鐵道與新幹線 (+車站・時刻表)',
+        titleEn: 'Rail Networks & Shinkansen (+Stations)',
+        keys: ['shinkansen', 'all_railways', 'cable_lrt_other', 'urban_rail', 'limited_express', 'rail_alerts'],
+      },
+      {
+        id: 'bus_air_sea',
+        titleZh: '高速巴士・航空・渡輪・水陸觀光',
+        titleEn: 'Highway Bus, Flights, Ferry & Sightseeing',
+        keys: ['highway_buses', 'domestic_flights', 'airports', 'ferries', 'city_water_transit', 'cruise_ports'],
+      },
     ],
   },
   {
     id: 'roads_air',
     icon: Compass,
     color: '#0d9488',
-    zh: '海陸空',
-    en: 'Road/Sea',
-    keys: ['expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'airports', 'ferries', 'cruise_ports', 'ev_energy'],
+    zh: '自駕生活',
+    en: 'Drive/Daily',
+    keys: ['expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'ev_energy', 'public_toilets', 'water_stations'],
     groups: [
-      { titleZh: '高速道路・道之駅・加油・EV充電', titleEn: 'Expressways, Michi-no-Eki, Fuel & EV', keys: ['expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers'] },
-      { titleZh: '空港・渡輪・郵輪・油價概覽', titleEn: 'Airports, Sea & Fuel Benchmark', keys: ['airports', 'ferries', 'cruise_ports', 'ev_energy'] },
+      {
+        id: 'drive_fuel',
+        titleZh: '高速道路與油電補給 (SA/PA・道之駅)',
+        titleEn: 'Expressways, Michi-no-Eki, Fuel & EV',
+        keys: ['expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'ev_energy'],
+      },
+      {
+        id: 'daily_amen',
+        titleZh: '旅途便民設施 (公廁・飲水站)',
+        titleEn: 'Restrooms & Drinking Water',
+        keys: ['public_toilets', 'water_stations'],
+      },
     ],
   },
   {
@@ -90,9 +160,9 @@ const HUB_TABS = [
     en: 'Hazard',
     keys: ['earthquakes', 'volcanoes', 'jma_warnings', 'hazard_tsunami', 'hazard_flood', 'hazard_landslide', 'evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'],
     groups: [
-      { titleZh: '即時災情', titleEn: 'Live Incidents', keys: ['earthquakes', 'volcanoes', 'jma_warnings'] },
-      { titleZh: '國土風險圖 (GSI)', titleEn: 'GSI Official Risk Maps', keys: ['hazard_tsunami', 'hazard_flood', 'hazard_landslide'] },
-      { titleZh: '防災設施與能源', titleEn: 'Shelters, Nuclear & Grid', keys: ['evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'] },
+      { id: 'dis_live', titleZh: '即時災情', titleEn: 'Live Incidents', keys: ['earthquakes', 'volcanoes', 'jma_warnings'] },
+      { id: 'dis_gsi', titleZh: '國土風險圖 (GSI)', titleEn: 'GSI Official Risk Maps', keys: ['hazard_tsunami', 'hazard_flood', 'hazard_landslide'] },
+      { id: 'dis_infra', titleZh: '防災設施與能源', titleEn: 'Shelters, Nuclear & Grid', keys: ['evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'] },
     ],
   },
   {
@@ -103,19 +173,19 @@ const HUB_TABS = [
     en: 'Weather',
     keys: ['rain_radar', 'himawari', 'amedas', 'aqi_stations', 'marine_buoys'],
     groups: [
-      { titleZh: '氣象衛星・觀測・海象', titleEn: 'Radar, Satellite & Marine', keys: ['rain_radar', 'himawari', 'amedas', 'aqi_stations', 'marine_buoys'] },
+      { id: 'met_all', titleZh: '氣象衛星・觀測・海象', titleEn: 'Radar, Satellite & Marine', keys: ['rain_radar', 'himawari', 'amedas', 'aqi_stations', 'marine_buoys'] },
     ],
   },
   {
     id: 'travel',
     icon: Flame,
     color: '#ea580c',
-    zh: '觀光生活',
+    zh: '觀光都市',
     en: 'Explore',
-    keys: ['public_toilets', 'water_stations', 'live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets', 'attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'],
+    keys: ['attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo', 'shopping_districts', 'gourmet_markets', 'universities', 'live_news', 'live_webcams'],
     groups: [
-      { titleZh: '生活便利・廁所・水站・即時', titleEn: 'Toilets, Water, News & Civic', keys: ['public_toilets', 'water_stations', 'live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets'] },
-      { titleZh: '觀光與戶外', titleEn: 'Sights, Onsen & Nature', keys: ['attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'] },
+      { id: 'trv_nature', titleZh: '名勝・溫泉・自然戶外・櫻楓', titleEn: 'Sights, Onsen, Peaks & Sakura', keys: ['attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'] },
+      { id: 'trv_city', titleZh: '商圈百貨・美食・大學・即時實景', titleEn: 'Shopping, Food, Universities & Cams', keys: ['shopping_districts', 'gourmet_markets', 'universities', 'live_news', 'live_webcams'] },
     ],
   },
 ];
@@ -124,7 +194,7 @@ const LAYER_META = {
   all_railways: { zh: '全國鐵路網＋沿線車站 (OSM)', shortZh: '全國鐵路＋車站', shortEn: 'All Rail+Stns', en: 'All Japan Rail + Stations (OSM)', count: '900+線', dot: '#059669' },
   cable_lrt_other: { zh: '纜車・輕軌・單軌・其他鐵道 (+車站)', shortZh: '纜車輕軌', shortEn: 'Cable/LRT', en: 'Ropeways, LRT, Monorail (+Stns)', count: '200+線', dot: '#d97706' },
   shinkansen: { zh: '新幹線幹線＋118 車站時刻表', shortZh: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Timetables', count: '10線', dot: '#0066cc' },
-  live_trains: { zh: '新幹線實時模擬列車位置', shortZh: '實時列車', shortEn: 'Live Trains', en: 'Live Shinkansen Trains', dot: '#dc2626', live: true },
+  live_trains: { zh: '全交通實時動態 (鐵路/巴士/船/機)', shortZh: '全交通動態', shortEn: 'Live All', en: 'All-System Live Vehicles', dot: '#dc2626', live: true },
   urban_rail: { zh: '都市環狀・機場特急線＋車站', shortZh: '都心機場線', shortEn: 'Urban Rail', en: 'Metro Loops & Airport Exp', count: '7線', dot: '#16a34a' },
   limited_express: { zh: 'JR 主要觀光特急走廊＋車站', shortZh: '觀光特急', shortEn: 'Lim. Exp', en: 'JR Limited Express Corridors', count: '8線', dot: '#7c3aed' },
   rail_alerts: { zh: 'Yahoo! 鐵路延誤停駛警報', shortZh: '鐵路延誤', shortEn: 'Rail Alerts', en: 'Yahoo Transit Disruptions', dot: '#ef4444', live: true },
@@ -169,6 +239,9 @@ const LAYER_META = {
   events: { zh: '四季祭典・花火盛事', shortZh: '四季祭典', shortEn: 'Events', en: 'Festivals & Fireworks', count: '42選', dot: '#e11d48' },
   outdoor_trails: { zh: '單車・跑步・富士山步道', shortZh: '單車步道', shortEn: 'Trails', en: 'Cycling & Hiking Trails', count: '15條', dot: '#16a34a' },
   sakura_koyo: { zh: '47 縣櫻花花期・紅葉前線', shortZh: '櫻楓前線', shortEn: 'Sakura', en: 'Sakura & Koyo Front', count: '47縣', dot: '#db2777' },
+  highway_buses: { zh: '全國高速巴士・夜行巴士路線', shortZh: '高速巴士', shortEn: 'Hwy Bus', en: 'Highway Express Buses', count: '16線', dot: '#059669' },
+  domestic_flights: { zh: '日本國內航空 Trunk 航線', shortZh: '國內航線', shortEn: 'Flights', en: 'Domestic Flight Corridors', count: '18線', dot: '#0369a1' },
+  city_water_transit: { zh: '水上巴士・觀光周遊巴士', shortZh: '水陸觀光', shortEn: 'Water Bus', en: 'Water & Loop Buses', count: '12線', dot: '#06b6d4' },
 };
 
 export default function LeftControlPanel({
@@ -192,6 +265,7 @@ export default function LeftControlPanel({
   loadingAmenities,
   onEnsureAmenityLoaded,
   onFocusRailLine,
+  onOpenJourneyPlanner,
   onOpenRouteSearch,
   activeScenario,
   onApplyScenario,
@@ -205,11 +279,11 @@ export default function LeftControlPanel({
   onOpenChangelog,
   measureMode,
   setMeasureMode,
-  totalLayerCount = 44,
+  totalLayerCount = 47,
 }) {
   const isZh = lang === 'zh';
   const [query, setQuery] = useState('');
-  const [quickLineQuery, setQuickLineQuery] = useState('');
+  const [layerFilter, setLayerFilter] = useState('');
   const [hubTab, setHubTab] = useState('rail');
   const [metricGroup, setMetricGroup] = useState('realtime');
   const [openSec, setOpenSec] = useState({ regions: false, metrics: false, basemap: false });
@@ -357,6 +431,42 @@ export default function LeftControlPanel({
         push('poi', tr.id, isZh ? tr.zh : tr.en, '單車/健行道', { ...tr, lat: tr.coords[0][0], lng: tr.coords[0][1] }, 'outdoor_trails', 10);
       }
     });
+    JP_HIGHWAY_BUSES.forEach((b) => {
+      if (`${b.zh} ${b.en} ${b.operator}`.toLowerCase().includes(q)) {
+        push('poi', b.id, isZh ? b.zh : b.en, '高速巴士', { ...b, lat: b.coords[0][0], lng: b.coords[0][1], track: b.coords }, 'highway_buses', 8);
+      }
+    });
+    JP_DOMESTIC_FLIGHTS.forEach((fl) => {
+      if (`${fl.zh} ${fl.en} ${fl.fromIata} ${fl.toIata} ${fl.airlines}`.toLowerCase().includes(q)) {
+        push(
+          'poi',
+          fl.id,
+          isZh ? fl.zh : fl.en,
+          '國內航線',
+          { ...fl, lat: (fl.fromCoords[0] + fl.toCoords[0]) / 2, lng: (fl.fromCoords[1] + fl.toCoords[1]) / 2 },
+          'domestic_flights',
+          6
+        );
+      }
+    });
+    JP_CITY_WATER_TRANSIT.forEach((w) => {
+      if (`${w.zh} ${w.en} ${w.operator}`.toLowerCase().includes(q)) {
+        push(
+          'poi',
+          w.id,
+          isZh ? w.zh : w.en,
+          w.subMode === 'water_bus' ? '水上巴士' : '觀光巴士',
+          { ...w, lat: w.coords[0][0], lng: w.coords[0][1], track: w.coords },
+          'city_water_transit',
+          12
+        );
+      }
+    });
+    JP_FERRIES.forEach((f) => {
+      if (`${f.zh} ${f.en} ${f.operator}`.toLowerCase().includes(q)) {
+        push('poi', f.id, isZh ? f.zh : f.en, '跨海渡輪', { ...f, lat: f.coords[0][0], lng: f.coords[0][1], track: f.coords }, 'ferries', 8);
+      }
+    });
     if (amenityData?.michi_no_eki?.s) {
       const mArr = amenityData.michi_no_eki.s;
       let mHits = 0;
@@ -414,6 +524,54 @@ export default function LeftControlPanel({
     setOverlays((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const setGroupLayers = (keys, val) => {
+    setOverlays((prev) => {
+      const next = { ...prev };
+      keys.forEach((k) => {
+        next[k] = val;
+      });
+      return next;
+    });
+  };
+
+  const renderLayerToggleRow = (key) => {
+    const layer = LAYER_META[key];
+    if (!layer) return null;
+    let dynCount = layer.count;
+    if (key === 'all_railways' && allRailwaysData?.lines?.length) {
+      dynCount = `${allRailwaysData.lines.length}線`;
+    } else if (key === 'cable_lrt_other' && allRailwaysData?.lines?.length) {
+      const spCnt = allRailwaysData.lines.filter((l) =>
+        ['lrt_tram', 'cable_ropeway', 'mono_other', 'tram_mono'].includes(l.c)
+      ).length;
+      dynCount = `${spCnt}線`;
+    } else if (amenityData?.[key]?.meta?.count != null) {
+      dynCount = `${amenityData[key].meta.count.toLocaleString()}`;
+    }
+    const isLoading =
+      Boolean(loadingAmenities?.[key]) ||
+      Boolean(loadingAllRail && (key === 'all_railways' || key === 'cable_lrt_other'));
+    const isOn = Boolean(overlays[key]);
+    return (
+      <label key={key} className={`toggle-row layer-row-card ${isOn ? 'on' : ''}`}>
+        <div className="toggle-left" style={{ minWidth: 0, flex: 1 }}>
+          <span style={{ width: 8, height: 8, borderRadius: 999, background: layer.dot, flexShrink: 0 }} />
+          <span className="layer-row-title">{isZh ? layer.zh : layer.en}</span>
+          {isLoading ? (
+            <span className="toggle-count-pill">⏳</span>
+          ) : (
+            dynCount && <span className="toggle-count-pill num">{dynCount}</span>
+          )}
+          {layer.live && <span className="live-tag" style={{ flexShrink: 0 }}>LIVE</span>}
+        </div>
+        <span className="layer-switch">
+          <input type="checkbox" checked={isOn} onChange={() => toggleLayer(key)} />
+          <span className="layer-switch-track" />
+        </span>
+      </label>
+    );
+  };
+
   const groupedMetrics = METRICS.filter((m) => m.group === metricGroup);
   const activeMetricMeta = activeMetric !== 'none' ? METRIC_BY_KEY[activeMetric] : null;
 
@@ -422,7 +580,7 @@ export default function LeftControlPanel({
       {/* 1. Unified Search */}
       <div className="sidebar-section">
         <div className="section-title">
-          {isZh ? '全日本萬能搜尋 (縣市 / 車站 / 路線 / 道の駅)' : 'Universal Japan Search'}
+          {isZh ? '全日本萬能搜尋 (車站 / 路線 / 巴士 / 航空 / 道の駅)' : 'Universal Japan Search'}
         </div>
         <div className="search-wrap">
           <Search size={14} className="search-icon" />
@@ -432,7 +590,7 @@ export default function LeftControlPanel({
             style={{ paddingRight: query ? 28 : 10 }}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isZh ? '搜尋縣市、車站、纜車、道の駅、機場…' : 'Search prefs, stations, rail, Michi-no-Eki…'}
+            placeholder={isZh ? '搜尋縣市、車站、新幹線、巴士、機場、道の駅…' : 'Search prefs, stations, bus, flights, Michi-no-Eki…'}
           />
           {query && (
             <button
@@ -455,6 +613,37 @@ export default function LeftControlPanel({
             ))}
           </div>
         )}
+
+        <div className="quick-actions-row">
+          <button
+            type="button"
+            className="quick-action-btn"
+            onClick={() => {
+              onOpenJourneyPlanner?.();
+              onCloseSidebar?.();
+            }}
+          >
+            🧭 <span>{isZh ? '乘換案內' : 'Norikae'}</span>
+          </button>
+          <button
+            type="button"
+            className={`quick-action-btn ${overlays.live_trains ? 'active' : ''}`}
+            onClick={() => toggleLayer('live_trains')}
+          >
+            🌐 <span>{isZh ? '全交通動態' : 'Live All'}</span>
+          </button>
+          <button
+            type="button"
+            className="quick-action-btn"
+            onClick={() => {
+              onEnsureAllRailLoaded?.();
+              onOpenRouteSearch?.();
+              onCloseSidebar?.();
+            }}
+          >
+            🔎 <span>{isZh ? '全國線搜尋' : 'All Lines'}</span>
+          </button>
+        </div>
       </div>
 
       {/* 2. Quick Scenarios (6 Clean Presets in 3x2 Grid) + Active Layer Chip Bar */}
@@ -523,7 +712,7 @@ export default function LeftControlPanel({
         )}
       </div>
 
-      {/* 3. Layer Hub (5 Single-Row Tabs -> 44 Sub-Grouped Layers) */}
+      {/* 3. Layer Hub (5 Clean Tabs + Master Live Transit + Inline 47-Layer Filter) */}
       <div className="sidebar-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <div className="section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -534,86 +723,148 @@ export default function LeftControlPanel({
           </div>
         </div>
 
-        <div className="layer-hub-tabs">
-          {HUB_TABS.map((t) => {
-            const Icon = t.icon;
-            const countOn = t.keys.filter((k) => overlays[k]).length;
-            const active = hubTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                className={`layer-hub-tab ${active ? 'active' : ''}`}
-                onClick={() => setHubTab(t.id)}
-                style={{
-                  borderColor: active ? t.color : undefined,
-                  background: active ? `${t.color}14` : undefined,
-                  color: active ? t.color : undefined,
-                }}
-              >
-                <Icon size={14} />
-                <span>{isZh ? t.zh : t.en}</span>
-                {countOn > 0 && (
-                  <span className="num layer-hub-badge" style={{ background: t.color }}>
-                    {countOn}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        <div className="layer-filter-wrap">
+          <Search size={12} className="layer-filter-icon" />
+          <input
+            type="text"
+            className="layer-filter-input"
+            value={layerFilter}
+            onChange={(e) => setLayerFilter(e.target.value)}
+            placeholder={isZh ? '快速篩選 47 個圖層（新幹線/巴士/船/機/廁所/火山…）' : 'Filter all 47 overlays...'}
+          />
+          {layerFilter && (
+            <button
+              type="button"
+              className="layer-filter-clear"
+              onClick={() => setLayerFilter('')}
+              aria-label="Clear filter"
+            >
+              <X size={12} />
+            </button>
+          )}
         </div>
 
-        <div className="toggle-list">
-          {activeTabObj.groups.map((grp) => (
-            <div key={grp.titleZh} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {activeTabObj.groups.length > 1 && (
-                <div className="layer-subgroup-label">{isZh ? grp.titleZh : grp.titleEn}</div>
+        {layerFilter.trim().length > 0 ? (() => {
+          const fq = layerFilter.trim().toLowerCase();
+          const matchedKeys = Object.keys(LAYER_META).filter((k) => {
+            const m = LAYER_META[k];
+            return `${k} ${m.zh} ${m.en} ${m.shortZh} ${m.shortEn}`.toLowerCase().includes(fq);
+          });
+          return (
+            <div className="toggle-list">
+              {matchedKeys.length === 0 ? (
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '8px 4px', textAlign: 'center' }}>
+                  {isZh ? '沒有符合關鍵字的圖層' : 'No matching layers found'}
+                </div>
+              ) : (
+                matchedKeys.map(renderLayerToggleRow)
               )}
-              {grp.keys.map((key) => {
-                const layer = LAYER_META[key];
-                if (!layer) return null;
-                let dynCount = layer.count;
-                if (key === 'all_railways' && allRailwaysData?.lines?.length) {
-                  dynCount = `${allRailwaysData.lines.length}線`;
-                } else if (key === 'cable_lrt_other' && allRailwaysData?.lines?.length) {
-                  const spCnt = allRailwaysData.lines.filter((l) =>
-                    ['lrt_tram', 'cable_ropeway', 'mono_other', 'tram_mono'].includes(l.c)
-                  ).length;
-                  dynCount = `${spCnt}線`;
-                } else if (amenityData?.[key]?.meta?.count != null) {
-                  dynCount = `${amenityData[key].meta.count.toLocaleString()}`;
-                }
-                const isLoadingAmen = Boolean(loadingAmenities?.[key]);
+            </div>
+          );
+        })() : (
+          <>
+            <div className="layer-hub-tabs">
+              {HUB_TABS.map((t) => {
+                const Icon = t.icon;
+                const countOn = t.keys.filter((k) => overlays[k]).length;
+                const active = hubTab === t.id;
                 return (
-                  <label
-                    key={key}
-                    className="toggle-row"
-                    style={{ padding: '5px 8px', background: 'var(--bg-subtle)', borderRadius: 7, fontSize: 11.6 }}
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`layer-hub-tab ${active ? 'active' : ''}`}
+                    onClick={() => setHubTab(t.id)}
+                    style={{
+                      borderColor: active ? t.color : undefined,
+                      background: active ? `${t.color}14` : undefined,
+                      color: active ? t.color : undefined,
+                    }}
                   >
-                    <div className="toggle-left" style={{ minWidth: 0, flex: 1 }}>
-                      <span style={{ width: 8, height: 8, borderRadius: 999, background: layer.dot, flexShrink: 0 }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {isZh ? layer.zh : layer.en}
+                    <Icon size={14} />
+                    <span>{isZh ? t.zh : t.en}</span>
+                    {countOn > 0 && (
+                      <span className="num layer-hub-badge" style={{ background: t.color }}>
+                        {countOn}
                       </span>
-                      {isLoadingAmen ? (
-                        <span className="toggle-count-pill">⏳</span>
-                      ) : (
-                        dynCount && <span className="toggle-count-pill num">{dynCount}</span>
-                      )}
-                      {layer.live && <span className="live-tag" style={{ flexShrink: 0 }}>LIVE</span>}
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(overlays[key])}
-                      onChange={() => toggleLayer(key)}
-                      style={{ flexShrink: 0 }}
-                    />
-                  </label>
+                    )}
+                  </button>
                 );
               })}
             </div>
-          ))}
-        </div>
+
+            {hubTab === 'rail' && (() => {
+              const liveActiveModes = [
+                { k: 'shinkansen', zh: '新幹線' },
+                { k: 'all_railways', zh: '全國鐵路' },
+                { k: 'cable_lrt_other', zh: '纜車輕軌' },
+                { k: 'highway_buses', zh: '高速巴士' },
+                { k: 'domestic_flights', zh: '國內航班' },
+                { k: 'ferries', zh: '渡輪' },
+                { k: 'city_water_transit', zh: '水巴觀光' },
+              ].filter((x) => overlays[x.k]);
+
+              return (
+                <label className={`live-master-card ${overlays.live_trains ? 'on' : ''}`}>
+                  <div className="live-master-top">
+                    <div className="live-master-title">
+                      <span>🌐 {isZh ? '全交通實時動態總開關' : 'All-System Live Vehicles'}</span>
+                      <span className="live-tag">LIVE</span>
+                    </div>
+                    <span className="layer-switch">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(overlays.live_trains)}
+                        onChange={() => toggleLayer('live_trains')}
+                      />
+                      <span className="layer-switch-track" />
+                    </span>
+                  </div>
+                  <div className="live-master-desc">
+                    {isZh
+                      ? '開啟下方任何交通圖層（新幹線／在來線／纜車／高速巴士／航線／渡輪／水巴）時自動實時追蹤運行位置。'
+                      : 'Automatically tracks real-time vehicles for any active transit overlay below.'}
+                  </div>
+                  {overlays.live_trains && (
+                    <div className="live-master-pills">
+                      {(liveActiveModes.length > 0 ? liveActiveModes : [{ k: 'shk_def', zh: '新幹線 (自動)' }]).map((m) => (
+                        <span key={m.k} className="live-master-pill">{m.zh}</span>
+                      ))}
+                    </div>
+                  )}
+                </label>
+              );
+            })()}
+
+            <div className="toggle-list">
+              {activeTabObj.groups.map((grp) => (
+                <div key={grp.id || grp.titleZh} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div className="layer-subgroup-hdr">
+                    <span className="layer-subgroup-label" style={{ marginTop: 0 }}>
+                      {isZh ? grp.titleZh : grp.titleEn}
+                    </span>
+                    <div className="layer-sub-actions">
+                      <button
+                        type="button"
+                        className="layer-sub-btn"
+                        onClick={() => setGroupLayers(grp.keys, true)}
+                      >
+                        {isZh ? '全開' : 'All On'}
+                      </button>
+                      <button
+                        type="button"
+                        className="layer-sub-btn"
+                        onClick={() => setGroupLayers(grp.keys, false)}
+                      >
+                        {isZh ? '全關' : 'Off'}
+                      </button>
+                    </div>
+                  </div>
+                  {grp.keys.map(renderLayerToggleRow)}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
 
         {hubTab === 'rail' && overlays.all_railways && (
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border-light)' }}>
@@ -746,62 +997,6 @@ export default function LeftControlPanel({
 
         {hubTab === 'rail' && (
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border-light)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="search-wrap">
-              <Search size={12} className="search-icon" />
-              <input
-                type="text"
-                className="search-input"
-                style={{ fontSize: 11.5, padding: '5px 24px 5px 26px' }}
-                value={quickLineQuery}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setQuickLineQuery(v);
-                  if (v.trim()) onEnsureAllRailLoaded?.();
-                }}
-                placeholder={isZh ? '快速聚焦單一鐵路線（如：山手線、箱根ロープウェイ）…' : 'Quick-focus single line (Yamanote, Hakone)…'}
-              />
-              {quickLineQuery && (
-                <button
-                  type="button"
-                  className="search-clear-btn"
-                  onClick={() => setQuickLineQuery('')}
-                  aria-label="Clear quick line search"
-                >
-                  <X size={11} />
-                </button>
-              )}
-            </div>
-
-            {quickLineQuery.trim().length > 0 && allRailwaysData?.lines && (
-              <div className="search-results" style={{ maxHeight: 150, marginTop: 0 }}>
-                {allRailwaysData.lines
-                  .filter((l) => `${l.n} ${l.o}`.toLowerCase().includes(quickLineQuery.trim().toLowerCase()))
-                  .slice(0, 6)
-                  .map((ln) => (
-                    <button
-                      key={ln.id}
-                      type="button"
-                      className="search-result-row"
-                      onClick={() => {
-                        setQuickLineQuery('');
-                        const bb = ln.bb;
-                        const lat = bb ? (bb[0] + bb[2]) / 2 : 35.68;
-                        const lng = bb ? (bb[1] + bb[3]) / 2 : 139.77;
-                        onFocusRailLine?.(ln);
-                        onSelectPoi({ ...ln, zh: ln.n, en: `${ln.n} (${ln.o})`, category: 'all_railways', lat, lng }, true);
-                        onCloseSidebar?.();
-                      }}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 700, fontSize: 11.5 }}>
-                        <span style={{ width: 7, height: 7, borderRadius: 999, background: ln.col || '#059669' }} />
-                        {ln.n}
-                      </span>
-                      <span className="search-tag">{ln.st}站 · {ln.km}km</span>
-                    </button>
-                  ))}
-              </div>
-            )}
-
             <button
               type="button"
               className="btn btn-sm"

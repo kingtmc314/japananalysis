@@ -6,11 +6,14 @@ import { SHINKANSEN_STATIONS, SHINKANSEN_STATION_LIST } from '../data/shinkansen
 import {
   buildLineDirectionLabels,
   buildStationTimetable,
+  findNearestStationOnLine,
   getContrastTextColor,
+  getJstNow,
   getOrderedStationsForLine,
   getRailLineProfile,
   matchRailAlertsForLine,
 } from '../utils/jpRailTimetable';
+import { computeVehicleTelemetry } from '../utils/jpLiveTransit';
 import { formatJpy, getShindoMeta, getVolcanoLevelStyle, haversineKm } from '../utils/metrics';
 import TrainTimetableBoard, { LineRouteDiagram } from './TrainTimetableBoard';
 
@@ -53,6 +56,10 @@ const CAT_LABELS = {
   events: { zh: '四季祭典・櫻楓盛事', en: 'Seasonal Event', color: '#e11d48' },
   outdoor_trails: { zh: '單車・跑步・世界遺產健行道', en: 'Outdoor Trail', color: '#16a34a' },
   sakura_koyo: { zh: '47縣櫻花・紅葉前線', en: 'Sakura & Koyo Front', color: '#db2777' },
+  live_vehicle: { zh: '全交通實時動態遙測', en: 'Live Vehicle Telemetry', color: '#0284c7' },
+  highway_buses: { zh: '全國高速巴士・夜行巴士', en: 'Highway Express Bus', color: '#059669' },
+  domestic_flights: { zh: '日本國內航空幹線', en: 'Domestic Air Corridor', color: '#0369a1' },
+  city_water_transit: { zh: '水上巴士・觀光周遊巴士', en: 'Water & Sightseeing Bus', color: '#06b6d4' },
 };
 
 export default function PoiDetailDrawer({
@@ -66,6 +73,7 @@ export default function PoiDetailDrawer({
   onSelectRailStation,
   onSelectShinkansenStation,
   onHighlightTrainRoute,
+  onHighlightLiveVehicle,
   onStartJourneyToPoi,
   onClose,
 }) {
@@ -81,12 +89,19 @@ export default function PoiDetailDrawer({
     poi && ['all_railways', 'shinkansen_line', 'urban_rail', 'limited_express'].includes(poi.category)
   );
   const isRailStationPoi = Boolean(poi && poi.category === 'all_rail_stations');
+  const isLiveVehPoi = Boolean(poi && poi.category === 'live_vehicle');
 
   useEffect(() => {
-    if (!isRailLinePoi && !isRailStationPoi) return undefined;
-    const id = setInterval(() => setNowTs(Date.now()), 30000);
+    if (!isRailLinePoi && !isRailStationPoi && !isLiveVehPoi) return undefined;
+    const intervalMs = isLiveVehPoi ? 2000 : 30000;
+    const id = setInterval(() => setNowTs(Date.now()), intervalMs);
     return () => clearInterval(id);
-  }, [isRailLinePoi, isRailStationPoi]);
+  }, [isRailLinePoi, isRailStationPoi, isLiveVehPoi]);
+
+  const liveVeh = useMemo(() => {
+    if (!isLiveVehPoi || !poi?.track?.length) return null;
+    return computeVehicleTelemetry(poi, nowTs);
+  }, [isLiveVehPoi, poi, nowTs]);
 
   const railInfo = useMemo(() => {
     if (!poi || (!isRailLinePoi && !isRailStationPoi)) return null;
@@ -145,8 +160,10 @@ export default function PoiDetailDrawer({
     });
     const lineAlerts = matchRailAlertsForLine(lineName, alerts);
 
-    // Representative station timetable along this line (major midpoint or start station)
+    // Representative station timetable along this line (anchored to nearest station from click coords)
+    const nearMatch = findNearestStationOnLine(orderedStations, poi.lat, poi.lng);
     const repStation =
+      nearMatch?.station ||
       orderedStations[Math.floor(orderedStations.length / 2)] ||
       orderedStations[0] ||
       null;
@@ -154,6 +171,9 @@ export default function PoiDetailDrawer({
       poi.category === 'shinkansen_line'
         ? buildStationTimetable({
             stationName: repStation?.name || '東京',
+            stationId: repStation?.id || '',
+            lat: repStation?.lat ?? poi.lat,
+            lng: repStation?.lng ?? poi.lng,
             shinkansenCodes: poi.code ? [poi.code] : ['TOKAIDO'],
             railAlerts: alerts,
             nowDate,
@@ -161,6 +181,8 @@ export default function PoiDetailDrawer({
           })
         : buildStationTimetable({
             stationName: repStation?.name || dirLabels.dirB || lineName,
+            lat: repStation?.lat ?? poi.lat,
+            lng: repStation?.lng ?? poi.lng,
             lineNames: [matchedOsmLine?.n || lineName],
             operators: [matchedOsmLine?.o || profile.operator],
             allRailwaysData,
@@ -744,6 +766,277 @@ export default function PoiDetailDrawer({
                 />
               )}
             </>
+          );
+        })()}
+
+        {poi.category === 'live_vehicle' && (() => {
+          const v = liveVeh || poi;
+          const vColor = v.color || '#0284c7';
+          const jstNow = v.jst || getJstNow(new Date(nowTs));
+          const isFlight = v.modeKey === 'flight';
+          const isMarine = v.modeKey === 'ferry' || v.modeKey === 'water_bus';
+          return (
+            <div className="live-veh-detail">
+              <div className="live-veh-hero" style={{ borderLeftColor: vColor }}>
+                <div className="live-veh-badges">
+                  <span className="detail-cat-badge" style={{ background: vColor, color: v.textColor || '#ffffff' }}>
+                    {isZh ? v.modeBadgeZh : v.modeBadgeEn}
+                  </span>
+                  <span
+                    className="live-veh-status-pill"
+                    style={{
+                      background: v.alertStatus === 'suspended' ? '#fee2e2' : v.alertStatus === 'delayed' ? '#fef3c7' : '#dcfce7',
+                      color: v.alertStatus === 'suspended' ? '#b91c1c' : v.alertStatus === 'delayed' ? '#b45309' : '#15803d',
+                    }}
+                  >
+                    {v.alertStatus === 'suspended'
+                      ? (isZh ? '● 運轉見合・暫停' : '● Suspended')
+                      : v.alertStatus === 'delayed'
+                      ? (isZh ? '● 延誤注意' : '● Delayed')
+                      : (isZh ? '● 實時運行中' : '● On Time Live')}
+                  </span>
+                </div>
+                <div className="live-veh-route-title">{v.lineName}</div>
+                <div className="live-veh-route-sub">
+                  {v.originName} → {v.destName}
+                  {v.operator ? ` · ${v.operator}` : ''}
+                </div>
+                {v.vehicleModel && (
+                  <div className="live-veh-model">🚈 {isZh ? '編成／機型／船種：' : 'Vehicle: '}{v.vehicleModel}</div>
+                )}
+              </div>
+
+              <div className="live-veh-progress">
+                <div className="live-veh-prog-head">
+                  <span>📍 {v.fromStop?.name || v.originName}</span>
+                  <strong>{v.segmentPct || 0}%</strong>
+                  <span>🎯 {v.nextStop?.name || v.destName}</span>
+                </div>
+                <div className="live-veh-bar-track">
+                  <div
+                    className="live-veh-bar-fill"
+                    style={{ width: `${Math.max(4, Math.min(100, v.segmentPct || 0))}%`, background: vColor }}
+                  />
+                </div>
+                <div className="live-veh-prog-foot">
+                  <span>{isZh ? '全線進度' : 'Corridor'} {v.corridorPct || 0}%</span>
+                  <span>JST {jstNow.timeStr}</span>
+                </div>
+              </div>
+
+              <div className="live-veh-grid">
+                <div className="stat-card">
+                  <div className="stat-card-label">{isZh ? '實時時速' : 'Live Speed'}</div>
+                  <div className="stat-card-val num" style={{ color: vColor }}>
+                    {v.liveSpeedKmh || 0} km/h
+                  </div>
+                  {isMarine && v.knots != null && (
+                    <div className="stat-card-sub">{v.knots} kt ({isZh ? '海節' : 'knots'})</div>
+                  )}
+                  {isFlight && v.altitudeFt > 0 && (
+                    <div className="stat-card-sub">{v.altitudeFt.toLocaleString()} ft ({v.altitudeM} m)</div>
+                  )}
+                </div>
+
+                <div className="stat-card">
+                  <div className="stat-card-label">{isZh ? '下一站抵達' : 'Next Stop ETA'}</div>
+                  <div className="stat-card-val num">{v.nextArrTimeStr || '--:--'}</div>
+                  <div className="stat-card-sub">
+                    {isZh ? `約 ${v.nextEtaMin ?? 1} 分 · ${v.nextStop?.name || ''}` : `in ${v.nextEtaMin ?? 1}m`}
+                  </div>
+                </div>
+
+                <div className="stat-card">
+                  <div className="stat-card-label">{isZh ? '終點預定抵達' : 'Dest ETA'}</div>
+                  <div className="stat-card-val num">{v.destArrTimeStr || '--:--'}</div>
+                  <div className="stat-card-sub">
+                    {isZh ? `餘 ${v.destEtaMin ?? 1} 分 · ${v.destName || ''}` : `in ${v.destEtaMin ?? 1}m`}
+                  </div>
+                </div>
+
+                <div className="stat-card">
+                  <div className="stat-card-label">{isZh ? '番線／全長／票價' : 'Platform / Fare'}</div>
+                  <div className="stat-card-val" style={{ fontSize: 13 }}>
+                    {v.platformHint || (v.totalKm ? `${v.totalKm} km` : 'LIVE')}
+                  </div>
+                  {v.fareJpy > 0 && (
+                    <div className="stat-card-sub">¥{v.fareJpy.toLocaleString()}</div>
+                  )}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                {v.track?.length >= 2 && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => onHighlightLiveVehicle?.(v)}
+                  >
+                    🗺️ {isZh ? '地圖高亮行駛路線' : 'Highlight Track'}
+                  </button>
+                )}
+                {v.nextStop && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      onStartJourneyToPoi?.(
+                        {
+                          id: v.nextStop.id,
+                          zh: v.nextStop.name,
+                          en: v.nextStop.nameEn || v.nextStop.name,
+                          lat: v.nextStop.lat,
+                          lng: v.nextStop.lng,
+                          routeName: v.lineName,
+                        },
+                        'origin'
+                      )
+                    }
+                  >
+                    🧭 {isZh ? `從 ${v.nextStop.name} 乘換案內` : `Plan from ${v.nextStop.name}`}
+                  </button>
+                )}
+              </div>
+
+              {v.remainingStops?.length > 0 && (
+                <div className="stat-card" style={{ marginBottom: 10 }}>
+                  <div className="stat-card-label" style={{ marginBottom: 6 }}>
+                    {isZh ? `沿途餘下停靠站 (${v.remainingStops.length} 站)` : `Upcoming Stops (${v.remainingStops.length})`}
+                  </div>
+                  <div className="live-veh-stops">
+                    {v.remainingStops.slice(0, 12).map((st) => (
+                      <button
+                        key={st.id || `${st.name}_${st.idx}`}
+                        type="button"
+                        className="live-veh-stop-row"
+                        onClick={() => {
+                          if (st.isShk && st.id) {
+                            onSelectShinkansenStation?.(st.id);
+                          } else if (st.lat && st.lng) {
+                            onSelectRailStation?.(st, true);
+                          }
+                        }}
+                      >
+                        <span className="num" style={{ fontWeight: 700, color: vColor, minWidth: 42 }}>{st.timeStr}</span>
+                        <span style={{ flex: 1, textAlign: 'left', fontWeight: 600, color: '#0f172a' }}>{st.name}</span>
+                        <span className="num" style={{ fontSize: 10.5, color: '#64748b' }}>+{st.offsetMin}分 · {st.distKm}km</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {['highway_buses', 'domestic_flights', 'city_water_transit', 'ferries'].includes(poi.category) && (() => {
+          const jstNow = getJstNow(new Date(nowTs));
+          const color = poi.color || '#0284c7';
+          const isFlight = poi.category === 'domestic_flights';
+          const firstStr = poi.firstBus || poi.firstSvc || (isFlight ? '06:30' : '07:00');
+          const lastStr = poi.lastBus || poi.lastSvc || (isFlight ? '21:15' : '21:00');
+          const headway = poi.headwayMin || (poi.dailyFlights ? Math.max(20, Math.round(900 / poi.dailyFlights)) : 45);
+          const toMin = (s) => {
+            const m = String(s || '').match(/(\d{1,2}):(\d{2})/);
+            return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+          };
+          const fMin = toMin(firstStr) ?? 390;
+          const lRaw = toMin(lastStr) ?? 1290;
+          const lMin = lRaw < fMin ? lRaw + 1440 : lRaw;
+          const upcoming = [];
+          for (let t = fMin; t <= lMin && upcoming.length < 5; t += Math.max(15, headway)) {
+            if (t >= jstNow.totalMin) {
+              const w = t % 1440;
+              upcoming.push({
+                hm: `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`,
+                eta: t - jstNow.totalMin,
+              });
+            }
+          }
+          if (!upcoming.length) {
+            const w = fMin % 1440;
+            upcoming.push({
+              hm: `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`,
+              eta: 1440 - jstNow.totalMin + fMin,
+              nextDay: true,
+            });
+          }
+
+          return (
+            <div style={{ marginBottom: 10 }}>
+              <div className="stat-grid" style={{ marginBottom: 8 }}>
+                <div className="stat-card">
+                  <div className="stat-card-label">{isZh ? '營運業者' : 'Operator'}</div>
+                  <div className="stat-card-val" style={{ fontSize: 13 }}>{poi.operator || poi.airlines || '-'}</div>
+                  <div className="stat-card-sub">{poi.busTypeZh || poi.vesselOrBusZh || poi.aircraft || ''}</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-card-label">{isZh ? '所要時間・票價' : 'Duration & Fare'}</div>
+                  <div className="stat-card-val num">
+                    {poi.durationMin ? `${poi.durationMin}分` : poi.duration || '-'} · ¥{(poi.fareJpy || 0).toLocaleString()}
+                  </div>
+                  <div className="stat-card-sub">
+                    {isFlight
+                      ? `${poi.dailyFlights || 12} ${isZh ? '班/日' : 'flights/day'} · ${poi.cruiseKmh || 820} km/h`
+                      : `${firstStr}–${lastStr} (${headway}分班距)`}
+                  </div>
+                </div>
+              </div>
+
+              <div className="stat-card" style={{ marginBottom: 8 }}>
+                <div className="stat-card-label" style={{ marginBottom: 5 }}>
+                  🕐 {isZh ? `預計發車／啟航班次 (JST ${jstNow.timeStr})` : `Upcoming Departures (JST ${jstNow.timeStr})`}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                  {upcoming.map((u, ui) => (
+                    <span key={`${u.hm}_${ui}`} className="popup-spec-pill" style={{ borderColor: color }}>
+                      <strong>{u.hm}</strong> · {u.nextDay ? (isZh ? '明日始發' : 'Next Day') : (isZh ? `${u.eta}分後` : `in ${u.eta}m`)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {poi.stops?.length > 0 && (
+                <div className="stat-card" style={{ marginBottom: 8 }}>
+                  <div className="stat-card-label" style={{ marginBottom: 5 }}>
+                    {isZh ? `主要停靠站 / 棧橋 (${poi.stops.length})` : `Major Stops (${poi.stops.length})`}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {poi.stops.map((s, si) => (
+                      <span key={`${s.name}_${si}`} className="popup-spec-pill">
+                        {si + 1}. {s.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {(poi.track?.length >= 2 || poi.coords?.length >= 2) && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() =>
+                      onHighlightLiveVehicle?.({
+                        track: poi.track || poi.coords,
+                        color,
+                        routeName: poi.zh,
+                        serviceName: poi.zh,
+                      })
+                    }
+                  >
+                    🗺️ {isZh ? '地圖高亮路線走廊' : 'Highlight Corridor'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onStartJourneyToPoi?.(poi, 'dest')}
+                >
+                  🧭 {isZh ? '加入乘換案內檢索' : 'Open in Norikae'}
+                </button>
+              </div>
+            </div>
           );
         })()}
 

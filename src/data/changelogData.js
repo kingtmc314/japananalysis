@@ -1,9 +1,45 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.3.2';
+export const APP_VERSION = 'v2.4.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.4.0',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.4.0 — 日本乘換案內 Pro・全交通系統實時動態・圖層中心全面重組',
+    titleEn: 'JP InfoMap Pro v2.4.0 — Japan Norikae Annai Pro, All-System Live Transit & Reorganized Layer Hub',
+    items: [
+      {
+        type: 'feat',
+        zh: '【日本乘換案內 Pro (乗換案内)】整合全國 9,500+ 車站圖、10 條新幹線、新幹線特急＋各停／JR 在來線、高速巴士、國內航線與渡輪！支援「出發／到着／始發／終電」、平日／休日ダイヤ、「＋経由地」指定經由站、「📍 目前位置」、IC 卡與現金票價切換、自由席／指定席／Green 車廂、JR Pass（のぞみ/みずほ切換）、早・安・楽排序、前一班／後一班微調、番線／推薦乘換車廂、通勤定期券參考與地圖多色分層繪製。',
+        en: 'Full Japan Norikae Annai Pro multi-modal planner over the 9,500+ OSM rail graph plus Shinkansen, express buses, flights, ferries & drive: depart/arrive/first/last modes, via waypoint, IC/cash/seat/JR Pass options, 早/安/楽 ranking, train shifts, platform/car hints, commuter pass estimates, and multi-colored map legs.',
+      },
+      {
+        type: 'feat',
+        zh: '【全交通系統實時動態與新交通圖層（共 47 層）】實時動態位置由新幹線擴展至所有已開啟的交通系統：新幹線（のぞみ/はやぶさ/とき等實時編號）、全國在來線／地鐵／私鐵、纜車與輕軌、16 條全國高速巴士／夜行巴士、18 條日本國內航空幹線、跨海渡輪及 12 條水上巴士／都心觀光循環巴士！點擊任何實時載具可看 Stage-1 速度／海拔／下一站倒數／延誤氣泡，按「詳情 ›」進入 Stage-2 即時遙測儀表板與餘下停靠站時刻。',
+        en: 'Expanded live simulation to all active transit modes (Shinkansen, 9,500+ station railways, cableways/LRT, 16 highway buses, 18 domestic flights, ferries, and 12 water/sightseeing buses) with live Stage-1 telemetry popups & Stage-2 dashboards.',
+      },
+      {
+        type: 'feat',
+        zh: '【圖層中心與排版全面重組】萬能搜尋直通巴士與航班走廊；新增「乘換案內／全交通動態／全國線搜尋」三大快捷鍵與 6 大一鍵場景；圖層中心加入 47 層即時文字過濾、置頂「全交通實時動態總開關」、每個子群組「全開／全關」與滑動撥鈕開關，並修正桌面／手機地圖浮動標籤與底圖選單防重疊排版。',
+        en: 'Reorganized Sidebar Layer Hub with 3 quick-action buttons, pinned Live Transit master card, inline 47-layer filter, subgroup All On/Off controls, sliding toggle switches, plus non-overlapping floating HUD layout.',
+      },
+    ],
+  },
+  {
+    version: 'v2.3.3',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.3.3 — 鐵路路線資訊卡直接顯示最近班次（智能定位最近車站）',
+    titleEn: 'JP InfoMap Pro v2.3.3 — Nearest-Station Upcoming Departures Directly on Railway Line Popups',
+    items: [
+      {
+        type: 'feat',
+        zh: '【路線資訊卡顯示最近班次】點擊新幹線、JR 在來線、地鐵、私鐵、特急、都心環狀線或纜車／輕軌線條時，自動比對點擊位置最近的停靠車站（如點擊上越線即定位至 五日町駅 等鄰近站），直接在 Stage-1 路線氣泡顯示「🕐 最近班次 · 車站名」與雙方向最近班次（車次・方向・番線・發車時間・倒數），按「詳情 ›」亦同步延續該最近站時刻表。',
+        en: 'Clicking any railway line track (Shinkansen, JR, metro, private, limited express, or cable/LRT) automatically locates the nearest station to your tap point and displays upcoming departures (train no., direction, platform, time & ETA) directly inside the Stage-1 line popup, synced with Stage-2 details.',
+      },
+    ],
+  },
   {
     version: 'v2.3.2',
     date: '2026-12-08',

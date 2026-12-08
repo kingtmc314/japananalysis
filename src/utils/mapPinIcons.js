@@ -87,6 +87,12 @@ const SVG_GLYPHS = {
     '<path d="M12 3.5C8.5 8.5 6.5 11.5 6.5 14.5a5.5 5.5 0 0 0 11 0c0-3-2-6-5.5-11Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   cable_car:
     '<line x1="3" y1="6.5" x2="21" y2="3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="5" x2="12" y2="9" stroke="currentColor" stroke-width="2"/><rect x="6" y="9" width="12" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><line x1="6" y1="14" x2="18" y2="14" stroke="currentColor" stroke-width="1.6"/><line x1="12" y1="9" x2="12" y2="14" stroke="currentColor" stroke-width="1.6"/>',
+  bus:
+    '<rect x="4.5" y="5" width="15" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><line x1="4.5" y1="12.5" x2="19.5" y2="12.5" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="15.5" r="1.1" fill="currentColor"/><circle cx="16" cy="15.5" r="1.1" fill="currentColor"/><line x1="7" y1="18" x2="7" y2="20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="17" y1="18" x2="17" y2="20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  tram:
+    '<line x1="8" y1="3" x2="12" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="16" y1="3" x2="12" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="5.5" y="6" width="13" height="12" rx="2.8" fill="none" stroke="currentColor" stroke-width="2"/><line x1="5.5" y1="12" x2="18.5" y2="12" stroke="currentColor" stroke-width="1.7"/><circle cx="8.8" cy="15" r="1.1" fill="currentColor"/><circle cx="15.2" cy="15" r="1.1" fill="currentColor"/><line x1="4" y1="20.5" x2="20" y2="20.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  water_bus:
+    '<path d="M3.5 13.5h17l-2 4.5H5.5l-2-4.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M6.5 13.5l1.5-4h8l1.5 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   notice:
     '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12" y1="10.5" x2="12" y2="16" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.2" fill="currentColor"/>',
 };
@@ -99,6 +105,7 @@ export function renderSvgGlyph(type = 'notice', size = 14) {
 export function buildVectorPinHtml({
   type = 'notice',
   bg = '#0f172a',
+  textColor = '#ffffff',
   size = 26,
   pulse = false,
   label = '',
@@ -107,14 +114,15 @@ export function buildVectorPinHtml({
   const pulseRing = pulse
     ? `<span style="position:absolute;inset:-4px;border-radius:999px;border:2px solid ${bg};opacity:0.45;animation:jpPinPulse 1.8s ease-out infinite;pointer-events:none;"></span>`
     : '';
+  const iconBg = textColor === '#ffffff' ? 'rgba(255,255,255,0.2)' : 'rgba(15,23,42,0.12)';
 
   const innerHtml = label
-    ? `<div style="position:relative;display:inline-flex;align-items:center;gap:4px;background:${bg};color:#ffffff;padding:3px 8px 3px 5px;border-radius:999px;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.28);font-family:Inter,'Noto Sans TC',sans-serif;font-size:10.5px;font-weight:800;white-space:nowrap;line-height:1;">
+    ? `<div style="position:relative;display:inline-flex;align-items:center;gap:4px;background:${bg};color:${textColor};padding:3px 8px 3px 5px;border-radius:999px;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.28);font-family:Inter,'Noto Sans TC',sans-serif;font-size:10.5px;font-weight:800;white-space:nowrap;line-height:1;">
       ${pulseRing}
-      <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:999px;background:rgba(255,255,255,0.18);">${renderSvgGlyph(type, 11)}</span>
+      <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:999px;background:${iconBg};">${renderSvgGlyph(type, 11)}</span>
       <span>${label}</span>
     </div>`
-    : `<div style="position:relative;width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.34)}px;background:${bg};color:#ffffff;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.32);">
+    : `<div style="position:relative;width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.34)}px;background:${bg};color:${textColor};display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.32);">
     ${pulseRing}
     ${renderSvgGlyph(type, glyphSize)}
   </div>`;
