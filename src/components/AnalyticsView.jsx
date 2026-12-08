@@ -1,0 +1,176 @@
+import { useMemo, useState } from 'react';
+import { Chart as ChartJS, Legend, LinearScale, PointElement, Tooltip } from 'chart.js';
+import { Scatter } from 'react-chartjs-2';
+import { ArrowUpDown, MapPin } from 'lucide-react';
+import { REGION_BY_ID } from '../data/jpData';
+import { METRICS, getAqiBadgeStyle } from '../utils/metrics';
+
+ChartJS.register(LinearScale, PointElement, Tooltip, Legend);
+
+export default function AnalyticsView({
+  lang,
+  regions,
+  prefectures,
+  onInspectOnMap,
+  onAddToCompare,
+}) {
+  const isZh = lang === 'zh';
+  const [sortKey, setSortKey] = useState('medianIncome');
+  const [sortDir, setSortDir] = useState('desc');
+  const [xMetric, setXMetric] = useState('medianIncome');
+  const [yMetric, setYMetric] = useState('rent1LDK');
+
+  const sortedRows = useMemo(
+    () =>
+      [...prefectures].sort((a, b) => {
+        const av = a[sortKey] ?? -Infinity;
+        const bv = b[sortKey] ?? -Infinity;
+        return sortDir === 'desc' ? bv - av : av - bv;
+      }),
+    [prefectures, sortKey, sortDir]
+  );
+
+  const handleSort = (key) => {
+    if (sortKey === key) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    else {
+      setSortKey(key);
+      setSortDir('desc');
+    }
+  };
+
+  const scatterData = useMemo(
+    () => ({
+      datasets: regions.map((reg) => ({
+        label: isZh ? reg.name_zh : reg.name_en,
+        backgroundColor: reg.color,
+        pointRadius: 7,
+        pointHoverRadius: 10,
+        data: prefectures
+          .filter((p) => p.regionId === reg.id && p[xMetric] != null && p[yMetric] != null)
+          .map((p) => ({
+            x: p[xMetric],
+            y: p[yMetric],
+            label: isZh ? p.name_zh : p.name_en,
+          })),
+      })),
+    }),
+    [regions, prefectures, xMetric, yMetric, isZh]
+  );
+
+  const xDef = METRICS.find((m) => m.key === xMetric) || METRICS[9];
+  const yDef = METRICS.find((m) => m.key === yMetric) || METRICS[11];
+
+  return (
+    <div className="page-scroll">
+      <div className="page-container">
+        <div className="page-header">
+          <div>
+            <h2 className="page-title">{isZh ? '47 都道府縣實時與社經統計分析' : '47-Prefecture Statistical & Live Analytics'}</h2>
+            <p className="page-desc">
+              {isZh ? '探索日本 8 地區 47 都道府縣之實時氣溫、AQI、家戶收入、1LDK租金、高齡化與震災指標分布。' : 'Scatter correlation & sortable table across all 47 Japanese prefectures.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="panel" style={{ padding: 14, marginBottom: 14 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 10 }}>
+            <label style={{ fontSize: 12, fontWeight: 600 }}>
+              X軸：
+              <select className="slot-select" value={xMetric} onChange={(e) => setXMetric(e.target.value)} style={{ marginLeft: 6 }}>
+                {METRICS.map((m) => (
+                  <option key={m.key} value={m.key}>{isZh ? m.label_zh : m.label_en}</option>
+                ))}
+              </select>
+            </label>
+            <label style={{ fontSize: 12, fontWeight: 600 }}>
+              Y軸：
+              <select className="slot-select" value={yMetric} onChange={(e) => setYMetric(e.target.value)} style={{ marginLeft: 6 }}>
+                {METRICS.map((m) => (
+                  <option key={m.key} value={m.key}>{isZh ? m.label_zh : m.label_en}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div style={{ height: 310 }}>
+            <Scatter
+              data={scatterData}
+              options={{
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  tooltip: {
+                    callbacks: {
+                      label: (ctx) => `${ctx.raw.label}: ${xDef.format(ctx.raw.x)} | ${yDef.format(ctx.raw.y)}`,
+                    },
+                  },
+                },
+                scales: {
+                  x: { title: { display: true, text: isZh ? xDef.label_zh : xDef.label_en } },
+                  y: { title: { display: true, text: isZh ? yDef.label_zh : yDef.label_en } },
+                },
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="panel">
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{isZh ? '都道府縣' : 'Prefecture'}</th>
+                  <th onClick={() => handleSort('liveTemp')}>{isZh ? '實時氣溫' : 'Temp'} <ArrowUpDown size={11} /></th>
+                  <th onClick={() => handleSort('liveAqi')}>AQI <ArrowUpDown size={11} /></th>
+                  <th onClick={() => handleSort('population')}>{isZh ? '人口' : 'Pop'} <ArrowUpDown size={11} /></th>
+                  <th onClick={() => handleSort('medianIncome')}>{isZh ? '年收(萬¥)' : 'Income'} <ArrowUpDown size={11} /></th>
+                  <th onClick={() => handleSort('rent1LDK')}>{isZh ? '1LDK租金' : 'Rent'} <ArrowUpDown size={11} /></th>
+                  <th onClick={() => handleSort('agingRate')}>{isZh ? '高齡%' : 'Aging%'} <ArrowUpDown size={11} /></th>
+                  <th onClick={() => handleSort('seismicRisk')}>{isZh ? '震災分' : 'Seismic'} <ArrowUpDown size={11} /></th>
+                  <th onClick={() => handleSort('livabilityScore')}>{isZh ? '宜居分' : 'Livability'} <ArrowUpDown size={11} /></th>
+                  <th>{isZh ? '操作' : 'Action'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedRows.map((p) => {
+                  const ab = getAqiBadgeStyle(p.liveAqi);
+                  return (
+                    <tr key={p.id}>
+                      <td>
+                        <strong>{isZh ? p.name_zh : p.name_en}</strong>
+                        <span style={{ fontSize: 10.5, color: '#64748b', marginLeft: 5 }}>
+                          {REGION_BY_ID[p.regionId]?.name_zh}
+                        </span>
+                      </td>
+                      <td className="num">{p.liveTemp != null ? `${p.liveTemp.toFixed(1)}°C` : '—'}</td>
+                      <td>
+                        <span style={{ background: ab.bg, color: ab.color, padding: '1px 5px', borderRadius: 4, fontSize: 10.5, fontWeight: 700 }}>
+                          {ab.label}
+                        </span>
+                      </td>
+                      <td className="num">{(p.population / 10000).toFixed(1)}萬</td>
+                      <td className="num">¥{p.medianIncome}萬</td>
+                      <td className="num">¥{p.rent1LDK.toLocaleString()}</td>
+                      <td className="num">{p.agingRate}%</td>
+                      <td className="num">{p.seismicRisk}</td>
+                      <td className="num"><strong>{p.livabilityScore}</strong></td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button type="button" className="btn btn-sm" style={{ padding: '2px 6px', fontSize: 10.5 }} onClick={() => onInspectOnMap(p.id)}>
+                            <MapPin size={10} />
+                          </button>
+                          <button type="button" className="btn btn-sm" style={{ padding: '2px 6px', fontSize: 10.5 }} onClick={() => onAddToCompare(p.id)}>
+                            +對比
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

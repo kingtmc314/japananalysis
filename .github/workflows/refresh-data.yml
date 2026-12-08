@@ -1,0 +1,37 @@
+name: Scheduled Live Japan Data Sync
+
+on:
+  schedule:
+    - cron: '15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: 'live-jp-data-sync'
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Refresh Live Japan Feeds
+        run: python3 scripts/fetch_jp_feeds.py || true
+
+      - name: Commit & Push Updated Live Data Snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet public/data/jp-city-live.json; then
+            git add public/data/jp-city-live.json
+            git commit -m "chore(data): scheduled Japan live refresh ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            git push origin HEAD:main
+          else
+            echo "No live data changes detected."
+          fi

@@ -1,0 +1,217 @@
+import { useMemo, useState } from 'react';
+import { AlertTriangle, Compass, MapPin, Plane, Search, Ship, TrainFront, X } from 'lucide-react';
+import { ALL_JP_EXPRESSWAYS } from '../data/expresswaysData';
+import { JP_LIMITED_EXPRESS } from '../data/jpExtendedData';
+import { ALL_JP_AIRPORTS, JP_FERRIES } from '../data/jpPoisData';
+import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATIONS, URBAN_RAIL_LINES } from '../data/shinkansenData';
+
+export default function RouteSearchDrawer({
+  lang,
+  cityLive,
+  onSelectShinkansenLine,
+  onFocusPoi,
+  onFocusRouteLine,
+  onOpenJourneyPlanner,
+  onClose,
+}) {
+  const isZh = lang === 'zh';
+  const [query, setQuery] = useState('');
+  const [mode, setMode] = useState('all'); // 'all' | 'shinkansen' | 'rail' | 'expressway' | 'ferry' | 'airport'
+
+  const railAlerts = cityLive?.railAlerts || [];
+
+  const items = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const out = [];
+
+    ALL_SHINKANSEN_LINES.forEach((l) => {
+      const hasAlert = railAlerts.some((a) => a.line.includes(l.ja.replace('新幹線', '')));
+      out.push({
+        id: `shk_${l.code}`,
+        mode: 'shinkansen',
+        badge: '新幹線',
+        color: l.color,
+        zh: l.zh,
+        en: l.en,
+        sub: `${l.routeZh} · ${l.maxSpeedKmh}km/h · ${l.stationIds.length}站`,
+        alert: hasAlert,
+        raw: l,
+      });
+    });
+
+    URBAN_RAIL_LINES.forEach((u) => {
+      out.push({
+        id: `urb_${u.code}`,
+        mode: 'rail',
+        badge: '都市/機場線',
+        color: u.color,
+        zh: u.zh,
+        en: u.en,
+        sub: u.en,
+        raw: u,
+      });
+    });
+
+    JP_LIMITED_EXPRESS.forEach((lx) => {
+      out.push({
+        id: lx.id,
+        mode: 'rail',
+        badge: 'JR 特急',
+        color: lx.color,
+        zh: lx.zh,
+        en: lx.en,
+        sub: lx.en,
+        raw: lx,
+      });
+    });
+
+    ALL_JP_EXPRESSWAYS.forEach((ex) => {
+      out.push({
+        id: `exp_${ex.id}`,
+        mode: 'expressway',
+        badge: ex.routeCode,
+        color: '#0d9488',
+        zh: ex.zh,
+        en: ex.en,
+        sub: `${ex.connectsZh} · ${ex.lengthKm}km`,
+        raw: ex,
+      });
+    });
+
+    JP_FERRIES.forEach((f) => {
+      out.push({
+        id: `fer_${f.id}`,
+        mode: 'ferry',
+        badge: '渡輪',
+        color: '#0284c7',
+        zh: f.zh,
+        en: f.en,
+        sub: `${f.operator} · ${f.duration} · ¥${f.fareJpy.toLocaleString()}`,
+        raw: f,
+      });
+    });
+
+    ALL_JP_AIRPORTS.forEach((ap) => {
+      out.push({
+        id: `ap_${ap.icao}`,
+        mode: 'airport',
+        badge: ap.iata,
+        color: '#0369a1',
+        zh: `${ap.zh} (${ap.iata})`,
+        en: `${ap.en} (${ap.iata})`,
+        sub: ap.railZh,
+        raw: ap,
+      });
+    });
+
+    return out.filter((it) => {
+      if (mode !== 'all' && it.mode !== mode) return false;
+      if (!q) return true;
+      return `${it.zh} ${it.en} ${it.sub} ${it.badge}`.toLowerCase().includes(q);
+    });
+  }, [query, mode, railAlerts]);
+
+  const handleSelectItem = (it) => {
+    if (it.mode === 'shinkansen') {
+      onSelectShinkansenLine?.(it.raw.code);
+      const midSt = SHINKANSEN_STATIONS[it.raw.stationIds[Math.floor(it.raw.stationIds.length / 2)]];
+      if (midSt) onFocusRouteLine?.({ coords: it.raw.stationIds.map((id) => [SHINKANSEN_STATIONS[id]?.lat, SHINKANSEN_STATIONS[id]?.lng]).filter((c) => c[0]), color: it.raw.color, zoom: 7, center: [midSt.lat, midSt.lng] });
+    } else if (it.mode === 'rail') {
+      onFocusRouteLine?.({ coords: it.raw.coords, color: it.raw.color, zoom: 8, layerKey: it.id.startsWith('urb_') ? 'urban_rail' : 'limited_express' });
+    } else if (it.mode === 'expressway') {
+      onFocusPoi?.({ ...it.raw, category: 'expressways' }, 'expressways');
+    } else if (it.mode === 'ferry') {
+      const mid = it.raw.coords[Math.floor(it.raw.coords.length / 2)];
+      onFocusPoi?.({ ...it.raw, category: 'ferries', lat: mid[0], lng: mid[1] }, 'ferries');
+    } else if (it.mode === 'airport') {
+      onFocusPoi?.({ ...it.raw, category: 'airports' }, 'airports');
+    }
+  };
+
+  return (
+    <aside className="inspector" aria-label="Japan All-Mode Route Search">
+      <div className="sheet-handle" />
+      <div className="inspector-header">
+        <div className="inspector-breadcrumb">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0b5cab', fontWeight: 700 }}>
+            <Search size={13} />
+            {isZh ? '全日本交通路線總搜尋 (新幹線/特急/高速/渡輪/空港)' : 'Search All Japan Transit Corridors'}
+          </span>
+          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
+            <X size={14} />
+          </button>
+        </div>
+
+        <h2 className="inspector-title" style={{ fontSize: 16 }}>
+          {isZh ? '🔍 全日本 140+ 交通幹線檢索' : '🔍 Japan 140+ Route & Corridor Search'}
+        </h2>
+
+        <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+          <div className="search-wrap" style={{ flex: 1 }}>
+            <Search size={13} className="search-icon" />
+            <input
+              type="text"
+              className="search-input"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={isZh ? '搜尋東海道、Thunderbird、E1、羽田、佐渡…' : 'Search Tokaido, Thunderbird, E1, HND…'}
+            />
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenJourneyPlanner}>
+            <Compass size={12} /> {isZh ? '算車程' : 'Plan'}
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 7 }}>
+          {[
+            { id: 'all', zh: '全部', en: 'All' },
+            { id: 'shinkansen', zh: '新幹線(10)', en: 'Shinkansen' },
+            { id: 'rail', zh: '特急/環線(15)', en: 'Express/Metro' },
+            { id: 'expressway', zh: '高速/橋隧(55)', en: 'Expressways' },
+            { id: 'ferry', zh: '渡輪(12)', en: 'Ferries' },
+            { id: 'airport', zh: '空港(45)', en: 'Airports' },
+          ].map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className={`pill-btn ${mode === m.id ? 'active' : ''}`}
+              onClick={() => setMode(m.id)}
+              style={{ fontSize: 10.3, padding: '2px 7px' }}
+            >
+              {isZh ? m.zh : m.en}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="inspector-body">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {items.map((it) => (
+            <div key={it.id} className="stat-card" style={{ padding: '8px 10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <span style={{ background: it.color, color: '#fff', fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 4 }}>
+                  {it.badge}
+                </span>
+                {it.alert && (
+                  <span style={{ background: '#fef2f2', color: '#dc2626', fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999 }}>
+                    <AlertTriangle size={10} style={{ verticalAlign: 'middle' }} /> Yahoo延誤注意
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: 12.8, fontWeight: 700, color: '#0f172a', marginTop: 4 }}>
+                {isZh ? it.zh : it.en}
+              </div>
+              <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{it.sub}</div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 5 }}>
+                <button type="button" className="btn btn-sm" style={{ padding: '2px 7px', fontSize: 10.5 }} onClick={() => handleSelectItem(it)}>
+                  {it.mode === 'ferry' ? <Ship size={10} /> : it.mode === 'airport' ? <Plane size={10} /> : it.mode === 'shinkansen' || it.mode === 'rail' ? <TrainFront size={10} /> : <MapPin size={10} />}
+                  <span>{isZh ? '地圖顯示' : 'Show on Map'}</span>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </aside>
+  );
+}

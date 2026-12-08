@@ -1,0 +1,282 @@
+import { useMemo, useState } from 'react';
+import { Calculator, Coins, Fuel, MapPin, TrainFront, X, Zap } from 'lucide-react';
+import { JP_POWER_GRIDS } from '../data/jpData';
+import { REGIONAL_FUEL_PRICES } from '../data/jpExtendedData';
+import { formatJpy } from '../utils/metrics';
+
+const CURRENCIES = [
+  { code: 'HKD', symbol: 'HK$', label: '港幣 HKD' },
+  { code: 'TWD', symbol: 'NT$', label: '台幣 TWD' },
+  { code: 'USD', symbol: '$', label: '美元 USD' },
+  { code: 'CNY', symbol: '¥', label: '人民幣 CNY' },
+  { code: 'SGD', symbol: 'S$', label: '新加坡幣 SGD' },
+  { code: 'EUR', symbol: '€', label: '歐元 EUR' },
+  { code: 'KRW', symbol: '₩', label: '韓元 KRW' },
+  { code: 'GBP', symbol: '£', label: '英鎊 GBP' },
+];
+
+const JR_LEGS = [
+  { id: 'tyo_kyo', zh: '東京 ↔ 京都 (單程)', en: 'Tokyo – Kyoto', jpy: 14170 },
+  { id: 'tyo_osa', zh: '東京 ↔ 新大阪 (單程)', en: 'Tokyo – Shin-Osaka', jpy: 14720 },
+  { id: 'osa_hir', zh: '新大阪 ↔ 廣島 (單程)', en: 'Osaka – Hiroshima', jpy: 10630 },
+  { id: 'osa_fuk', zh: '新大阪 ↔ 博多 (單程)', en: 'Osaka – Hakata', jpy: 15600 },
+  { id: 'tyo_sdj', zh: '東京 ↔ 仙台 (單程)', en: 'Tokyo – Sendai', jpy: 11410 },
+  { id: 'tyo_hkd', zh: '東京 ↔ 新函館北斗 (單程)', en: 'Tokyo – Shin-Hakodate', jpy: 23430 },
+  { id: 'tyo_knz', zh: '東京 ↔ 金澤 (單程)', en: 'Tokyo – Kanazawa', jpy: 14380 },
+  { id: 'fuk_kgj', zh: '博多 ↔ 鹿兒島中央 (單程)', en: 'Hakata – Kagoshima', jpy: 10640 },
+  { id: 'nrt_tyo', zh: '成田機場 N\'EX (來回)', en: 'Narita Express Roundtrip', jpy: 6140 },
+  { id: 'kix_kyo', zh: '關空特急 Haruka (大阪/京都單程)', en: 'Haruka Express', jpy: 3440 },
+];
+
+export default function TravelToolkitDrawer({
+  lang,
+  jpyRates,
+  cityLive,
+  onFocusPoi,
+  onEnableLayer,
+  onClose,
+}) {
+  const isZh = lang === 'zh';
+  const [tab, setTab] = useState('fx'); // 'fx' | 'jrpass' | 'power_fuel'
+  const [jpyAmount, setJpyAmount] = useState(22000);
+  const [taxIncluded, setTaxIncluded] = useState(true);
+  const [targetCurr, setTargetCurr] = useState('HKD');
+  const [selectedLegs, setSelectedLegs] = useState(['tyo_osa', 'tyo_osa', 'osa_hir', 'osa_hir']);
+
+  const rates = jpyRates?.rates || cityLive?.jpyRates?.rates || {};
+  const rate = rates[targetCurr] || (targetCurr === 'HKD' ? 0.05 : targetCurr === 'TWD' ? 0.21 : 0.0065);
+  const currMeta = CURRENCIES.find((c) => c.code === targetCurr) || CURRENCIES[0];
+
+  const taxFreeEligible = jpyAmount >= 5500;
+  const taxFreeJpy = taxIncluded && taxFreeEligible ? Math.round(jpyAmount / 1.1) : jpyAmount;
+  const convertedGross = (jpyAmount * rate).toFixed(2);
+  const convertedTaxFree = (taxFreeJpy * rate).toFixed(2);
+
+  const singleTotalJpy = useMemo(
+    () =>
+      selectedLegs.reduce((sum, lid) => {
+        const leg = JR_LEGS.find((l) => l.id === lid);
+        return sum + (leg ? leg.jpy : 0);
+      }, 0),
+    [selectedLegs]
+  );
+
+  const tepco = cityLive?.tepcoPower;
+
+  return (
+    <aside className="inspector" aria-label="Japan Travel, FX, JR Pass & Power Grid Toolkit">
+      <div className="sheet-handle" />
+      <div className="inspector-header">
+        <div className="inspector-breadcrumb">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0b5cab', fontWeight: 700 }}>
+            <Calculator size={13} />
+            {isZh ? '日圓匯率免稅 · JR Pass 試算 · 全國電力油價' : 'JPY FX · JR Pass ROI · Power & Fuel'}
+          </span>
+          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
+            <X size={14} />
+          </button>
+        </div>
+
+        <h2 className="inspector-title" style={{ fontSize: 16 }}>
+          {isZh ? '💴 日本實用工具箱（匯率・Pass・電力油價）' : '💴 Japan Live Toolkit (FX · JR · Grid)'}
+        </h2>
+
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 8 }}>
+          {[
+            { id: 'fx', zh: '匯率/10%免稅', en: 'FX & Tax-Free' },
+            { id: 'jrpass', zh: 'JR Pass 划不划算', en: 'JR Pass ROI' },
+            { id: 'power_fuel', zh: '電力電網 & 油價', en: 'Power & Fuel' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`pill-btn ${tab === t.id ? 'active' : ''}`}
+              onClick={() => setTab(t.id)}
+              style={{ fontSize: 10.6, padding: '2px 8px' }}
+            >
+              {isZh ? t.zh : t.en}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="inspector-body">
+        {tab === 'fx' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="stat-card" style={{ padding: 11 }}>
+              <div className="stat-card-label">{isZh ? '即時輸入日圓消費額 (JPY)' : 'Enter JPY Amount'}</div>
+              <input
+                type="number"
+                className="search-input"
+                style={{ paddingLeft: 10, marginTop: 5, fontWeight: 700 }}
+                value={jpyAmount}
+                onChange={(e) => setJpyAmount(Math.max(0, Number(e.target.value) || 0))}
+              />
+              <div style={{ display: 'flex', gap: 6, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <select className="slot-select" value={targetCurr} onChange={(e) => setTargetCurr(e.target.value)} style={{ flex: 1 }}>
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <label style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <input type="checkbox" checked={taxIncluded} onChange={(e) => setTaxIncluded(e.target.checked)} />
+                  {isZh ? '輸入為含稅價(10%)' : 'Tax-Incl (10%)'}
+                </label>
+              </div>
+            </div>
+
+            <div className="stat-grid">
+              <div className="stat-card">
+                <div className="stat-card-label">{isZh ? '一般含稅折合' : 'Standard Total'}</div>
+                <div className="stat-card-val num">
+                  {currMeta.symbol} {convertedGross}
+                </div>
+                <div className="stat-card-meta num">100 JPY ≈ {(100 * rate).toFixed(2)} {targetCurr}</div>
+              </div>
+              <div className="stat-card" style={{ borderColor: taxFreeEligible ? '#86efac' : '#e2e8f0', background: taxFreeEligible ? '#f0fdf4' : '#ffffff' }}>
+                <div className="stat-card-label">{isZh ? '免稅實付 (滿¥5,500)' : 'Tax-Free (Min ¥5,500)'}</div>
+                <div className="stat-card-val num" style={{ color: taxFreeEligible ? '#15803d' : '#64748b' }}>
+                  {currMeta.symbol} {convertedTaxFree}
+                </div>
+                <div className="stat-card-meta">
+                  {taxFreeEligible ? `¥${taxFreeJpy.toLocaleString()} (省 ¥${(jpyAmount - taxFreeJpy).toLocaleString()})` : isZh ? '未達免稅門檻' : 'Below ¥5,500'}
+                </div>
+              </div>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-card-label"><Coins size={11} style={{ verticalAlign: 'middle' }} /> {isZh ? '主要貨幣即時匯率 (每 ¥1,000)' : 'Live Rates per ¥1,000'}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6, marginTop: 6 }}>
+                {CURRENCIES.map((c) => (
+                  <div key={c.code} className="num" style={{ fontSize: 11.5, display: 'flex', justifyContent: 'space-between', background: '#f8fafc', padding: '4px 7px', borderRadius: 5 }}>
+                    <span>{c.code}</span>
+                    <strong>{rates[c.code] ? `${c.symbol}${(rates[c.code] * 1000).toFixed(2)}` : '—'}</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'jrpass' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="stat-card" style={{ padding: 10 }}>
+              <div className="stat-card-label">{isZh ? '點選行程段數（可重複加入代表來回）' : 'Add Rail Legs to Estimate'}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                {JR_LEGS.map((leg) => (
+                  <button
+                    key={leg.id}
+                    type="button"
+                    className="pill-btn"
+                    style={{ fontSize: 10.5 }}
+                    onClick={() => setSelectedLegs((prev) => [...prev, leg.id])}
+                  >
+                    + {isZh ? leg.zh.replace(' (單程)', '') : leg.en}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="stat-card" style={{ padding: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 12, fontWeight: 700 }}>{isZh ? `已選 ${selectedLegs.length} 程總單買票價` : `${selectedLegs.length} Legs Total`}</span>
+                <button type="button" className="btn btn-sm" style={{ padding: '1px 6px', fontSize: 10.5 }} onClick={() => setSelectedLegs([])}>
+                  {isZh ? '清空' : 'Clear'}
+                </button>
+              </div>
+              <div className="num" style={{ fontSize: 20, fontWeight: 800, color: '#0b5cab', marginTop: 4 }}>
+                {formatJpy(singleTotalJpy)}
+              </div>
+              <div style={{ fontSize: 11.8, fontWeight: 700, marginTop: 5, color: singleTotalJpy >= 50000 ? '#15803d' : '#b45309' }}>
+                {singleTotalJpy >= 50000
+                  ? isZh
+                    ? `✅ 超過全國版 7 日券 (¥50,000)，可省 ¥${(singleTotalJpy - 50000).toLocaleString()}（建議搭配區域 Pass 更省！）`
+                    : `Worth 7-Day JR Pass (saves ¥${(singleTotalJpy - 50000).toLocaleString()})`
+                  : isZh
+                  ? `💡 單買車票或買區域 JR Pass 比全國 7 日券 (¥50,000) 更省 ¥${(50000 - singleTotalJpy).toLocaleString()}`
+                  : `Single tickets / Regional Pass cheaper than 7-Day Pass (¥50,000) by ¥${(50000 - singleTotalJpy).toLocaleString()}`}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 7 }}>
+                {selectedLegs.map((lid, idx) => {
+                  const leg = JR_LEGS.find((l) => l.id === lid);
+                  return (
+                    <button
+                      key={`${lid}-${idx}`}
+                      type="button"
+                      className="pill-btn active"
+                      style={{ fontSize: 10 }}
+                      onClick={() => setSelectedLegs((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <TrainFront size={10} /> {leg?.zh.split(' ')[0]} ✕
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'power_fuel' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {tepco && (
+              <div className="stat-card" style={{ borderLeft: '4px solid #eab308' }}>
+                <div className="stat-card-label"><Zap size={11} style={{ verticalAlign: 'middle' }} /> 東京電力 TEPCO 實時電力需給 ({tepco.updatedAt})</div>
+                <div className="stat-grid" style={{ marginTop: 6 }}>
+                  <div>
+                    <div style={{ fontSize: 10.5, color: '#64748b' }}>ピーク供給力 / 予想最大</div>
+                    <div className="num" style={{ fontSize: 14, fontWeight: 800 }}>
+                      {tepco.peakSupplyManKw} / {tepco.peakDemandManKw} 萬kW
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 10.5, color: '#64748b' }}>使用率 / 預備率</div>
+                    <div className="num" style={{ fontSize: 14, fontWeight: 800, color: tepco.usagePct >= 92 ? '#dc2626' : '#15803d' }}>
+                      {tepco.usagePct}% ({isZh ? `餘 ${tepco.reservePct}%` : `${tepco.reservePct}% res`})
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="stat-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <span className="stat-card-label">{isZh ? '日本 10 大地域電網 (50Hz/60Hz)' : '10 Regional Power Grids'}</span>
+                <button type="button" className="btn btn-sm" style={{ padding: '1px 6px', fontSize: 10 }} onClick={() => onEnableLayer?.('power_grid')}>
+                  {isZh ? '顯示地圖' : 'Map'}
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {JP_POWER_GRIDS.map((g) => (
+                  <div key={g.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
+                    <span>
+                      <strong>{isZh ? g.zh : g.en}</strong>{' '}
+                      <span className="num" style={{ fontSize: 10, background: g.freq === '50 Hz' ? '#eff6ff' : '#fff7ed', color: g.freq === '50 Hz' ? '#0b5cab' : '#ea580c', padding: '0 4px', borderRadius: 4 }}>
+                        {g.freq}
+                      </span>
+                    </span>
+                    <button type="button" className="btn btn-sm" style={{ padding: '1px 6px', fontSize: 10 }} onClick={() => onFocusPoi({ ...g, category: 'power_grid' }, 'power_grid')}>
+                      <MapPin size={10} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-card-label"><Fuel size={11} style={{ verticalAlign: 'middle' }} /> {isZh ? '日本八大地區參考油價 (JPY/公升)' : 'Regional Petrol Benchmark (JPY/L)'}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 5, marginTop: 6 }}>
+                {Object.entries(REGIONAL_FUEL_PRICES).map(([reg, pr]) => (
+                  <div key={reg} className="num" style={{ fontSize: 11, background: '#f8fafc', padding: '4px 6px', borderRadius: 5 }}>
+                    <strong>{reg.toUpperCase()}</strong>: Reg ¥{pr.reg} / Hi ¥{pr.hi}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}
