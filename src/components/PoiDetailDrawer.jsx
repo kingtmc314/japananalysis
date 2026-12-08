@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, MapPin, Plane, TrainFront, X } from 'lucide-react';
 import { PREF_BY_ID } from '../data/jpData';
 import { ALL_JP_AIRPORTS } from '../data/jpPoisData';
@@ -13,7 +13,11 @@ import {
   getRailLineProfile,
   matchRailAlertsForLine,
 } from '../utils/jpRailTimetable';
-import { computeVehicleTelemetry } from '../utils/jpLiveTransit';
+import {
+  LIMITED_EXPRESS_STOPS,
+  URBAN_RAIL_STOPS,
+  computeVehicleTelemetry,
+} from '../utils/jpLiveTransit';
 import { formatJpy, getShindoMeta, getVolcanoLevelStyle, haversineKm } from '../utils/metrics';
 import TrainTimetableBoard, { LineRouteDiagram } from './TrainTimetableBoard';
 
@@ -91,6 +95,7 @@ export default function PoiDetailDrawer({
 }) {
   const isZh = lang === 'zh';
   const [nowTs, setNowTs] = useState(() => Date.now());
+  const bodyRef = useRef(null);
   const poiKey = `${poi?.category || ''}_${poi?.id || ''}_${poi?.n || poi?.zh || poi?.code || ''}`;
   const [lineSel, setLineSel] = useState({ poiKey, lineName: null });
   const [dirSel, setDirSel] = useState({ poiKey, dirId: null });
@@ -98,6 +103,10 @@ export default function PoiDetailDrawer({
   const [transportDirSel, setTransportDirSel] = useState({ poiKey, dirKey: 'all' });
   const selectedDirId = dirSel.poiKey === poiKey ? dirSel.dirId : null;
   const selectedTransportDir = transportDirSel.poiKey === poiKey ? transportDirSel.dirKey : 'all';
+
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [poiKey]);
 
   const isRailLinePoi = Boolean(
     poi &&
@@ -152,8 +161,9 @@ export default function PoiDetailDrawer({
     // Line POI
     const lineName = poi.n || poi.zh || '';
     const profile = getRailLineProfile(poi, poi.category);
+    const isOsmLineCategory = ['all_railways', 'lrt_tram', 'monorail_agt', 'cable_lrt_other'].includes(poi.category);
     const matchedOsmLine =
-      poi.category === 'all_railways'
+      isOsmLineCategory
         ? poi
         : allRailwaysData?.lines?.find((l) => l.n === lineName || (poi.code === 'YAMANOTE' && l.n === '山手線') || (poi.code === 'OSAKA_LOOP' && l.n === '大阪環状線')) ||
           null;
@@ -174,6 +184,18 @@ export default function PoiDetailDrawer({
         }));
     } else if (allStationsData && matchedOsmLine) {
       orderedStations = getOrderedStationsForLine(matchedOsmLine, allStationsData);
+    }
+
+    if (orderedStations.length < 2) {
+      const curated =
+        poi.category === 'urban_rail'
+          ? URBAN_RAIL_STOPS[poi.code]
+          : poi.category === 'limited_express'
+          ? LIMITED_EXPRESS_STOPS[poi.id]
+          : null;
+      if (Array.isArray(curated) && curated.length >= 2) {
+        orderedStations = curated.map((st, idx) => ({ ...st, idx }));
+      }
     }
 
     const dirLabels = buildLineDirectionLabels({
@@ -275,7 +297,7 @@ export default function PoiDetailDrawer({
         )}
       </div>
 
-      <div className="inspector-body">
+      <div className="inspector-body" ref={bodyRef}>
         {poi.category === 'earthquakes' && (
           <div className="stat-grid" style={{ marginBottom: 10 }}>
             <div className="stat-card">
@@ -1101,20 +1123,32 @@ export default function PoiDetailDrawer({
                 </div>
               </div>
 
-              {poi.stops?.length > 0 && (
-                <div className="stat-card" style={{ marginBottom: 8 }}>
-                  <div className="stat-card-label" style={{ marginBottom: 5 }}>
-                    {isZh ? `主要停靠站 / 棧橋 (${poi.stops.length})` : `Major Stops (${poi.stops.length})`}
+              {(() => {
+                const pairMatch = String(poi.zh || '').match(/\(([^()↔–—-]+)[↔–—-]([^()]+)\)/);
+                const resolvedStops =
+                  poi.stops?.length > 0
+                    ? poi.stops
+                    : poi.fromZh && poi.toZh
+                    ? [{ name: `${poi.fromZh}${poi.fromIata ? ` (${poi.fromIata})` : ''}` }, { name: `${poi.toZh}${poi.toIata ? ` (${poi.toIata})` : ''}` }]
+                    : pairMatch
+                    ? [{ name: pairMatch[1].trim() }, { name: pairMatch[2].trim() }]
+                    : [];
+                if (!resolvedStops.length) return null;
+                return (
+                  <div className="stat-card" style={{ marginBottom: 8 }}>
+                    <div className="stat-card-label" style={{ marginBottom: 5 }}>
+                      {isZh ? `主要停靠站 / 航點 (${resolvedStops.length})` : `Major Stops / Ports (${resolvedStops.length})`}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                      {resolvedStops.map((s, si) => (
+                        <span key={`${s.name}_${si}`} className="popup-spec-pill">
+                          {si + 1}. {s.name}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                    {poi.stops.map((s, si) => (
-                      <span key={`${s.name}_${si}`} className="popup-spec-pill">
-                        {si + 1}. {s.name}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {(poi.track?.length >= 2 || poi.coords?.length >= 2) && (

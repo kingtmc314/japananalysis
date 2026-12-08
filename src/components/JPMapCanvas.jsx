@@ -83,6 +83,8 @@ import {
   buildGeodesicArc,
 } from '../data/jpTransitModesData';
 import {
+  LIMITED_EXPRESS_STOPS,
+  URBAN_RAIL_STOPS,
   buildLiveTransitSpecs,
   buildLiveVehiclePopupHtml,
   buildTransportRoutePopupHtml,
@@ -1487,7 +1489,10 @@ export default function JPMapCanvas({
               (line.code === 'YAMANOTE' && l.n === '山手線') ||
               (line.code === 'OSAKA_LOOP' && l.n === '大阪環状線')
           ) || null;
-        const ordSt = allStationsData && matchedOsm ? getOrderedStationsForLine(matchedOsm, allStationsData) : [];
+        let ordSt = allStationsData && matchedOsm ? getOrderedStationsForLine(matchedOsm, allStationsData) : [];
+        if (ordSt.length < 2 && URBAN_RAIL_STOPS[line.code]?.length) {
+          ordSt = URBAN_RAIL_STOPS[line.code];
+        }
         const pt = layer?.getPopup?.()?.getLatLng?.();
         const near = findNearestStationOnLine(ordSt, pt?.lat, pt?.lng);
         const timetable = buildStationTimetable({
@@ -1557,11 +1562,16 @@ export default function JPMapCanvas({
         parallelOffsets: pOff,
       });
       pl.bindTooltip(isZh ? line.zh : line.en, { sticky: true });
-      pl.bindPopup(() => {
+      pl.bindPopup((layer) => {
         const profile = getRailLineProfile(line, 'limited_express');
         const alerts = matchRailAlertsForLine(line.zh, cityLive?.railAlerts || []);
+        const ordSt = LIMITED_EXPRESS_STOPS[line.id] || [];
+        const pt = layer?.getPopup?.()?.getLatLng?.();
+        const near = findNearestStationOnLine(ordSt, pt?.lat, pt?.lng);
         const timetable = buildStationTimetable({
-          stationName: line.zh,
+          stationName: near?.station?.name || ordSt[0]?.name || line.zh,
+          lat: near?.station?.lat ?? pt?.lat,
+          lng: near?.station?.lng ?? pt?.lng,
           lineNames: [line.zh],
           operators: [profile.operator],
           railAlerts: cityLive?.railAlerts || [],
@@ -1574,12 +1584,13 @@ export default function JPMapCanvas({
           operator: profile.operator,
           categoryLabel: isZh ? profile.categoryLabelZh : profile.categoryLabelEn,
           color: line.color,
-          stationCount: 0,
+          stationCount: ordSt.length || 0,
           km: 0,
           profile,
           terminiZh: profile.routeZh,
           alerts,
           timetable,
+          nearestStation: near?.station,
           isZh,
         });
       });

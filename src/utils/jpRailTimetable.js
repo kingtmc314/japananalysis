@@ -1025,60 +1025,127 @@ export function getOrderedStationsForLine(line, allStationsData) {
       matchedByRaw = true;
     }
   }
-  if (targetIdx < 0) return [];
-
   const bb = line.bb;
   const pad = 0.08;
   let cands = [];
-  for (let idx = 0; idx < stArr.length; idx++) {
-    const row = stArr[idx];
-    if (!row[3]?.includes(targetIdx)) continue;
-    if (/(ちんちん電車|のりば$)/.test(String(row[0] || ''))) continue;
-    const lat = row[1];
-    const lng = row[2];
-    if (bb && (lat < bb[0] - pad || lat > bb[2] + pad || lng < bb[1] - pad || lng > bb[3] + pad)) {
-      continue;
-    }
-    const opNames = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
-    cands.push({
-      idx,
-      id: `allst_${idx}`,
-      name: row[0],
-      nameEn: row[6] || '',
-      lat,
-      lng,
-      lines: (row[3] || []).map((li) => linesArr[li]).filter(Boolean),
-      ops: opNames,
-      cat: catsArr[row[5]] || 'private',
-    });
-  }
-
-  if (cands.length === 0) {
+  if (targetIdx >= 0) {
     for (let idx = 0; idx < stArr.length; idx++) {
       const row = stArr[idx];
       if (!row[3]?.includes(targetIdx)) continue;
       if (/(ちんちん電車|のりば$)/.test(String(row[0] || ''))) continue;
+      const lat = row[1];
+      const lng = row[2];
+      if (bb && (lat < bb[0] - pad || lat > bb[2] + pad || lng < bb[1] - pad || lng > bb[3] + pad)) {
+        continue;
+      }
+      const opNames = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
       cands.push({
         idx,
         id: `allst_${idx}`,
         name: row[0],
         nameEn: row[6] || '',
-        lat: row[1],
-        lng: row[2],
+        lat,
+        lng,
         lines: (row[3] || []).map((li) => linesArr[li]).filter(Boolean),
-        ops: (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean),
+        ops: opNames,
         cat: catsArr[row[5]] || 'private',
       });
     }
+
+    if (cands.length === 0) {
+      for (let idx = 0; idx < stArr.length; idx++) {
+        const row = stArr[idx];
+        if (!row[3]?.includes(targetIdx)) continue;
+        if (/(ちんちん電車|のりば$)/.test(String(row[0] || ''))) continue;
+        cands.push({
+          idx,
+          id: `allst_${idx}`,
+          name: row[0],
+          nameEn: row[6] || '',
+          lat: row[1],
+          lng: row[2],
+          lines: (row[3] || []).map((li) => linesArr[li]).filter(Boolean),
+          ops: (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean),
+          cat: catsArr[row[5]] || 'private',
+        });
+      }
+    }
+    if (matchedByRaw && line.o && cands.length > 0) {
+      const opHint = String(line.o || '').slice(0, 4);
+      const opMatched = cands.filter(
+        (s) =>
+          !s.ops.length ||
+          s.ops.some((o) => o.includes(opHint) || (o && line.o.includes(o.slice(0, 3))))
+      );
+      if (opMatched.length > 0) cands = opMatched;
+    }
   }
-  if (matchedByRaw && line.o && cands.length > 0) {
-    const opHint = String(line.o || '').slice(0, 4);
-    const opMatched = cands.filter(
-      (s) =>
-        !s.ops.length ||
-        s.ops.some((o) => o.includes(opHint) || (o && line.o.includes(o.slice(0, 3))))
-    );
-    if (opMatched.length > 0) cands = opMatched;
+
+  // Spatial track-proximity fallback when OSM relation tags missed station links
+  if (cands.length < 2 && Array.isArray(line.s) && line.s.length > 0) {
+    let minLa = bb ? bb[0] : Infinity;
+    let minLn = bb ? bb[1] : Infinity;
+    let maxLa = bb ? bb[2] : -Infinity;
+    let maxLn = bb ? bb[3] : -Infinity;
+    let totalPts = 0;
+    for (const seg of line.s) {
+      if (!Array.isArray(seg)) continue;
+      totalPts += seg.length;
+      if (!bb) {
+        for (const p of seg) {
+          if (p[0] < minLa) minLa = p[0];
+          if (p[0] > maxLa) maxLa = p[0];
+          if (p[1] < minLn) minLn = p[1];
+          if (p[1] > maxLn) maxLn = p[1];
+        }
+      }
+    }
+    if (totalPts >= 2 && Number.isFinite(minLa)) {
+      const stride = Math.max(1, Math.floor(totalPts / 220));
+      const sampled = [];
+      for (const seg of line.s) {
+        if (!Array.isArray(seg) || seg.length === 0) continue;
+        for (let k = 0; k < seg.length; k += stride) {
+          sampled.push(seg[k]);
+        }
+        if (seg.length > 1) sampled.push(seg[seg.length - 1]);
+      }
+      const isCableLine = line.c === 'cable_ropeway';
+      const tol = isCableLine ? 0.0024 : 0.0022;
+      const boxPad = 0.0045;
+      const seenNames = new Set(cands.map((c) => c.name));
+      for (let idx = 0; idx < stArr.length; idx++) {
+        const row = stArr[idx];
+        const lat = row[1];
+        const lng = row[2];
+        if (lat < minLa - boxPad || lat > maxLa + boxPad || lng < minLn - boxPad || lng > maxLn + boxPad) continue;
+        const stCat = catsArr[row[5]] || 'private';
+        if (!isCableLine && stCat === 'cable_ropeway') continue;
+        const nm = String(row[0] || '');
+        if (!nm || seenNames.has(nm) || /(ちんちん電車|のりば$)/.test(nm)) continue;
+        let near = false;
+        for (let pi = 0; pi < sampled.length; pi++) {
+          const p = sampled[pi];
+          if (Math.hypot(lat - p[0], lng - p[1]) <= tol) {
+            near = true;
+            break;
+          }
+        }
+        if (!near) continue;
+        seenNames.add(nm);
+        cands.push({
+          idx,
+          id: `allst_${idx}`,
+          name: nm,
+          nameEn: row[6] || '',
+          lat,
+          lng,
+          lines: (row[3] || []).map((li) => linesArr[li]).filter(Boolean),
+          ops: (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean),
+          cat: stCat,
+        });
+      }
+    }
   }
   if (cands.length <= 2) return cands;
 
