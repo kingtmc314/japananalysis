@@ -44,6 +44,15 @@ import {
 } from '../data/shinkansenData';
 import { buildVectorPinHtml } from '../utils/mapPinIcons';
 import {
+  buildLineDirectionLabels,
+  buildLinePopupHtml,
+  buildStationPopupHtml,
+  buildStationTimetable,
+  getOrderedStationsForLine,
+  getRailLineProfile,
+  matchRailAlertsForLine,
+} from '../utils/jpRailTimetable';
+import {
   METRIC_BY_KEY,
   METRICS,
   getColorForValue,
@@ -538,7 +547,7 @@ export default function JPMapCanvas({
     prefLayerRef.current = layer;
   }, [prefGeoJson, activeMetric, metricDef, prefMap, minVal, maxVal, selectedPrefId]);
 
-  // 5. Shinkansen 10 Lines + 108 Stations (Curved MLIT N02-24 Tracks)
+  // 5. Shinkansen 10 Lines + 108 Stations (Curved MLIT N02-24 / OSM Tracks + Live JST Timetables)
   useEffect(() => {
     const grp = layersRef.current.shinkansen;
     if (!grp) return;
@@ -556,13 +565,22 @@ export default function JPMapCanvas({
       L.polyline(segs, { pane: 'railTrackPane', color: '#ffffff', weight: 6.5, opacity: 0.9, smoothFactor: 0.35, interactive: false }).addTo(grp);
       const linePl = L.polyline(segs, { pane: 'railTrackPane', color: line.color, weight: 3.6, opacity: 0.95, smoothFactor: 0.35 });
       linePl.bindTooltip(`${line.zh} (${line.operator})`, { sticky: true });
-      linePl.bindPopup(
-        `<div style="min-width:195px;font-family:Inter,'Noto Sans TC',sans-serif;">
-          <div style="font-size:13.5px;font-weight:800;color:${line.color};">🚄 ${isZh ? line.zh : line.en}</div>
-          <div style="font-size:11.5px;color:#334155;margin-top:3px;">${line.operator} · ${line.maxSpeedKmh} km/h</div>
-          <div style="font-size:11px;color:#475569;margin-top:2px;">${line.routeZh}</div>
-        </div>`
-      );
+      linePl.bindPopup(() => {
+        const profile = getRailLineProfile(line, 'shinkansen_line');
+        const alerts = matchRailAlertsForLine(line.zh, cityLive?.railAlerts || []);
+        return buildLinePopupHtml({
+          name: isZh ? line.zh : line.en,
+          operator: line.operator,
+          categoryLabel: isZh ? '新幹線' : 'Shinkansen',
+          color: line.color,
+          stationCount: line.stationIds.length,
+          km: line.lengthKm || 0,
+          profile,
+          terminiZh: line.routeZh,
+          alerts,
+          isZh,
+        });
+      });
       linePl.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
         const midSt = SHINKANSEN_STATIONS[line.stationIds[Math.floor(line.stationIds.length / 2)]];
@@ -593,29 +611,31 @@ export default function JPMapCanvas({
         fillOpacity: 1,
       });
 
-      const linePills = st.lines
-        .map((c) => {
-          const lm = SHINKANSEN_LINE_BY_CODE[c];
-          return lm
-            ? `<span style="background:${lm.color};color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">${lm.zh.replace('新幹線', '')}</span>`
-            : '';
-        })
-        .join(' ');
-
-      marker.bindPopup(
-        `<div style="min-width:190px;font-family:Inter,'Noto Sans TC',sans-serif;">
-          <div style="font-size:14px;font-weight:800;color:#0f172a;">🚄 ${st.zh}駅 <span style="font-size:11px;font-weight:500;color:#64748b;">${st.en}</span></div>
-          <div style="display:flex;flex-wrap:wrap;gap:3px;margin:5px 0;">${linePills}</div>
-          <div style="font-size:11px;color:#475569;">${st.xfer || (isZh ? '新幹線停靠站' : 'Shinkansen Station')}</div>
-        </div>`
-      );
+      marker.bindPopup(() => {
+        const timetable = buildStationTimetable({
+          stationName: st.zh,
+          shinkansenCodes: st.lines || [],
+          railAlerts: cityLive?.railAlerts || [],
+          nowDate: new Date(),
+          limitPerDir: 3,
+        });
+        const ops = [...new Set((st.lines || []).map((c) => SHINKANSEN_LINE_BY_CODE[c]?.operator).filter(Boolean))];
+        return buildStationPopupHtml({
+          name: `${st.zh}駅`,
+          nameEn: st.en,
+          operators: ops,
+          timetable,
+          xfer: st.xfer || (isZh ? '新幹線停靠站' : 'Shinkansen Station'),
+          isZh,
+        });
+      });
       marker.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
         onSelectShinkansenStation?.(st.id, false);
       });
       marker.addTo(grp);
     });
-  }, [overlays.shinkansen, selectedShinkansen, railGeo, isZh, onSelectShinkansenStation, onSelectPoi]);
+  }, [overlays.shinkansen, selectedShinkansen, railGeo, cityLive, isZh, onSelectShinkansenStation, onSelectPoi]);
 
   // 5b. Live Animated Moving Shinkansen Trains (in-place setLatLng along real OSM curved tracks)
   useEffect(() => {
@@ -708,7 +728,7 @@ export default function JPMapCanvas({
     };
   }, [overlays.live_trains, selectedShinkansen, railGeo, isZh, onSelectShinkansenStation]);
 
-  // 5c. All Japanese Railways Nationwide (Exact OpenStreetMap Curved Polylines)
+  // 5c. All Japanese Railways Nationwide (Exact OpenStreetMap Curved Polylines + Basic Info & Status Popups)
   useEffect(() => {
     const grp = layersRef.current.all_railways;
     if (!grp) return;
@@ -748,16 +768,28 @@ export default function JPMapCanvas({
         pl.setStyle({ weight: baseW, opacity: 0.86 });
       });
       pl.bindTooltip(`🚆 ${line.n} (${line.o})`, { sticky: true });
-      pl.bindPopup(
-        `<div style="min-width:195px;font-family:Inter,'Noto Sans TC',sans-serif;">
-          <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px;flex-wrap:wrap;">
-            <span style="background:${col};color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">${meta.zh}</span>
-            <span style="font-size:11px;color:#475569;">${line.o}</span>
-          </div>
-          <div style="font-size:13.5px;font-weight:800;color:#0f172a;">${line.n}</div>
-          <div style="font-size:11.5px;color:#475569;margin-top:2px;">${line.st} ${isZh ? '站' : 'stns'} · ${line.km} km</div>
-        </div>`
-      );
+      pl.bindPopup(() => {
+        const profile = getRailLineProfile(line, 'all_railways');
+        const ordSt = allStationsData ? getOrderedStationsForLine(line, allStationsData) : [];
+        const { terminiZh } = buildLineDirectionLabels({
+          lineName: line.n,
+          routeZh: profile.routeZh,
+          orderedStations: ordSt,
+        });
+        const alerts = matchRailAlertsForLine(line.n, cityLive?.railAlerts || []);
+        return buildLinePopupHtml({
+          name: line.n,
+          operator: line.o,
+          categoryLabel: isZh ? profile.categoryLabelZh : profile.categoryLabelEn,
+          color: col,
+          stationCount: line.st || ordSt.length,
+          km: line.km || 0,
+          profile,
+          terminiZh,
+          alerts,
+          isZh,
+        });
+      });
       pl.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
         const bb = line.bb;
@@ -776,18 +808,48 @@ export default function JPMapCanvas({
       });
       pl.addTo(grp);
     });
-  }, [overlays.all_railways, overlays.shinkansen, allRailwaysData, selectedRailCats, isZh, onSelectPoi]);
+  }, [overlays.all_railways, overlays.shinkansen, allRailwaysData, allStationsData, selectedRailCats, cityLive, isZh, onSelectPoi]);
 
-  // 5d. All Japanese Rail Stations (OSM Exact Coords, Zoom & Bounds Diff-Updated — Never Kills Open Popup)
+  // 5d. Line-Bound Rail Stations (Rendered ONLY when their railway lines are displayed)
   useEffect(() => {
     const map = mapRef.current;
     const grp = layersRef.current.all_rail_stations;
     if (!map || !grp) return undefined;
     const activeMap = allStationsMapRef.current;
+    grp.clearLayers();
+    activeMap.clear();
 
-    if (!overlays.all_rail_stations || !allStationsData?.s) {
-      grp.clearLayers();
-      activeMap.clear();
+    const URBAN_OSM_LINES = [
+      '山手線', '大阪環状線', '成田線', 'JR成田線', '北総線・京成成田空港線',
+      '関西空港線', 'JR関西空港線', '阪和線', '千歳線', '空港線', '常滑線', '線 (ゆいレール)',
+    ];
+    const LIMEXP_OSM_LINES = [
+      '湖西線', '北陸本線', '東海道本線', '中央本線', '篠ノ井線', '伊東線', '伊豆急行',
+      '紀勢本線', '紀勢線', '伯備線', '山陰本線', '山陰線', '函館本線', '室蘭本線',
+      '千歳線', '日豊本線', '日豊線', '鹿児島本線', 'JR鹿児島本線', '久大本線', '久大線',
+    ];
+
+    const visibleLineNames = new Set();
+    const activeCats = new Set(selectedRailCats || ['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'tram_mono']);
+    if (overlays.all_railways && allRailwaysData?.lines) {
+      allRailwaysData.lines.forEach((l) => {
+        if (!activeCats.has(l.c)) return;
+        if (overlays.shinkansen && l.c === 'shinkansen') return;
+        visibleLineNames.add(l.n);
+      });
+    }
+    if (overlays.urban_rail) {
+      URBAN_OSM_LINES.forEach((ln) => visibleLineNames.add(ln));
+    }
+    if (overlays.limited_express) {
+      LIMEXP_OSM_LINES.forEach((ln) => visibleLineNames.add(ln));
+    }
+    const focusedLineName = activeTrailOverlay?.lineObj?.n || activeTrailOverlay?.lineName || null;
+    if (focusedLineName) {
+      visibleLineNames.add(focusedLineName);
+    }
+
+    if (visibleLineNames.size === 0 || !allStationsData?.s) {
       return undefined;
     }
 
@@ -800,13 +862,21 @@ export default function JPMapCanvas({
       tram_mono: '#db2777',
     };
     const { o: opsArr, l: linesArr, c: catsArr, s: stArr } = allStationsData;
-    const activeCats = new Set(selectedRailCats || catsArr);
+    const visibleLineIdxSet = new Set();
+    linesArr.forEach((ln, li) => {
+      if (visibleLineNames.has(ln)) visibleLineIdxSet.add(li);
+    });
+    const focusedLineIdx = focusedLineName ? linesArr.indexOf(focusedLineName) : -1;
+
+    if (visibleLineIdxSet.size === 0) {
+      return undefined;
+    }
 
     const syncStations = () => {
       const z = map.getZoom();
       const bounds = map.getBounds().pad(0.15);
       const minLines = z < 9 ? 3 : z < 11 ? 2 : 1;
-      const cap = z < 9 ? 150 : z < 11 ? 300 : 500;
+      const cap = z < 9 ? 160 : z < 11 ? 320 : 520;
 
       const cands = [];
       for (let idx = 0; idx < stArr.length; idx++) {
@@ -814,13 +884,14 @@ export default function JPMapCanvas({
         const lat = row[1];
         const lng = row[2];
         const lineIdxArr = row[3];
-        if (lineIdxArr.length < minLines) continue;
-        const catKey = catsArr[row[5]] || 'private';
-        if (!activeCats.has(catKey)) continue;
+        const isFocusedSt = focusedLineIdx >= 0 && lineIdxArr.includes(focusedLineIdx);
+        const visibleMatchCount = lineIdxArr.reduce((acc, li) => (visibleLineIdxSet.has(li) ? acc + 1 : acc), 0);
+        if (visibleMatchCount === 0) continue;
+        if (!isFocusedSt && visibleMatchCount < minLines) continue;
         if (!bounds.contains([lat, lng])) continue;
-        cands.push([idx, row]);
+        cands.push([idx, row, isFocusedSt, visibleMatchCount]);
       }
-      cands.sort((a, b) => b[1][3].length - a[1][3].length);
+      cands.sort((a, b) => Number(b[2]) - Number(a[2]) || b[3] - a[3]);
       const chosen = cands.slice(0, cap);
       const desiredKeys = new Set(chosen.map(([idx]) => String(idx)));
 
@@ -835,11 +906,15 @@ export default function JPMapCanvas({
         const key = String(idx);
         if (activeMap.has(key)) return;
         const [sname, lat, lng, lineIdxArr, opIdxArr, catIdx, nameEn] = row;
-        const lineNames = lineIdxArr.map((li) => linesArr[li]).filter(Boolean);
+        const visibleLineNamesForSt = lineIdxArr
+          .filter((li) => visibleLineIdxSet.has(li))
+          .map((li) => linesArr[li])
+          .filter(Boolean);
+        const allLineNamesForSt = lineIdxArr.map((li) => linesArr[li]).filter(Boolean);
         const opNames = opIdxArr.map((oi) => opsArr[oi]).filter(Boolean);
         const catKey = catsArr[catIdx] || 'private';
         const col = RAIL_CAT_COLORS[catKey] || '#0f766e';
-        const radius = lineNames.length >= 4 ? 5.5 : lineNames.length >= 2 ? 4.2 : 3.2;
+        const radius = visibleLineNamesForSt.length >= 4 ? 5.5 : visibleLineNamesForSt.length >= 2 ? 4.3 : 3.3;
 
         const poiObj = {
           id: `allst_${idx}`,
@@ -847,7 +922,8 @@ export default function JPMapCanvas({
           en: nameEn ? `${nameEn} Station` : `${sname} Station`,
           lat,
           lng,
-          lines: lineNames,
+          lines: visibleLineNamesForSt,
+          allLines: allLineNamesForSt,
           ops: opNames,
           category: 'all_rail_stations',
         };
@@ -859,18 +935,26 @@ export default function JPMapCanvas({
           fillColor: col,
           fillOpacity: 0.96,
         });
-        cm.bindTooltip(`🚉 ${sname}駅 (${lineNames.length}線)`, { direction: 'top', offset: [0, -4] });
-        const pills = lineNames
-          .slice(0, 6)
-          .map((ln) => `<span style="background:#eff6ff;color:#1d4ed8;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">${ln}</span>`)
-          .join(' ');
-        cm.bindPopup(
-          `<div style="min-width:190px;font-family:Inter,'Noto Sans TC',sans-serif;">
-            <div style="font-size:13.5px;font-weight:800;color:#0f172a;">🚉 ${sname}駅${nameEn ? ` <span style="font-size:11px;font-weight:500;color:#64748b;">${nameEn}</span>` : ''}</div>
-            <div style="display:flex;flex-wrap:wrap;gap:3px;margin:5px 0;">${pills}${lineNames.length > 6 ? `<span style="font-size:10px;color:#64748b;">+${lineNames.length - 6}線</span>` : ''}</div>
-            <div style="font-size:11px;color:#475569;">${opNames.join(' · ')}</div>
-          </div>`
-        );
+        cm.bindTooltip(`🚉 ${sname}駅 (${visibleLineNamesForSt.length}線)`, { direction: 'top', offset: [0, -4] });
+        cm.bindPopup(() => {
+          const timetable = buildStationTimetable({
+            stationName: sname,
+            lineNames: visibleLineNamesForSt,
+            operators: opNames,
+            allRailwaysData,
+            allStationsData,
+            railAlerts: cityLive?.railAlerts || [],
+            nowDate: new Date(),
+            limitPerDir: 3,
+          });
+          return buildStationPopupHtml({
+            name: `${sname}駅`,
+            nameEn,
+            operators: opNames,
+            timetable,
+            isZh,
+          });
+        });
         cm.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
           onSelectPoi(poiObj, false);
@@ -894,9 +978,21 @@ export default function JPMapCanvas({
       map.off('moveend', onViewChange);
       map.off('zoomend', onViewChange);
     };
-  }, [overlays.all_rail_stations, allStationsData, selectedRailCats, isZh, onSelectPoi]);
+  }, [
+    overlays.all_railways,
+    overlays.shinkansen,
+    overlays.urban_rail,
+    overlays.limited_express,
+    activeTrailOverlay,
+    allRailwaysData,
+    allStationsData,
+    selectedRailCats,
+    cityLive,
+    isZh,
+    onSelectPoi,
+  ]);
 
-  // 6. Urban Rail & JR Limited Express Corridors (Curved OSM Tracks)
+  // 6. Urban Rail & JR Limited Express Corridors (Curved OSM Tracks + Basic Info Popups)
   useEffect(() => {
     const grpU = layersRef.current.urban_rail;
     if (grpU) {
@@ -907,7 +1003,22 @@ export default function JPMapCanvas({
           L.polyline(segs, { pane: 'railTrackPane', color: '#ffffff', weight: 5, opacity: 0.85, smoothFactor: 0.35, interactive: false }).addTo(grpU);
           const pl = L.polyline(segs, { pane: 'railTrackPane', color: line.color, weight: 2.8, dashArray: '6 4', opacity: 0.95, smoothFactor: 0.35 });
           pl.bindTooltip(isZh ? line.zh : line.en, { sticky: true });
-          pl.bindPopup(`<div style="min-width:185px;font-family:Inter,'Noto Sans TC',sans-serif;"><strong style="color:${line.color};">🚆 ${isZh ? line.zh : line.en}</strong><div style="font-size:11px;color:#475569;margin-top:3px;">${line.en}</div></div>`);
+          pl.bindPopup(() => {
+            const profile = getRailLineProfile(line, 'urban_rail');
+            const alerts = matchRailAlertsForLine(line.zh, cityLive?.railAlerts || []);
+            return buildLinePopupHtml({
+              name: isZh ? line.zh : line.en,
+              operator: profile.operator,
+              categoryLabel: isZh ? profile.categoryLabelZh : profile.categoryLabelEn,
+              color: line.color,
+              stationCount: 0,
+              km: 0,
+              profile,
+              terminiZh: profile.routeZh,
+              alerts,
+              isZh,
+            });
+          });
           pl.on('click', (e) => {
             L.DomEvent.stopPropagation(e);
             onSelectPoi(
@@ -935,7 +1046,22 @@ export default function JPMapCanvas({
           L.polyline(segs, { pane: 'railTrackPane', color: '#ffffff', weight: 5, opacity: 0.85, smoothFactor: 0.35, interactive: false }).addTo(grpL);
           const pl = L.polyline(segs, { pane: 'railTrackPane', color: line.color, weight: 3, dashArray: '8 4', opacity: 0.95, smoothFactor: 0.35 });
           pl.bindTooltip(isZh ? line.zh : line.en, { sticky: true });
-          pl.bindPopup(`<div style="min-width:190px;font-family:Inter,'Noto Sans TC',sans-serif;"><strong>${isZh ? line.zh : line.en}</strong><div style="font-size:11px;color:#475569;margin-top:3px;">${line.en}</div></div>`);
+          pl.bindPopup(() => {
+            const profile = getRailLineProfile(line, 'limited_express');
+            const alerts = matchRailAlertsForLine(line.zh, cityLive?.railAlerts || []);
+            return buildLinePopupHtml({
+              name: isZh ? line.zh : line.en,
+              operator: profile.operator,
+              categoryLabel: isZh ? profile.categoryLabelZh : profile.categoryLabelEn,
+              color: line.color,
+              stationCount: 0,
+              km: 0,
+              profile,
+              terminiZh: profile.routeZh,
+              alerts,
+              isZh,
+            });
+          });
           pl.on('click', (e) => {
             L.DomEvent.stopPropagation(e);
             onSelectPoi({ ...poiObj, lat: e?.latlng?.lat ?? mid[0], lng: e?.latlng?.lng ?? mid[1] }, false);
@@ -944,7 +1070,7 @@ export default function JPMapCanvas({
         });
       }
     }
-  }, [overlays.urban_rail, overlays.limited_express, railGeo, isZh, onSelectPoi]);
+  }, [overlays.urban_rail, overlays.limited_express, railGeo, cityLive, isZh, onSelectPoi]);
 
   // 7. Expressways, Bridges & Tunnels (55 Corridors, Curved OSM Geometry)
   useEffect(() => {
@@ -1479,7 +1605,7 @@ export default function JPMapCanvas({
           </button>
         )}
 
-        {loadingAllRail && (overlays.all_railways || overlays.all_rail_stations) && (
+        {loadingAllRail && (overlays.all_railways || overlays.urban_rail || overlays.limited_express || Boolean(activeTrailOverlay?.lineName)) && (
           <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.5, color: '#059669', fontWeight: 700, whiteSpace: 'nowrap' }}>
             ⏳ {isZh ? '載入全日本鐵路圖層…' : 'Loading All Japan Rail…'}
           </div>

@@ -1,9 +1,27 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.1.0';
+export const APP_VERSION = 'v2.2.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.2.0',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.2.0 — 鐵路面板整合・線站連動資訊卡・即時 JST 發車時刻表',
+    titleEn: 'JP InfoMap Pro v2.2.0 — Unified Rail Hub, Line-Bound Stations & Live JST Timetables',
+    items: [
+      {
+        type: 'feat',
+        zh: '【路線與車站精準連動（「有線才有站」）】取消獨立車站開關，新幹線、全鐵路網、都市環線或搜尋聚焦單一鐵路線時自動在軌線上載入該線專屬車站與完整基本營運資訊卡；未顯示的路線不顯示孤立車站。',
+        en: 'Stations strictly follow visible railway lines: toggling Shinkansen, All Rail, Urban/Express corridors, or focusing any line shows its stops cleanly with zero orphan dots.',
+      },
+      {
+        type: 'feat',
+        zh: '【即時日本時間 (JST) 發車時刻表回歸升級】於地圖第一段氣泡卡與「詳情 ›」完整側邊抽屜全面加入 JST 即時發車時刻表（支援新幹線 10 線＋全國 714 條路網車站）、雙向終點站切換、月台番線、車種標記與 Yahoo! 延誤狀態連動。',
+        en: 'Restored and upgraded live JST departure timetables on both Stage-1 popups and Stage-2 drawers across Shinkansen and 714 nationwide lines, with direction/line tabs, platforms, and Yahoo! disruption status.',
+      },
+    ],
+  },
   {
     version: 'v2.1.0',
     date: '2026-12-08',
@@ -67,10 +85,10 @@ export const CHANGELOG_RELEASES = [
 
 export const QUICK_GUIDE_SECTIONS = [
   {
-    titleZh: '1. 乾淨啟動與 39 圖層自由疊加',
-    titleEn: '1. Clean-Start Map & 39 On-Demand Layers',
-    bodyZh: '啟動時保持國土地理院乾淨底圖，左側「圖層中心」分頁提供 39 個實時與基礎設施圖層（含 OSM 實測鐵路與車站、官方海嘯/洪水風險圖、向日葵衛星、新幹線動態列車與 AMeDAS），並支援 6 種一鍵場景與啟用圖層快速管理。',
-    bodyEn: 'Starts on a clean GSI Pale map. Toggle 39 vector/raster layers across 5 tabs, apply 6 quick scenarios, or manage active chips directly.',
+    titleZh: '1. 乾淨啟動與 38 圖層線站連動',
+    titleEn: '1. Clean-Start Map & 38 Line-Bound Layers',
+    bodyZh: '啟動時保持國土地理院乾淨底圖，左側「圖層中心」分頁提供 38 個實時與基礎設施圖層（開啟新幹線或全日本鐵路時自動同步顯示沿線車站、基本營運卡與即時發車時刻表），支援 6 種場景與一鍵清除。',
+    bodyEn: 'Starts on a clean GSI Pale map with 38 layers across 5 tabs. Toggling railway lines automatically reveals their stations, basic info cards, and live JST timetables.',
   },
   {
     titleZh: '2. 通用二段式地圖資訊卡 & 測距尺',

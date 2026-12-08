@@ -134,12 +134,22 @@ export default function RouteSearchDrawer({
       const midSt = SHINKANSEN_STATIONS[it.raw.stationIds[Math.floor(it.raw.stationIds.length / 2)]];
       const segs = railGeo?.shinkansen?.[it.raw.code]?.segments;
       const fallback = it.raw.stationIds.map((id) => [SHINKANSEN_STATIONS[id]?.lat, SHINKANSEN_STATIONS[id]?.lng]).filter((c) => c[0]);
-      if (midSt || segs) onFocusRouteLine?.({ segments: segs, coords: fallback, color: it.raw.color, zoom: 7 });
+      if (midSt || segs) {
+        onFocusRouteLine?.({ segments: segs, coords: fallback, color: it.raw.color, zoom: 7, lineName: it.raw.zh, lineObj: it.raw });
+      }
     } else if (it.mode === 'rail') {
       const segs = railGeo?.urban?.[it.raw.code]?.segments || railGeo?.limited_express?.[it.raw.id]?.segments;
-      onFocusRouteLine?.({ segments: segs, coords: it.raw.coords, color: it.raw.color, zoom: 8, layerKey: it.id.startsWith('urb_') ? 'urban_rail' : 'limited_express' });
+      onFocusRouteLine?.({
+        segments: segs,
+        coords: it.raw.coords,
+        color: it.raw.color,
+        zoom: 8,
+        layerKey: it.id.startsWith('urb_') ? 'urban_rail' : 'limited_express',
+        lineName: it.raw.zh,
+        lineObj: it.raw,
+      });
     } else if (it.mode === 'all_rail') {
-      onFocusRouteLine?.({ segments: it.raw.s, color: it.raw.col, layerKey: 'all_railways' });
+      onFocusRouteLine?.({ segments: it.raw.s, color: it.raw.col, layerKey: 'all_railways', lineName: it.raw.n, lineObj: it.raw });
     } else if (it.mode === 'expressway') {
       onFocusPoi?.({ ...it.raw, category: 'expressways' }, 'expressways');
     } else if (it.mode === 'ferry') {

@@ -41,7 +41,7 @@ import {
   decodeRailGeo,
 } from './utils/polylineCodec';
 
-// All 35 map overlays strictly default to false (Clean-Start Invariant from SKILL.md)
+// All 38 map overlays strictly default to false (Clean-Start Invariant from SKILL.md)
 const DEFAULT_OVERLAYS = {
   earthquakes: false,
   volcanoes: false,
@@ -63,7 +63,6 @@ const DEFAULT_OVERLAYS = {
   urban_rail: false,
   limited_express: false,
   all_railways: false,
-  all_rail_stations: false,
   rail_alerts: false,
   expressways: false,
   sa_pa: false,
@@ -228,11 +227,34 @@ export default function App() {
       .catch((err) => console.error('Failed to load JP expressways JSON:', err));
   }, []);
 
+  const handleSetOverlays = useCallback((updater) => {
+    setOverlays((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      if (!prev.live_trains && next.live_trains && !next.shinkansen && !next.all_railways) {
+        return { ...next, shinkansen: true };
+      }
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
-    if (overlays.all_railways || overlays.all_rail_stations || showRouteSearchDrawer) {
+    if (
+      overlays.all_railways ||
+      overlays.urban_rail ||
+      overlays.limited_express ||
+      showRouteSearchDrawer ||
+      Boolean(activeTrailOverlay?.lineName)
+    ) {
       ensureAllRailLoaded();
     }
-  }, [overlays.all_railways, overlays.all_rail_stations, showRouteSearchDrawer, ensureAllRailLoaded]);
+  }, [
+    overlays.all_railways,
+    overlays.urban_rail,
+    overlays.limited_express,
+    showRouteSearchDrawer,
+    activeTrailOverlay,
+    ensureAllRailLoaded,
+  ]);
 
   useEffect(() => {
     const tid = setTimeout(() => {
@@ -333,6 +355,35 @@ export default function App() {
     setSelectedStationId(stId);
     setPoiExpanded(Boolean(expandNow));
   }, []);
+
+  const handleSelectRailStation = useCallback((stObj, expandNow = true) => {
+    if (!stObj) return;
+    ensureAllRailLoaded();
+    setSelectedPrefId(null);
+    setSelectedStationId(null);
+    setShowAlertsDrawer(false);
+    setShowQuakeDrawer(false);
+    setShowWeatherDrawer(false);
+    setShowJourneyDrawer(false);
+    setShowRouteSearchDrawer(false);
+    setShowExpresswaysDrawer(false);
+    setShowAirportDrawer(false);
+    setShowNearbyDrawer(false);
+    setShowEventsDrawer(false);
+    setShowToolkitDrawer(false);
+    setShowOutdoorDrawer(false);
+    setShowSkiMarineDrawer(false);
+    setSelectedPoi({
+      ...stObj,
+      zh: stObj.zh || `${stObj.name}駅`,
+      en: stObj.en || (stObj.nameEn ? `${stObj.nameEn} Station` : `${stObj.name} Station`),
+      category: 'all_rail_stations',
+    });
+    setPoiExpanded(Boolean(expandNow));
+    if (Number.isFinite(stObj.lat) && Number.isFinite(stObj.lng)) {
+      setFlyTarget({ lat: stObj.lat, lng: stObj.lng, zoom: 13, ts: Date.now() });
+    }
+  }, [ensureAllRailLoaded]);
 
   const handleExpandPoi = useCallback(() => {
     setPoiExpanded(true);
@@ -487,7 +538,7 @@ export default function App() {
         }}
         onLocateMe={handleLocateMe}
         overlays={overlays}
-        setOverlays={setOverlays}
+        setOverlays={handleSetOverlays}
       />
 
       {activeView === 'map' && (
@@ -502,7 +553,7 @@ export default function App() {
             basemap={basemap}
             setBasemap={setBasemap}
             overlays={overlays}
-            setOverlays={setOverlays}
+            setOverlays={handleSetOverlays}
             selectedShinkansen={selectedShinkansen}
             setSelectedShinkansen={setSelectedShinkansen}
             selectedRailCats={selectedRailCats}
@@ -512,8 +563,13 @@ export default function App() {
             loadingAllRail={loadingAllRail}
             onEnsureAllRailLoaded={ensureAllRailLoaded}
             onFocusRailLine={(line) => {
+              ensureAllRailLoaded();
               setOverlays((p) => ({ ...p, all_railways: true }));
-              setActiveTrailOverlay({ segments: line.s, color: line.col });
+              setActiveTrailOverlay({ segments: line.s, color: line.col, lineName: line.n, lineObj: line });
+            }}
+            onOpenRouteSearch={() => {
+              closeAllDrawers();
+              setShowRouteSearchDrawer(true);
             }}
             activeScenario={activeScenario}
             onApplyScenario={handleApplyScenario}
@@ -547,7 +603,7 @@ export default function App() {
             selectedPrefId={selectedPrefId}
             onSelectPrefecture={handleSelectPrefecture}
             overlays={overlays}
-            setOverlays={setOverlays}
+            setOverlays={handleSetOverlays}
             selectedShinkansen={selectedShinkansen}
             liveData={liveData}
             cityLive={cityLive}
@@ -576,6 +632,29 @@ export default function App() {
             <PoiDetailDrawer
               lang={lang}
               poi={selectedPoi}
+              cityLive={cityLive}
+              allRailwaysData={allRailwaysData}
+              allStationsData={allStationsData}
+              onFocusRailLine={(line) => {
+                ensureAllRailLoaded();
+                setOverlays((p) => ({ ...p, all_railways: true }));
+                setActiveTrailOverlay({ segments: line.s, color: line.col, lineName: line.n, lineObj: line });
+                const bb = line.bb;
+                const lat = bb ? (bb[0] + bb[2]) / 2 : 35.68;
+                const lng = bb ? (bb[1] + bb[3]) / 2 : 139.77;
+                handleSelectPoi(
+                  {
+                    ...line,
+                    zh: line.n,
+                    en: `${line.n} (${line.o})`,
+                    category: 'all_railways',
+                    lat,
+                    lng,
+                  },
+                  true
+                );
+              }}
+              onSelectRailStation={handleSelectRailStation}
               onSelectShinkansenStation={(id) => {
                 setOverlays((p) => ({ ...p, shinkansen: true }));
                 handleSelectShinkansenStation(id, true);
@@ -673,7 +752,13 @@ export default function App() {
               onFocusRouteLine={(tr) => {
                 if (tr.layerKey) setOverlays((p) => ({ ...p, [tr.layerKey]: true }));
                 if (tr.segments || tr.coords) {
-                  setActiveTrailOverlay({ segments: tr.segments, coords: tr.coords, color: tr.color });
+                  setActiveTrailOverlay({
+                    segments: tr.segments,
+                    coords: tr.coords,
+                    color: tr.color,
+                    lineName: tr.lineName || tr.zh,
+                    lineObj: tr.lineObj || null,
+                  });
                 }
               }}
               onOpenJourneyPlanner={() => {

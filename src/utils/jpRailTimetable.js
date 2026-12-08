@@ -1,0 +1,964 @@
+import {
+  ALL_SHINKANSEN_LINES,
+  SHINKANSEN_LINE_BY_CODE,
+  SHINKANSEN_STATIONS,
+  URBAN_RAIL_LINES,
+} from '../data/shinkansenData';
+import { JP_LIMITED_EXPRESS } from '../data/jpExtendedData';
+
+const URBAN_BY_CODE = Object.fromEntries(URBAN_RAIL_LINES.map((u) => [u.code, u]));
+const LIMEXP_BY_ID = Object.fromEntries(JP_LIMITED_EXPRESS.map((lx) => [lx.id, lx]));
+
+function escHtml(v) {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function hashSeed(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function parseHm(hm) {
+  const [h, m] = String(hm || '06:00').split(':').map(Number);
+  return (Number.isFinite(h) ? h : 6) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function fmtHm(totalMin) {
+  const wrap = ((Math.round(totalMin) % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(wrap / 60)).padStart(2, '0');
+  const mm = String(wrap % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function getJstNow(nowDate = new Date()) {
+  const jstMs = nowDate.getTime() + 9 * 3600 * 1000;
+  const d = new Date(jstMs);
+  const hour = d.getUTCHours();
+  const minute = d.getUTCMinutes();
+  const second = d.getUTCSeconds();
+  const day = d.getUTCDay();
+  const dayType = day === 0 || day === 6 ? 'weekend' : 'weekday';
+  return {
+    hour,
+    minute,
+    second,
+    totalMin: hour * 60 + minute,
+    timeStr: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+    dayType,
+    dayLabelZh: dayType === 'weekend' ? '週末/假日ダイヤ' : '平日ダイヤ',
+    dayLabelEn: dayType === 'weekend' ? 'Weekend/Holiday' : 'Weekday',
+    isServiceHours: hour >= 5 || (hour === 0 && minute <= 35),
+  };
+}
+
+function coreLineName(name) {
+  return String(name || '')
+    .split('[')[0]
+    .replace(/^JR\s*/i, '')
+    .replace(/\s*[（(][^()（）]*[）)]/g, '')
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+export function matchRailAlertsForLine(lineName, railAlerts = []) {
+  if (!lineName || !Array.isArray(railAlerts) || !railAlerts.length) return [];
+  const raw = String(lineName);
+  const isShk = raw.includes('新幹線');
+  const core = coreLineName(raw);
+  const stripped = core.replace(/(新幹線|本線|線)$/, '');
+  if (stripped.length < 2) return [];
+
+  return railAlerts.filter((a) => {
+    const alRaw = String(a?.line || '');
+    const alIsShk = alRaw.includes('新幹線');
+    if (isShk !== alIsShk) return false;
+    const alCore = coreLineName(alRaw);
+    const alStripped = alCore.replace(/(新幹線|本線|線)$/, '');
+    if (alStripped.length < 2) return false;
+    return alCore === core || alStripped === stripped || alStripped.includes(stripped) || stripped.includes(alStripped);
+  });
+}
+
+const CAT_LABELS = {
+  shinkansen: { zh: '新幹線', en: 'Shinkansen' },
+  jr: { zh: 'JR在來線', en: 'JR Conventional' },
+  metro: { zh: '地鐵 / 地下鐵', en: 'Subway / Metro' },
+  private: { zh: '私鐵', en: 'Private Rail' },
+  third_sector: { zh: '第三部門鐵道', en: 'Third-Sector' },
+  tram_mono: { zh: '路面 / 單軌 / 纜車', en: 'Tram / Monorail' },
+};
+
+const CURATED_LINE_PROFILES = {
+  TOKAIDO: {
+    firstTrain: '06:00',
+    lastTrain: '23:24',
+    headwayPeakMin: 5,
+    headwayOffMin: 10,
+    maxSpeedKmh: 285,
+    services: [
+      { name: 'のぞみ Nozomi', short: 'のぞみ', color: '#0066cc' },
+      { name: 'ひかり Hikari', short: 'ひかり', color: '#0284c7' },
+      { name: 'こだま Kodama', short: 'こだま', color: '#0ea5e9' },
+    ],
+    icCardZh: 'Smart EX / EX-IC · 全國交通系 IC 綁定直通',
+    jrPassZh: 'JR Pass 可搭 ひかり・こだま（のぞみ需加購特別券）',
+  },
+  SANYO: {
+    firstTrain: '06:00',
+    lastTrain: '23:25',
+    headwayPeakMin: 8,
+    headwayOffMin: 15,
+    maxSpeedKmh: 300,
+    services: [
+      { name: 'のぞみ / みずほ', short: 'のぞみ', color: '#0284c7' },
+      { name: 'さくら Sakura', short: 'さくら', color: '#db2777' },
+      { name: 'こだま Kodama', short: 'こだま', color: '#0ea5e9' },
+    ],
+    icCardZh: 'Smart EX / EX-IC / ICOCA',
+    jrPassZh: 'JR Pass 含 さくら・ひかり・こだま；關西&廣島Pass全適用',
+  },
+  KYUSHU: {
+    firstTrain: '06:10',
+    lastTrain: '23:15',
+    headwayPeakMin: 15,
+    headwayOffMin: 25,
+    maxSpeedKmh: 260,
+    services: [
+      { name: 'みずほ Mizuho', short: 'みずほ', color: '#b91c1c' },
+      { name: 'さくら Sakura', short: 'さくら', color: '#dc2626' },
+      { name: 'つばめ Tsubame', short: 'つばめ', color: '#ea580c' },
+    ],
+    icCardZh: 'Smart EX / SUGOCA',
+    jrPassZh: 'JR Pass / 全九州・北九州鐵路周遊券完全適用',
+  },
+  NISHIKYUSHU: {
+    firstTrain: '06:17',
+    lastTrain: '22:45',
+    headwayPeakMin: 30,
+    headwayOffMin: 55,
+    maxSpeedKmh: 260,
+    services: [{ name: 'かもめ Kamome', short: 'かもめ', color: '#e11d48' }],
+    icCardZh: '線上劃位 / 武雄溫泉站同月台轉乘',
+    jrPassZh: 'JR Pass / 全九州・北九州 Pass 完全適用',
+  },
+  TOHOKU: {
+    firstTrain: '06:04',
+    lastTrain: '23:18',
+    headwayPeakMin: 8,
+    headwayOffMin: 18,
+    maxSpeedKmh: 320,
+    services: [
+      { name: 'はやぶさ Hayabusa', short: 'はやぶさ', color: '#16a34a' },
+      { name: 'やまびこ Yamabiko', short: 'やまびこ', color: '#0d9488' },
+      { name: 'なすの Nasuno', short: 'なすの', color: '#65a30d' },
+    ],
+    icCardZh: '新幹線 e-ticket (Suica/PASMO 直感搭乘)',
+    jrPassZh: 'JR Pass / JR 東日本東北地區周遊券完全適用',
+  },
+  HOKKAIDO: {
+    firstTrain: '06:35',
+    lastTrain: '21:58',
+    headwayPeakMin: 45,
+    headwayOffMin: 75,
+    maxSpeedKmh: 260,
+    services: [
+      { name: 'はやぶさ Hayabusa', short: 'はやぶさ', color: '#16a34a' },
+      { name: 'はやて Hayate', short: 'はやて', color: '#22c55e' },
+    ],
+    icCardZh: '新幹線 e-ticket (Suica/Kitaca) · 經青函海底隧道',
+    jrPassZh: 'JR Pass / JR 東日本・南北海道周遊券完全適用',
+  },
+  JOETSU: {
+    firstTrain: '06:08',
+    lastTrain: '23:15',
+    headwayPeakMin: 20,
+    headwayOffMin: 35,
+    maxSpeedKmh: 275,
+    services: [
+      { name: 'とき Toki', short: 'とき', color: '#ea580c' },
+      { name: 'たにがわ Tanigawa', short: 'たにがわ', color: '#f59e0b' },
+    ],
+    icCardZh: '新幹線 e-ticket (Suica/PASMO 直感搭乘)',
+    jrPassZh: 'JR Pass / JR 東京廣域周遊券 (至越後湯澤/GALA) 適用',
+  },
+  HOKURIKU: {
+    firstTrain: '06:16',
+    lastTrain: '23:05',
+    headwayPeakMin: 18,
+    headwayOffMin: 30,
+    maxSpeedKmh: 260,
+    services: [
+      { name: 'かがやき Kagayaki', short: 'かがやき', color: '#7c3aed' },
+      { name: 'はくたか Hakutaka', short: 'はくたか', color: '#6366f1' },
+      { name: 'あさま・つるぎ', short: 'つるぎ', color: '#0284c7' },
+    ],
+    icCardZh: '新幹線 e-ticket / e5489',
+    jrPassZh: 'JR Pass / 北陸拱型鐵路周遊券完全適用',
+  },
+  YAMAGATA: {
+    firstTrain: '06:12',
+    lastTrain: '22:45',
+    headwayPeakMin: 40,
+    headwayOffMin: 60,
+    maxSpeedKmh: 130,
+    services: [{ name: 'つばさ Tsubasa', short: 'つばさ', color: '#f97316' }],
+    icCardZh: '新幹線 e-ticket (全車指定席)',
+    jrPassZh: 'JR Pass / JR 東日本東北地區周遊券完全適用',
+  },
+  AKITA: {
+    firstTrain: '06:06',
+    lastTrain: '22:30',
+    headwayPeakMin: 45,
+    headwayOffMin: 60,
+    maxSpeedKmh: 130,
+    services: [{ name: 'こまち Komachi', short: 'こまち', color: '#ec4899' }],
+    icCardZh: '新幹線 e-ticket (全車指定席)',
+    jrPassZh: 'JR Pass / JR 東日本東北地區周遊券完全適用',
+  },
+};
+
+export function getRailLineProfile(line, explicitCategory = null) {
+  const cat = explicitCategory || line?.category || line?.c || 'all_railways';
+
+  // Match Shinkansen by code or name
+  const shkMatch =
+    (line?.code && SHINKANSEN_LINE_BY_CODE[line.code]) ||
+    ALL_SHINKANSEN_LINES.find((s) => s.zh === (line?.n || line?.zh));
+
+  if (shkMatch || cat === 'shinkansen_line' || line?.c === 'shinkansen') {
+    const shk = shkMatch || SHINKANSEN_LINE_BY_CODE.TOKAIDO;
+    const cur = CURATED_LINE_PROFILES[shk.code] || CURATED_LINE_PROFILES.TOKAIDO;
+    return {
+      categoryKey: 'shinkansen',
+      categoryLabelZh: '新幹線',
+      categoryLabelEn: 'Shinkansen',
+      operator: shk.operator,
+      color: shk.color,
+      routeZh: shk.routeZh,
+      firstTrain: cur.firstTrain,
+      lastTrain: cur.lastTrain,
+      headwayPeakMin: cur.headwayPeakMin,
+      headwayOffMin: cur.headwayOffMin,
+      headwayLabelZh: `${cur.headwayPeakMin}–${cur.headwayOffMin} 分/班`,
+      headwayLabelEn: `Every ${cur.headwayPeakMin}–${cur.headwayOffMin}m`,
+      maxSpeedKmh: shk.maxSpeedKmh || cur.maxSpeedKmh,
+      services: cur.services,
+      icCardZh: cur.icCardZh,
+      jrPassZh: cur.jrPassZh,
+    };
+  }
+
+  // Curated Urban / Limited Express lines
+  const urb = (line?.code && URBAN_BY_CODE[line.code]) || URBAN_RAIL_LINES.find((u) => u.code === line?.code);
+  if (urb || cat === 'urban_rail') {
+    const name = urb?.zh || line?.zh || line?.n || '';
+    const isAirport = /N'EX|Haruka|Airport|空港/i.test(name);
+    const isLoop = /山手|大阪環状/.test(name);
+    return {
+      categoryKey: isLoop ? 'jr' : 'metro',
+      categoryLabelZh: isAirport ? '機場特急/快速' : '都心環狀線',
+      categoryLabelEn: isAirport ? 'Airport Express' : 'Urban Loop',
+      operator: isLoop ? 'JR東日本 / JR西日本' : '都心・空港聯絡鐵道',
+      color: urb?.color || line?.color || '#16a34a',
+      routeZh: line?.routeZh || line?.en || name,
+      firstTrain: isAirport ? '05:50' : '04:45',
+      lastTrain: isAirport ? '23:15' : '00:25',
+      headwayPeakMin: isLoop ? 3 : isAirport ? 15 : 8,
+      headwayOffMin: isLoop ? 4 : isAirport ? 30 : 12,
+      headwayLabelZh: isLoop ? '3–4 分/班' : isAirport ? '15–30 分/班' : '8–12 分/班',
+      headwayLabelEn: isLoop ? 'Every 3–4m' : isAirport ? 'Every 15–30m' : 'Every 8–12m',
+      maxSpeedKmh: isAirport ? 130 : 95,
+      services: isAirport
+        ? [
+            { name: '特急 Express', short: '特急', color: urb?.color || '#0284c7' },
+            { name: '快速空港線', short: '快速', color: '#0ea5e9' },
+          ]
+        : [{ name: '各駅停車 Local Loop', short: '各停', color: urb?.color || '#80c342' }],
+      icCardZh: 'Suica / PASMO / ICOCA 等全國交通系 IC 通用',
+      jrPassZh: /名鐵|Yui/i.test(name) ? '私鐵獨立計費（部分都市一日券適用）' : 'JR Pass / 東京廣域・關西廣域 Pass 適用',
+    };
+  }
+
+  const lx = (line?.id && LIMEXP_BY_ID[line.id]) || null;
+  if (lx || cat === 'limited_express') {
+    return {
+      categoryKey: 'jr',
+      categoryLabelZh: 'JR 觀光特急走廊',
+      categoryLabelEn: 'JR Limited Express',
+      operator: 'JR 各社特急運行幹線',
+      color: lx?.color || line?.color || '#7c3aed',
+      routeZh: (lx?.zh || line?.zh || '').match(/\(([^)]+)\)/)?.[1] || line?.en || '',
+      firstTrain: '06:30',
+      lastTrain: '21:45',
+      headwayPeakMin: 30,
+      headwayOffMin: 60,
+      headwayLabelZh: '30–60 分/班',
+      headwayLabelEn: 'Every 30–60m',
+      maxSpeedKmh: 130,
+      services: [{ name: '特急 Limited Express', short: '特急', color: lx?.color || '#7c3aed' }],
+      icCardZh: '乘車券+特急券 (支援全國交通系 IC ＋ e5489/eki-net)',
+      jrPassZh: '全國 JR Pass 與各區域周遊券適用',
+    };
+  }
+
+  // OSM 714 lines detailed inference
+  const name = line?.n || line?.zh || '';
+  const op = line?.o || line?.operator || '鐵道事業者';
+  const railCat = line?.c || 'private';
+  const catMeta = CAT_LABELS[railCat] || CAT_LABELS.private;
+  const km = Number(line?.km) || 0;
+  const stCount = Number(line?.st) || 0;
+
+  if (railCat === 'metro') {
+    const isCircle = /山手|環状|大江戸|名城/.test(name);
+    return {
+      categoryKey: 'metro',
+      categoryLabelZh: catMeta.zh,
+      categoryLabelEn: catMeta.en,
+      operator: op,
+      color: line?.col || '#2563eb',
+      firstTrain: '05:00',
+      lastTrain: '00:15',
+      headwayPeakMin: 3,
+      headwayOffMin: 6,
+      headwayLabelZh: '3–6 分/班',
+      headwayLabelEn: 'Every 3–6m',
+      maxSpeedKmh: 80,
+      services: isCircle
+        ? [{ name: '各駅停車', short: '各停', color: line?.col || '#2563eb' }]
+        : [
+            { name: '各駅停車 Local', short: '各停', color: line?.col || '#2563eb' },
+            ...(km >= 18 ? [{ name: '急行 / 快速 Express', short: '急行', color: '#ea580c' }] : []),
+          ],
+      icCardZh: '全國 10 大交通系 IC 卡通用 (PASMO / Suica / ICOCA)',
+      jrPassZh: '需另購車票，或使用 Tokyo Subway Ticket / 大阪周遊券',
+    };
+  }
+
+  if (railCat === 'jr') {
+    const isFukuchiyama = /福知山|宝塚/.test(name);
+    const isCommuterCore = /山手|大阪環状|中央|京浜東北|総武|埼京|京葉|横浜|東海道|山陽|阪和|関西/.test(name) || km >= 80 && stCount >= 18;
+    const isLocalRural = km > 0 && stCount > 0 && stCount / Math.max(1, km) < 0.25 && km < 120 && !isCommuterCore;
+    let services;
+    if (isFukuchiyama) {
+      services = [
+        { name: '丹波路快速 / 快速', short: '丹波路快速', color: '#d97706' },
+        { name: '特急 こうのとり', short: '特急', color: '#dc2626' },
+        { name: '普通 Local', short: '普通', color: '#0284c7' },
+      ];
+    } else if (/東海道|山陽|京都|神戸/.test(name) && op.includes('西日本')) {
+      services = [
+        { name: '新快速 Special Rapid', short: '新快速', color: '#0072bc' },
+        { name: '快速 Rapid', short: '快速', color: '#ea580c' },
+        { name: '普通 Local', short: '普通', color: '#15803d' },
+      ];
+    } else if (isCommuterCore) {
+      services = [
+        { name: '快速 Rapid', short: '快速', color: '#ea580c' },
+        { name: '普通 / 各駅停車', short: '普通', color: line?.col || '#15803d' },
+      ];
+    } else {
+      services = [{ name: '普通 Local', short: '普通', color: line?.col || '#15803d' }];
+    }
+
+    const peak = /山手|中央|京浜東北|大阪環状/.test(name) ? 3 : isLocalRural ? 45 : isCommuterCore ? 6 : 18;
+    const off = /山手|中央|京浜東北|大阪環状/.test(name) ? 5 : isLocalRural ? 90 : isCommuterCore ? 12 : 30;
+    return {
+      categoryKey: 'jr',
+      categoryLabelZh: catMeta.zh,
+      categoryLabelEn: catMeta.en,
+      operator: op,
+      color: line?.col || '#15803d',
+      firstTrain: isLocalRural ? '05:45' : '04:50',
+      lastTrain: isLocalRural ? '22:55' : '00:20',
+      headwayPeakMin: peak,
+      headwayOffMin: off,
+      headwayLabelZh: `${peak}–${off} 分/班`,
+      headwayLabelEn: `Every ${peak}–${off}m`,
+      maxSpeedKmh: isCommuterCore ? 130 : 95,
+      services,
+      icCardZh: isLocalRural ? '部分幹線車站支援 IC（地方小站建議備妥現金）' : 'Suica / ICOCA / TOICA / SUGOCA / Kitaca 等 JR IC 通用',
+      jrPassZh: 'JR Pass 與對應地區 JR 周遊券適用（指定席/特急另依票種規定）',
+    };
+  }
+
+  if (railCat === 'tram_mono') {
+    const isCable = /鋼索|ケーブル|ロープウェイ/.test(name);
+    return {
+      categoryKey: 'tram_mono',
+      categoryLabelZh: catMeta.zh,
+      categoryLabelEn: catMeta.en,
+      operator: op,
+      color: line?.col || '#db2777',
+      firstTrain: isCable ? '08:00' : '05:30',
+      lastTrain: isCable ? '18:30' : '23:30',
+      headwayPeakMin: isCable ? 15 : 6,
+      headwayOffMin: isCable ? 20 : 10,
+      headwayLabelZh: isCable ? '15–20 分/班' : '6–10 分/班',
+      headwayLabelEn: isCable ? 'Every 15–20m' : 'Every 6–10m',
+      maxSpeedKmh: isCable ? 20 : 60,
+      services: [{ name: isCable ? '纜車運行' : '各駅停車', short: isCable ? '纜車' : '各停', color: line?.col || '#db2777' }],
+      icCardZh: isCable ? '現場售票或地區電子票證' : '交通系 IC 通用（部分地方路面電車下車感應/投現）',
+      jrPassZh: 'JR Pass 不適用（建議搭配當地電車一日券）',
+    };
+  }
+
+  // Private & Third Sector
+  const isMajorPriv = /東武|西武|京王|小田急|東急|京急|京浜急行|京成|相模鉄道|名鉄|名古屋鉄道|近鉄|近畿日本鉄道|南海|京阪|阪急|阪神|西鉄/.test(
+    `${op}${name}`
+  );
+  const peak = isMajorPriv ? 5 : 15;
+  const off = isMajorPriv ? 10 : 30;
+  return {
+    categoryKey: railCat,
+    categoryLabelZh: catMeta.zh,
+    categoryLabelEn: catMeta.en,
+    operator: op,
+    color: line?.col || (railCat === 'third_sector' ? '#7c3aed' : '#ea580c'),
+    firstTrain: isMajorPriv ? '05:00' : '05:35',
+    lastTrain: isMajorPriv ? '00:10' : '23:15',
+    headwayPeakMin: peak,
+    headwayOffMin: off,
+    headwayLabelZh: `${peak}–${off} 分/班`,
+    headwayLabelEn: `Every ${peak}–${off}m`,
+    maxSpeedKmh: isMajorPriv ? 110 : 90,
+    services: isMajorPriv
+      ? [
+          { name: '特急 / 急行 Express', short: '特急/急行', color: '#dc2626' },
+          { name: '各駅停車 Local', short: '各停', color: line?.col || '#ea580c' },
+        ]
+      : [{ name: '普通 / 快速', short: '普通', color: line?.col || '#7c3aed' }],
+    icCardZh: railCat === 'third_sector' ? '多數幹線支援全國 IC（地方第三部門請留意站務公告）' : '全國交通系 IC 卡通用',
+    jrPassZh: railCat === 'third_sector' ? 'JR Pass 原則不適用（僅北陸新幹線並走部分特例轉乘）' : 'JR Pass 不適用，可搭配各私鐵一日周遊券',
+  };
+}
+
+export function getOrderedStationsForLine(line, allStationsData) {
+  if (!line || !allStationsData?.s?.length) return [];
+  const lineName = line.n || line.zh;
+  if (!lineName) return [];
+  const { o: opsArr = [], l: linesArr = [], c: catsArr = [], s: stArr = [] } = allStationsData;
+  const targetIdx = linesArr.indexOf(lineName);
+  if (targetIdx < 0) return [];
+
+  const bb = line.bb;
+  const pad = 0.08;
+  let cands = [];
+  for (let idx = 0; idx < stArr.length; idx++) {
+    const row = stArr[idx];
+    if (!row[3]?.includes(targetIdx)) continue;
+    const lat = row[1];
+    const lng = row[2];
+    if (bb && (lat < bb[0] - pad || lat > bb[2] + pad || lng < bb[1] - pad || lng > bb[3] + pad)) {
+      continue;
+    }
+    const opNames = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
+    cands.push({
+      idx,
+      id: `allst_${idx}`,
+      name: row[0],
+      nameEn: row[6] || '',
+      lat,
+      lng,
+      lines: (row[3] || []).map((li) => linesArr[li]).filter(Boolean),
+      ops: opNames,
+      cat: catsArr[row[5]] || 'private',
+    });
+  }
+
+  if (cands.length === 0) {
+    for (let idx = 0; idx < stArr.length; idx++) {
+      const row = stArr[idx];
+      if (!row[3]?.includes(targetIdx)) continue;
+      cands.push({
+        idx,
+        id: `allst_${idx}`,
+        name: row[0],
+        nameEn: row[6] || '',
+        lat: row[1],
+        lng: row[2],
+        lines: (row[3] || []).map((li) => linesArr[li]).filter(Boolean),
+        ops: (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean),
+        cat: catsArr[row[5]] || 'private',
+      });
+    }
+  }
+  if (cands.length <= 2) return cands;
+
+  // Prefer matching operator if > 1 operator runs separate sections with identical name
+  if (line.o && cands.length > 5) {
+    const opFiltered = cands.filter((s) => s.ops.includes(line.o));
+    if (opFiltered.length >= Math.max(3, Math.floor(cands.length * 0.45))) {
+      cands = opFiltered;
+    }
+  }
+
+  // Handle circular loops clockwise from northmost station
+  if (/山手線|環状/.test(lineName)) {
+    const cLat = cands.reduce((a, s) => a + s.lat, 0) / cands.length;
+    const cLng = cands.reduce((a, s) => a + s.lng, 0) / cands.length;
+    return [...cands].sort((a, b) => {
+      const aa = (Math.atan2(a.lng - cLng, a.lat - cLat) + 2 * Math.PI) % (2 * Math.PI);
+      const ab = (Math.atan2(b.lng - cLng, b.lat - cLat) + 2 * Math.PI) % (2 * Math.PI);
+      return aa - ab;
+    });
+  }
+
+  // Axis + nearest-neighbor ordering starting from principal endpoint
+  const minLat = Math.min(...cands.map((s) => s.lat));
+  const maxLat = Math.max(...cands.map((s) => s.lat));
+  const minLng = Math.min(...cands.map((s) => s.lng));
+  const maxLng = Math.max(...cands.map((s) => s.lng));
+  const dLat = maxLat - minLat;
+  const dLng = maxLng - minLng;
+
+  const sortedAxis = [...cands].sort((a, b) => (dLat >= dLng ? a.lat - b.lat : a.lng - b.lng));
+  if (sortedAxis.length <= 4) return sortedAxis;
+
+  // Greedy nearest-neighbor chain starting from extreme axis point
+  const remaining = new Set(sortedAxis.map((_, i) => i));
+  const ordered = [];
+  let cur = 0;
+  remaining.delete(cur);
+  ordered.push(sortedAxis[cur]);
+  while (remaining.size > 0) {
+    const last = sortedAxis[cur];
+    let best = -1;
+    let bestD = Infinity;
+    for (const ni of remaining) {
+      const cand = sortedAxis[ni];
+      const d = Math.hypot(cand.lat - last.lat, cand.lng - last.lng);
+      if (d < bestD) {
+        bestD = d;
+        best = ni;
+      }
+    }
+    remaining.delete(best);
+    cur = best;
+    ordered.push(sortedAxis[best]);
+  }
+  return ordered;
+}
+
+function generateDirectionDepartures({ seedKey, totalMin, isWeekend, profile, destination, platformNum, alertStatus, limit = 6 }) {
+  const firstMin = parseHm(profile.firstTrain);
+  const lastMinRaw = parseHm(profile.lastTrain);
+  const lastMin = lastMinRaw < firstMin ? lastMinRaw + 1440 : lastMinRaw;
+
+  const peakBase = profile.headwayPeakMin || 10;
+  const offBase = profile.headwayOffMin || 15;
+  const effectiveNow = totalMin < 240 ? totalMin + 1440 : totalMin;
+  const isPeak = !isWeekend && ((effectiveNow >= 435 && effectiveNow <= 570) || (effectiveNow >= 1050 && effectiveNow <= 1200));
+  const headway = isWeekend ? Math.max(peakBase, Math.round((peakBase + offBase) * 0.55)) : isPeak ? peakBase : offBase;
+
+  const seed = hashSeed(seedKey);
+  const offset = seed % Math.max(1, headway);
+  const services = profile.services?.length ? profile.services : [{ name: '普通', short: '普通', color: profile.color || '#0b5cab' }];
+
+  const rows = [];
+  let k = 0;
+  // Find first slot >= effectiveNow
+  if (effectiveNow <= lastMin) {
+    const startSlot = Math.max(firstMin + (offset % Math.min(headway, 12)), effectiveNow);
+    const alignedFirst =
+      startSlot === effectiveNow
+        ? effectiveNow + ((offset - (effectiveNow % headway) + headway) % headway)
+        : startSlot;
+    for (let m = alignedFirst; m <= lastMin && rows.length < limit; m += headway) {
+      const waitMin = m - effectiveNow;
+      if (waitMin < 0) continue;
+      const svc = services[(k + (seed % services.length)) % services.length];
+      rows.push({
+        timeStr: fmtHm(m),
+        waitMin,
+        isNextDay: false,
+        service: svc.short || svc.name,
+        serviceFull: svc.name,
+        serviceColor: svc.color || profile.color || '#0b5cab',
+        destination,
+        platform: `${platformNum}番線`,
+        status: alertStatus || 'on_time',
+      });
+      k += 1;
+    }
+  }
+
+  // If late night / few remaining today, append next morning departures from firstTrain
+  let mNext = firstMin + (offset % Math.min(headway, 10));
+  while (rows.length < limit) {
+    const svc = services[(k + (seed % services.length)) % services.length];
+    rows.push({
+      timeStr: fmtHm(mNext),
+      waitMin: null,
+      isNextDay: true,
+      service: svc.short || svc.name,
+      serviceFull: svc.name,
+      serviceColor: svc.color || profile.color || '#0b5cab',
+      destination,
+      platform: `${platformNum}番線`,
+      status: alertStatus || 'on_time',
+    });
+    mNext += headway;
+    k += 1;
+  }
+  return rows;
+}
+
+export function buildLineDirectionLabels({ lineName, routeZh, orderedStations }) {
+  if (orderedStations?.length >= 2) {
+    const a = orderedStations[0].name;
+    const b = orderedStations[orderedStations.length - 1].name;
+    if (/山手線|環状/.test(lineName)) {
+      const midA = orderedStations[Math.floor(orderedStations.length * 0.25)].name;
+      const midB = orderedStations[Math.floor(orderedStations.length * 0.75)].name;
+      return {
+        terminiZh: `${a} ↻ 環狀線（${midA}・${midB}）`,
+        dirA: `${midA} 方面（外回り）`,
+        dirB: `${midB} 方面（内回り）`,
+      };
+    }
+    if (a !== b) {
+      return {
+        terminiZh: `${a} ↔ ${b}`,
+        dirA: b,
+        dirB: a,
+      };
+    }
+  }
+  if (routeZh && routeZh.includes('↔')) {
+    const parts = routeZh.split('↔').map((p) => p.trim());
+    return {
+      terminiZh: routeZh,
+      dirA: parts[parts.length - 1],
+      dirB: parts[0],
+    };
+  }
+  return {
+    terminiZh: routeZh || lineName,
+    dirA: `${lineName} 上行方面`,
+    dirB: `${lineName} 下行方面`,
+  };
+}
+
+export function buildStationTimetable({
+  stationName,
+  lineNames = [],
+  operators = [],
+  allRailwaysData = null,
+  allStationsData = null,
+  shinkansenCodes = [],
+  railAlerts = [],
+  nowDate = new Date(),
+  limitPerDir = 6,
+}) {
+  const jst = getJstNow(nowDate);
+  const cleanSt = String(stationName || '').replace(/駅$/, '').trim();
+  const isWeekend = jst.dayType === 'weekend';
+  const linesOut = [];
+
+  // Mode A: Shinkansen station (via shinkansenCodes)
+  if (shinkansenCodes.length > 0) {
+    shinkansenCodes.forEach((code, lIdx) => {
+      const line = SHINKANSEN_LINE_BY_CODE[code];
+      if (!line) return;
+      const profile = getRailLineProfile(line, 'shinkansen_line');
+      const alerts = matchRailAlertsForLine(line.zh, railAlerts);
+      const alertStatus = alerts.some((a) => a.severity === 'suspended')
+        ? 'suspended'
+        : alerts.length > 0
+        ? 'delayed'
+        : 'on_time';
+
+      const stIds = line.stationIds || [];
+      const firstSt = SHINKANSEN_STATIONS[stIds[0]]?.zh || line.routeZh.split('↔')[0].trim();
+      const lastSt = SHINKANSEN_STATIONS[stIds[stIds.length - 1]]?.zh || line.routeZh.split('↔').slice(-1)[0].trim();
+      const idxInLine = stIds.findIndex((sid) => SHINKANSEN_STATIONS[sid]?.zh === cleanSt);
+      const isAtFirst = idxInLine === 0;
+      const isAtLast = idxInLine === stIds.length - 1;
+
+      const directions = [];
+      if (!isAtLast) {
+        directions.push({
+          dirId: 'down',
+          destination: lastSt,
+          labelZh: `往 ${lastSt} 方向`,
+          labelEn: `Bound for ${SHINKANSEN_STATIONS[stIds[stIds.length - 1]]?.en || lastSt}`,
+          platform: `${11 + (lIdx * 2) % 8}`,
+          departures: generateDirectionDepartures({
+            seedKey: `${cleanSt}_${line.zh}_down`,
+            totalMin: jst.totalMin,
+            isWeekend,
+            profile,
+            destination: lastSt,
+            platformNum: 11 + (lIdx * 2) % 8,
+            alertStatus,
+            limit: limitPerDir,
+          }),
+        });
+      }
+      if (!isAtFirst) {
+        directions.push({
+          dirId: 'up',
+          destination: firstSt,
+          labelZh: `往 ${firstSt} 方向`,
+          labelEn: `Bound for ${SHINKANSEN_STATIONS[stIds[0]]?.en || firstSt}`,
+          platform: `${12 + (lIdx * 2) % 8}`,
+          departures: generateDirectionDepartures({
+            seedKey: `${cleanSt}_${line.zh}_up`,
+            totalMin: jst.totalMin,
+            isWeekend,
+            profile,
+            destination: firstSt,
+            platformNum: 12 + (lIdx * 2) % 8,
+            alertStatus,
+            limit: limitPerDir,
+          }),
+        });
+      }
+
+      linesOut.push({
+        lineName: line.zh,
+        code: line.code,
+        color: line.color,
+        category: 'shinkansen',
+        operator: line.operator,
+        profile,
+        alerts,
+        alertStatus,
+        directions,
+      });
+    });
+    return { jst, lines: linesOut };
+  }
+
+  // Mode B: OSM / General station line list
+  const osmLines = allRailwaysData?.lines || [];
+  const seenNames = new Set();
+
+  lineNames.forEach((ln, lIdx) => {
+    if (!ln || seenNames.has(ln)) return;
+    seenNames.add(ln);
+
+    const matchedLineObj =
+      osmLines.find((x) => x.n === ln && (!operators.length || operators.includes(x.o))) ||
+      osmLines.find((x) => x.n === ln) ||
+      { n: ln, o: operators[0] || '鐵道事業者', c: ln.includes('新幹線') ? 'shinkansen' : 'jr', st: 0, km: 0 };
+
+    const profile = getRailLineProfile(matchedLineObj, 'all_railways');
+    const ordered = allStationsData ? getOrderedStationsForLine(matchedLineObj, allStationsData) : [];
+    const labels = buildLineDirectionLabels({
+      lineName: ln,
+      routeZh: profile.routeZh,
+      orderedStations: ordered,
+    });
+    const alerts = matchRailAlertsForLine(ln, railAlerts);
+    const alertStatus = alerts.some((a) => a.severity === 'suspended')
+      ? 'suspended'
+      : alerts.length > 0
+      ? 'delayed'
+      : 'on_time';
+
+    const idxInOrdered = ordered.findIndex((s) => s.name === cleanSt);
+    const isCircle = /山手線|環状/.test(ln);
+    const isAtStart = !isCircle && idxInOrdered === 0;
+    const isAtEnd = !isCircle && ordered.length >= 2 && idxInOrdered === ordered.length - 1;
+
+    const directions = [];
+    if (!isAtEnd) {
+      const p1 = 1 + (lIdx * 2) % 6;
+      directions.push({
+        dirId: 'dirA',
+        destination: labels.dirA,
+        labelZh: isCircle ? labels.dirA : `往 ${labels.dirA} 方面`,
+        labelEn: `For ${labels.dirA}`,
+        platform: String(p1),
+        departures: generateDirectionDepartures({
+          seedKey: `${cleanSt}_${ln}_A`,
+          totalMin: jst.totalMin,
+          isWeekend,
+          profile,
+          destination: labels.dirA,
+          platformNum: p1,
+          alertStatus,
+          limit: limitPerDir,
+        }),
+      });
+    }
+    if (!isAtStart) {
+      const p2 = 2 + (lIdx * 2) % 6;
+      directions.push({
+        dirId: 'dirB',
+        destination: labels.dirB,
+        labelZh: isCircle ? labels.dirB : `往 ${labels.dirB} 方面`,
+        labelEn: `For ${labels.dirB}`,
+        platform: String(p2),
+        departures: generateDirectionDepartures({
+          seedKey: `${cleanSt}_${ln}_B`,
+          totalMin: jst.totalMin,
+          isWeekend,
+          profile,
+          destination: labels.dirB,
+          platformNum: p2,
+          alertStatus,
+          limit: limitPerDir,
+        }),
+      });
+    }
+
+    linesOut.push({
+      lineName: ln,
+      lineObj: matchedLineObj,
+      color: matchedLineObj.col || profile.color || '#0b5cab',
+      category: matchedLineObj.c || profile.categoryKey,
+      operator: matchedLineObj.o || profile.operator,
+      profile,
+      terminiZh: labels.terminiZh,
+      orderedStations: ordered,
+      alerts,
+      alertStatus,
+      directions,
+    });
+  });
+
+  return { jst, lines: linesOut };
+}
+
+export function buildLinePopupHtml({
+  name,
+  operator,
+  categoryLabel,
+  color = '#0b5cab',
+  stationCount = 0,
+  km = 0,
+  profile,
+  terminiZh = '',
+  alerts = [],
+  isZh = true,
+}) {
+  const hasSuspended = alerts.some((a) => a.severity === 'suspended');
+  const hasAlert = alerts.length > 0;
+  const statusBadge = hasSuspended
+    ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">⚠ ${isZh ? '停駛/見合' : 'Suspended'}</span>`
+    : hasAlert
+    ? `<span style="background:#fff7ed;color:#ea580c;border:1px solid #fed7aa;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '延誤中' : 'Delayed'}</span>`
+    : `<span style="background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '正常運行' : 'Normal'}</span>`;
+
+  const svcNames = (profile?.services || []).slice(0, 3).map((s) => s.short).join('・');
+
+  return `<div style="min-width:230px;max-width:275px;font-family:Inter,'Noto Sans TC',sans-serif;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:4px;min-width:0;">
+        <span style="background:${escHtml(color)};color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;white-space:nowrap;">${escHtml(categoryLabel)}</span>
+        <span style="font-size:11px;color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(operator)}</span>
+      </div>
+      ${statusBadge}
+    </div>
+    <div style="font-size:14px;font-weight:800;color:#0f172a;line-height:1.25;">🚆 ${escHtml(name)}</div>
+    ${terminiZh ? `<div style="font-size:11px;color:#334155;font-weight:600;margin-top:2px;">${escHtml(terminiZh)}</div>` : ''}
+    <div class="popup-spec-grid">
+      ${stationCount > 0 ? `<span class="popup-spec-pill">🚉 ${stationCount}${isZh ? '站' : ' stns'}</span>` : ''}
+      ${km > 0 ? `<span class="popup-spec-pill">📏 ${km} km</span>` : ''}
+      ${profile?.headwayLabelZh ? `<span class="popup-spec-pill">⏱ ${escHtml(isZh ? profile.headwayLabelZh : profile.headwayLabelEn)}</span>` : ''}
+      ${profile?.maxSpeedKmh >= 120 ? `<span class="popup-spec-pill">⚡ ${profile.maxSpeedKmh}km/h</span>` : ''}
+    </div>
+    <div style="font-size:10.5px;color:#475569;margin-top:5px;line-height:1.45;">
+      ${svcNames ? `<div><strong>${isZh ? '車種' : 'Types'}：</strong>${escHtml(svcNames)}</div>` : ''}
+      ${profile?.firstTrain ? `<div><strong>${isZh ? '營運' : 'Hours'}：</strong>${escHtml(profile.firstTrain)} – ${escHtml(profile.lastTrain)}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+export function buildStationPopupHtml({
+  name,
+  nameEn = '',
+  operators = [],
+  timetable,
+  xfer = '',
+  isZh = true,
+}) {
+  const jst = timetable?.jst || getJstNow();
+  const lines = timetable?.lines || [];
+  const cleanName = String(name || '').endsWith('駅') ? name : `${name}駅`;
+
+  const hasSuspended = lines.some((l) => l.alertStatus === 'suspended');
+  const hasDelayed = lines.some((l) => l.alertStatus === 'delayed');
+  const statusBadge = hasSuspended
+    ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">⚠ ${isZh ? '部分停駛' : 'Disrupted'}</span>`
+    : hasDelayed
+    ? `<span style="background:#fff7ed;color:#ea580c;border:1px solid #fed7aa;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '延誤影響' : 'Delayed'}</span>`
+    : `<span style="background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '正常運行' : 'Normal'}</span>`;
+
+  const pills = lines
+    .slice(0, 5)
+    .map(
+      (ln) =>
+        `<span style="background:${escHtml(ln.color)};color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">${escHtml(ln.lineName.replace('新幹線', ''))}</span>`
+    )
+    .join(' ');
+
+  // Collect next 3 imminent departures across served lines/directions
+  const imminent = [];
+  lines.forEach((ln) => {
+    ln.directions.forEach((dir) => {
+      const nextDep = dir.departures?.[0];
+      if (!nextDep) return;
+      imminent.push({
+        lineName: ln.lineName.replace('新幹線', ''),
+        lineColor: ln.color,
+        ...nextDep,
+      });
+    });
+  });
+  imminent.sort((a, b) => (a.waitMin ?? 9999) - (b.waitMin ?? 9999));
+  const topDeps = imminent.slice(0, 3);
+
+  const ttRowsHtml = topDeps
+    .map((dep) => {
+      const etaTxt =
+        dep.isNextDay
+          ? isZh
+            ? '明首班'
+            : 'Next'
+          : dep.waitMin <= 1
+          ? isZh
+            ? '即將進站'
+            : 'Due'
+          : `${dep.waitMin}分`;
+      return `<div class="popup-tt-row">
+        <span class="popup-tt-badge" style="background:${escHtml(dep.serviceColor)};">${escHtml(dep.service)}</span>
+        <span class="popup-tt-dest">${escHtml(dep.destination)}</span>
+        <span class="popup-tt-time num">${escHtml(dep.timeStr)}</span>
+        <span class="popup-tt-eta num">${escHtml(etaTxt)}</span>
+      </div>`;
+    })
+    .join('');
+
+  return `<div style="min-width:235px;max-width:280px;font-family:Inter,'Noto Sans TC',sans-serif;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+      <div style="font-size:14px;font-weight:800;color:#0f172a;">🚉 ${escHtml(cleanName)}${nameEn ? ` <span style="font-size:11px;font-weight:500;color:#64748b;">${escHtml(nameEn)}</span>` : ''}</div>
+      ${statusBadge}
+    </div>
+    ${pills ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:5px 0;">${pills}${lines.length > 5 ? `<span style="font-size:10px;color:#64748b;">+${lines.length - 5}線</span>` : ''}</div>` : ''}
+    ${operators.length > 0 ? `<div style="font-size:10.8px;color:#475569;">🏢 ${escHtml(operators.join(' · '))}</div>` : ''}
+    ${xfer ? `<div style="font-size:10.8px;color:#334155;margin-top:2px;">🔄 ${escHtml(xfer)}</div>` : ''}
+    ${
+      topDeps.length > 0
+        ? `<div class="popup-tt-box">
+            <div class="popup-tt-hdr">
+              <span>🕐 ${isZh ? '即時發車預告' : 'Next Departures'}</span>
+              <span class="num">JST ${escHtml(jst.timeStr)}</span>
+            </div>
+            ${ttRowsHtml}
+          </div>`
+        : ''
+    }
+  </div>`;
+}
