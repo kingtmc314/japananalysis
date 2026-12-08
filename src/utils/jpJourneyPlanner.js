@@ -17,6 +17,7 @@ import {
   SHINKANSEN_LINE_BY_CODE,
   SHINKANSEN_STATION_LIST,
   SHINKANSEN_STATIONS,
+  getShinkansenSegmentInfo,
 } from '../data/shinkansenData';
 import {
   generateTrainNumber,
@@ -193,9 +194,10 @@ function buildShinkansenGraph() {
       const stA = SHINKANSEN_STATIONS[a];
       const stB = SHINKANSEN_STATIONS[b];
       if (!stA || !stB) continue;
+      const seg = getShinkansenSegmentInfo(a, b);
       const straight = haversineKm([stA.lat, stA.lng], [stB.lat, stB.lng]);
-      const trackKm = Math.max(12, straight * 1.16);
-      const mins = Math.max(8, (trackKm / avgKmh) * 60 + 2);
+      const trackKm = seg ? seg.km : Math.max(12, straight * 1.16);
+      const mins = seg ? seg.mins + (seg.mini ? 1.0 : 0.5) : Math.max(8, (trackKm / avgKmh) * 60 + 2);
       addEdge(a, b, line.code, trackKm, mins);
       addEdge(b, a, line.code, trackKm, mins);
     }

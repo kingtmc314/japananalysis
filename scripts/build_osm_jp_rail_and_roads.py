@@ -28,7 +28,7 @@ OUT_ALL_STATIONS = os.path.join(ROOT_DIR, 'public', 'data', 'jp-all-stations.jso
 
 REGIONS = ['shikoku', 'hokkaido', 'chugoku', 'tohoku', 'kyushu', 'kansai', 'chubu', 'kanto']
 
-VALID_RAIL_TYPES = {'rail', 'subway', 'light_rail', 'tram', 'monorail', 'narrow_gauge', 'funicular', 'preserved', 'miniature', 'maglev'}
+VALID_RAIL_TYPES = {'rail', 'subway', 'light_rail', 'tram', 'monorail', 'narrow_gauge', 'funicular', 'preserved', 'maglev'}
 VALID_AERIALWAY_TYPES = {'cable_car', 'gondola', 'mixed_lift', 'chair_lift'}
 VALID_STATION_TYPES = {'station', 'halt', 'tram_stop'}
 SKIP_USAGE = {'industrial', 'military', 'test', 'freight'}
@@ -238,12 +238,16 @@ LINE_NAME_MERGES = {
     '東北本線（埼京線）': '埼京線',
     '常磐快速線': '常磐線',
     '箱根登山鉄道鋼索線': '箱根登山ケーブルカー',
+    '東武アーバンパークライン': '東武野田線',
+    '都営三田線': '都営地下鉄三田線',
+    '横浜市営地下鉄 ブルーライン': '横浜市営地下鉄ブルーライン',
 }
 
 GARBAGE_LINE_SUBSTRS = (
     '貨物', '専用鉄道', '専用線', '側線', '基地線', '線路跡', '廃線',
     'Parked', '踏切', '番線', '引込線', '連絡線（貨物', 'トロッコ王国',
     'リリートレイン', '三笠トロッコ', '奥のとトロッコ',
+    '動植物園', '動物園', '植物園', '新幹線さくら', '直通運転',
 )
 
 
@@ -270,6 +274,8 @@ def normalize_line_name(name):
 def is_garbage_line_name(name):
     if not name or len(name) < 2:
         return True
+    if name in ('東京メトロ', '都営地下鉄', 'JR', 'JR線', '新幹線'):
+        return True
     if any(g in name for g in GARBAGE_LINE_SUBSTRS):
         return True
     if name.endswith(('トンネル', '隧道', '橋梁', '橋りょう', '高架橋', '信号場', '車庫')):
@@ -277,6 +283,47 @@ def is_garbage_line_name(name):
     if name.isascii() and len(name) < 5:
         return True
     return False
+
+
+TOKYO_BYPASS_EXCLUSIONS = {
+    '有楽町': {'東海道本線', '横須賀線'},
+    '浜松町': {'東海道本線', '横須賀線'},
+    '田町': {'東海道本線', '横須賀線'},
+    '高輪ゲートウェイ': {'東海道本線', '横須賀線'},
+    '神田': {'東北本線', '宇都宮線', '高崎線', '常磐線'},
+    '秋葉原': {'東北本線', '宇都宮線', '高崎線', '常磐線'},
+    '御徒町': {'東北本線', '宇都宮線', '高崎線', '常磐線', 'つくばエクスプレス'},
+    '上野御徒町': {'つくばエクスプレス'},
+    '仲御徒町': {'つくばエクスプレス'},
+    '上野': {'つくばエクスプレス'},
+    '日暮里': {'東北本線', '宇都宮線', '高崎線'},
+    '西日暮里': {'東北本線', '宇都宮線', '高崎線'},
+    '田端': {'東北本線', '宇都宮線', '高崎線'},
+    '上中里': {'東北本線', '宇都宮線', '高崎線'},
+    '王子': {'東北本線', '宇都宮線', '高崎線'},
+    '東十条': {'東北本線', '宇都宮線', '高崎線'},
+}
+
+_ST_CMP_TRANS = str.maketrans({
+    'ヶ': 'ケ', '櫻': '桜', '鹽': '塩', '澤': '沢', '濱': '浜', '廣': '広',
+    '鐵': '鉄', '國': '国', '臺': '台', '靜': '静', '嶋': '島', '﨑': '崎',
+    '邊': '辺', '當': '当', '驛': '駅', '關': '関', '龍': '竜', '兒': '児',
+    '輕': '軽', '豐': '豊', '條': '条', '奧': '奥', '嶽': '岳',
+})
+
+
+def norm_st_cmp(name):
+    if not name:
+        return ''
+    s = re.sub(r'[（(][^（）()]*[）)]', '', str(name)).strip()
+    s = re.sub(r'(駅|站)$', '', s)
+    s = re.sub(r'[\s　・]+', '', s)
+    return s.translate(_ST_CMP_TRANS)
+
+
+def is_excluded_bypass_line(sname, line_name):
+    excl = TOKYO_BYPASS_EXCLUSIONS.get(norm_st_cmp(sname))
+    return bool(excl and line_name in excl)
 
 
 def canonicalize_shinkansen(raw_name):
@@ -1165,6 +1212,44 @@ def load_shinkansen_definitions():
     return line_stations
 
 
+def load_shinkansen_station_index():
+    path = os.path.join(ROOT_DIR, 'src', 'data', 'shinkansenData.js')
+    with open(path, encoding='utf-8') as f:
+        txt = f.read()
+    st_info = {}
+    for m in re.finditer(r"S\('([A-Z0-9_]+)',\s*'([^']+)',\s*'[^']+',\s*([0-9.]+),\s*([0-9.]+)", txt):
+        st_info[m.group(1)] = {
+            'names': {norm_st_cmp(m.group(2))},
+            'coord': [float(m.group(3)), float(m.group(4))],
+        }
+    ja_m = re.search(r"SHK_JA_NAME_OVERRIDES\s*=\s*\{([\s\S]*?)\};", txt)
+    if ja_m:
+        for jm in re.finditer(r"([A-Z0-9_]+)\s*:\s*'([^']+)'", ja_m.group(1)):
+            sid, jn = jm.group(1), jm.group(2)
+            if sid in st_info:
+                st_info[sid]['names'].add(norm_st_cmp(jn))
+    SHK_STOP_PREFIX = {
+        'HOKKAIDO': ['TOKYO', 'UENO', 'OMIYA', 'SENDAI', 'MORIOKA', 'IWATENUMAKUNAI', 'NINOHE', 'HACHINOHE', 'SHICHINOHE_TOWADA'],
+        'JOETSU': ['TOKYO', 'UENO', 'OMIYA'],
+        'HOKURIKU': ['TOKYO', 'UENO', 'OMIYA', 'KUMAGAYA', 'HONJOWASEDA'],
+        'YAMAGATA': ['TOKYO', 'UENO', 'OMIYA', 'UTSUNOMIYA', 'KORIYAMA'],
+        'AKITA': ['TOKYO', 'UENO', 'OMIYA', 'SENDAI'],
+    }
+    by_code = {}
+    for m in re.finditer(r"code:\s*'([A-Z]+)'[\s\S]*?stationIds:\s*\[([^\]]+)\]", txt):
+        code = m.group(1)
+        raw_ids = re.findall(r"'([A-Z0-9_]+)'", m.group(2))
+        seen = set()
+        entries = []
+        for sid in SHK_STOP_PREFIX.get(code, []) + raw_ids:
+            if sid in seen or sid not in st_info:
+                continue
+            seen.add(sid)
+            entries.append((st_info[sid]['names'], st_info[sid]['coord']))
+        by_code[code] = entries
+    return by_code
+
+
 def load_curated_stop_dict(export_name):
     path = os.path.join(ROOT_DIR, 'src', 'utils', 'jpLiveTransit.js')
     with open(path, encoding='utf-8') as f:
@@ -1616,6 +1701,22 @@ def main():
         'NISHIKYUSHU': '西九州新幹線', 'TOHOKU': '東北新幹線', 'HOKKAIDO': '北海道新幹線',
         'JOETSU': '上越新幹線', 'HOKURIKU': '北陸新幹線', 'YAMAGATA': '山形新幹線', 'AKITA': '秋田新幹線',
     }
+    shk_def_idx = load_shinkansen_station_index()
+    shk_valid_by_zh = {SHK_CODE_TO_ZH[c]: entries for c, entries in shk_def_idx.items() if c in SHK_CODE_TO_ZH}
+
+    def is_valid_shk_station(sname, lat, lng, line_name):
+        entries = shk_valid_by_zh.get(line_name)
+        if not entries:
+            return False
+        ns = norm_st_cmp(sname)
+        if not ns:
+            return False
+        return any(ns in names_set and abs(lat - p[0]) <= 0.006 and abs(lng - p[1]) <= 0.006 for names_set, p in entries)
+
+    def can_hold_shk(sname, lat, lng, line_name, ops, has_tram_or_aerial):
+        if has_tram_or_aerial and not any('旅客鉄道' in o for o in (ops or ())):
+            return False
+        return is_valid_shk_station(sname, lat, lng, line_name)
 
     if '--rail-geo-only' not in sys.argv:
         # Build fast spatial segment index (0.02 deg cells) for true point-to-segment station attachment
@@ -1716,7 +1817,13 @@ def main():
 
                 for rln in raw_cand_lines:
                     matched_ln = resolve_station_line_name(rln, ops_set)
-                    if matched_ln and matched_ln not in lines_set:
+                    if not matched_ln:
+                        continue
+                    if is_excluded_bypass_line(sname, matched_ln):
+                        continue
+                    if '新幹線' in matched_ln and not can_hold_shk(sname, lat, lng, matched_ln, ops_set, has_tram_or_aerial):
+                        continue
+                    if matched_ln not in lines_set:
                         lines_set.append(matched_ln)
                         for cand_op, cand_cat in ops_by_line_name[matched_ln]:
                             if not ops_set or cand_op in ops_set:
@@ -1724,12 +1831,12 @@ def main():
                                 if cand_op != '日本鉄道' and cand_op not in ops_set:
                                     ops_set.append(cand_op)
 
-                # Attach Shinkansen line if station is within ~400m of a calibrated Shinkansen station
-                for scode, spts in shk_def_pts.items():
+                # Attach Shinkansen line strictly if station name + coords match a valid stopping station
+                for scode, _spts in shk_def_pts.items():
                     szh = SHK_CODE_TO_ZH.get(scode)
                     if not szh or szh not in valid_line_names:
                         continue
-                    if any(abs(lat - p[0]) <= 0.004 and abs(lng - p[1]) <= 0.004 for p in spts):
+                    if can_hold_shk(sname, lat, lng, szh, ops_set, has_tram_or_aerial):
                         if szh not in lines_set:
                             lines_set.append(szh)
                         cats_set.add('shinkansen')
@@ -1781,7 +1888,9 @@ def main():
                 matched_ln = resolve_station_line_name(rln, cand_ops)
                 if not matched_ln:
                     continue
-                if '新幹線' in matched_ln and not (spl['is_shk'] or target_gs['_has_shk']):
+                if is_excluded_bypass_line(target_gs['n'], matched_ln):
+                    continue
+                if '新幹線' in matched_ln and not can_hold_shk(target_gs['n'], target_gs['lat'], target_gs['lng'], matched_ln, target_gs['ops'], target_gs['_has_tram_or_aerial']):
                     continue
                 if matched_ln not in target_gs['lines']:
                     target_gs['lines'].append(matched_ln)
@@ -1809,7 +1918,9 @@ def main():
                 tol_m = 220.0 if gs['_has_tram_or_aerial'] else 160.0
                 hits_by_key = {}
                 for a0, a1, b0, b1, lname, op, cat in seg_cands:
-                    if cat == 'shinkansen' and not gs['_has_shk']:
+                    if cat == 'shinkansen' and not (gs['_has_shk'] and can_hold_shk(gs['n'], lat, lng, lname, gs['ops'], gs['_has_tram_or_aerial'])):
+                        continue
+                    if is_excluded_bypass_line(gs['n'], lname):
                         continue
                     if cat == 'cable_ropeway' and not gs['_has_aerialway']:
                         continue
@@ -1852,7 +1963,9 @@ def main():
                 for a0, a1, b0, b1, lname, op, cat in seg_cands:
                     if op != nop:
                         continue
-                    if cat == 'shinkansen' and not gs['_has_shk']:
+                    if cat == 'shinkansen' and not (gs['_has_shk'] and can_hold_shk(gs['n'], lat, lng, lname, gs['ops'], gs['_has_tram_or_aerial'])):
+                        continue
+                    if is_excluded_bypass_line(gs['n'], lname):
                         continue
                     if cat == 'cable_ropeway' and not gs['_has_aerialway']:
                         continue
@@ -1873,6 +1986,14 @@ def main():
                         gs['ops'].append(nop)
                     gs['_cats'].add(cat)
 
+            gs['lines'] = [
+                ln for ln in gs['lines']
+                if not is_excluded_bypass_line(gs['n'], ln)
+                and ('新幹線' not in ln or can_hold_shk(gs['n'], lat, lng, ln, gs['ops'], gs['_has_tram_or_aerial']))
+            ]
+            if not any('新幹線' in ln for ln in gs['lines']) and 'shinkansen' in gs['_cats']:
+                gs['_cats'].discard('shinkansen')
+                gs['_has_shk'] = False
             if not gs['_cats']:
                 gs['_cats'].add('jr' if any('旅客鉄道' in o for o in gs['ops']) else 'private')
             gs['cat'] = next((c for c in CAT_PRIORITY if c in gs['_cats']), 'private')
@@ -2034,6 +2155,9 @@ def main():
         with open(OUT_ALL_STATIONS, 'wb') as f:
             f.write(raw_st_bytes)
         print(f'  Wrote {OUT_ALL_STATIONS}: {len(raw_st_bytes)/1024:.1f} KB (gzip {len(gzip.compress(raw_st_bytes, 9))/1024:.1f} KB)')
+        if '--all-rail-only' in sys.argv:
+            print(f'\nSkipping Steps 5/6 (--all-rail-only). Elapsed: {time.time() - t_start:.1f}s')
+            return
 
     print('\n=== 5. Building Curated OSM Shinkansen / Urban / Limited Express (jp-rail-geo.json) ===')
     line_stations = shk_def_pts

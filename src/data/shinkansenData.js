@@ -295,6 +295,55 @@ const RAW_STATIONS = [
   S('AKITA', '秋田', 'Akita', 39.71687, 140.12973, 5, true, '秋田新幹線終點 · JR奧羽/羽越本線'),
 ];
 
+const SHK_JA_NAME_OVERRIDES = {
+  SHINYOKOHAMA: '新横浜',
+  SHIZUOKA: '静岡',
+  HAMAMATSU: '浜松',
+  TOYOHASHI: '豊橋',
+  SHINKOBE: '新神戸',
+  HIMEJI: '姫路',
+  HIGASHIHIROSHIMA: '東広島',
+  HIROSHIMA: '広島',
+  SHINIWAKUNI: '新岩国',
+  TOKUYAMA: '徳山',
+  ASA: '厚狭',
+  SHINSHIMONOSEKI: '新下関',
+  SENDAI_KYUSHU: '川内',
+  KAGOSHIMACHUO: '鹿児島中央',
+  TAKEOONSEN: '武雄温泉',
+  URESHINOONSEN: '嬉野温泉',
+  NASUSHIOBARA: '那須塩原',
+  SHIROISHIZAO: '白石蔵王',
+  ICHINOSEKI: '一ノ関',
+  MIZUSAWAESASHI: '水沢江刺',
+  SHINHANAMAKI: '新花巻',
+  IWATENUMAKUNAI: 'いわて沼宮内',
+  KURIKOMAKOGEN: 'くりこま高原',
+  NINOHE: '二戸',
+  HACHINOHE: '八戸',
+  SHICHINOHE_TOWADA: '七戸十和田',
+  OKUTSUGARUIMABETSU: '奥津軽いまべつ',
+  KIKONAI: '木古内',
+  HONJOWASEDA: '本庄早稲田',
+  ECHIGOYUZAWA: '越後湯沢',
+  TSUBAMESANJO: '燕三条',
+  KARUIZAWA: '軽井沢',
+  ITOIGAWA: '糸魚川',
+  KUROBEUNAZUKI: '黒部宇奈月温泉',
+  KANAZAWA: '金沢',
+  KAGAONSEN: '加賀温泉',
+  AWARAONSEN: '芦原温泉',
+  ECHIZENTAKEFU: '越前たけふ',
+  YONEZAWA: '米沢',
+  KAMINOYAMAONSEN: 'かみのやま温泉',
+  SAKURANBOHIGASHINE: 'さくらんぼ東根',
+  TAZAWAKO: '田沢湖',
+};
+
+RAW_STATIONS.forEach((st) => {
+  st.ja = SHK_JA_NAME_OVERRIDES[st.id] || st.zh;
+});
+
 export const SHINKANSEN_STATIONS = Object.fromEntries(RAW_STATIONS.map((st) => [st.id, st]));
 
 // Attach serving line codes to each station
@@ -308,6 +357,153 @@ ALL_SHINKANSEN_LINES.forEach((line) => {
 });
 
 export const SHINKANSEN_STATION_LIST = RAW_STATIONS;
+
+// Real JR inter-station operational km and nonstop minutes (directional lookup via normalized pair)
+const SHK_RAW_SEGMENTS = [
+  // Tokaido
+  ['TOKYO', 'SHINAGAWA', 6.8, 6],
+  ['SHINAGAWA', 'SHINYOKOHAMA', 18.7, 10],
+  ['SHINYOKOHAMA', 'ODAWARA', 51.2, 12],
+  ['ODAWARA', 'ATAMI', 19.0, 6],
+  ['ATAMI', 'MISHIMA', 15.0, 5],
+  ['MISHIMA', 'SHINFUJI', 24.3, 7],
+  ['SHINFUJI', 'SHIZUOKA', 32.4, 8],
+  ['SHIZUOKA', 'KAKEGAWA', 43.9, 11],
+  ['KAKEGAWA', 'HAMAMATSU', 27.6, 7],
+  ['HAMAMATSU', 'TOYOHASHI', 35.3, 9],
+  ['TOYOHASHI', 'MIKAWAANJO', 42.8, 10],
+  ['MIKAWAANJO', 'NAGOYA', 25.0, 7],
+  ['NAGOYA', 'GIFUHASHIMA', 25.1, 7],
+  ['GIFUHASHIMA', 'MAIBARA', 41.1, 10],
+  ['MAIBARA', 'KYOTO', 68.1, 16],
+  ['KYOTO', 'SHINOSAKA', 39.1, 11],
+  // Sanyo
+  ['SHINOSAKA', 'SHINKOBE', 32.6, 12],
+  ['SHINKOBE', 'NISHIAKASHI', 22.2, 7],
+  ['NISHIAKASHI', 'HIMEJI', 30.0, 8],
+  ['HIMEJI', 'AIOI', 19.6, 5],
+  ['AIOI', 'OKAYAMA', 56.5, 13],
+  ['OKAYAMA', 'SHINKURASHIKI', 25.2, 6],
+  ['SHINKURASHIKI', 'FUKUYAMA', 31.6, 8],
+  ['FUKUYAMA', 'SHINONOMICHI', 19.4, 5],
+  ['SHINONOMICHI', 'MIHARA', 11.1, 4],
+  ['MIHARA', 'HIGASHIHIROSHIMA', 30.5, 8],
+  ['HIGASHIHIROSHIMA', 'HIROSHIMA', 27.1, 8],
+  ['HIROSHIMA', 'SHINIWAKUNI', 38.8, 10],
+  ['SHINIWAKUNI', 'TOKUYAMA', 43.5, 10],
+  ['TOKUYAMA', 'SHINYAMAGUCHI', 40.3, 9],
+  ['SHINYAMAGUCHI', 'ASA', 32.6, 8],
+  ['ASA', 'SHINSHIMONOSEKI', 24.7, 7],
+  ['SHINSHIMONOSEKI', 'KOKURA', 18.0, 8],
+  ['KOKURA', 'HAKATA', 50.0, 14],
+  // Kyushu
+  ['HAKATA', 'SHINTOSU', 26.3, 11],
+  ['SHINTOSU', 'KURUME', 5.7, 3],
+  ['KURUME', 'CHIKUGOFUNAGOYA', 15.9, 5],
+  ['CHIKUGOFUNAGOYA', 'SHINOMUTA', 11.8, 4],
+  ['SHINOMUTA', 'SHINTAMANA', 16.6, 5],
+  ['SHINTAMANA', 'KUMAMOTO', 21.9, 7],
+  ['KUMAMOTO', 'SHINYATSUSHIRO', 31.8, 9],
+  ['SHINYATSUSHIRO', 'SHINMINAMATA', 41.5, 11],
+  ['SHINMINAMATA', 'IZUMI', 15.5, 5],
+  ['IZUMI', 'SENDAI_KYUSHU', 32.2, 9],
+  ['SENDAI_KYUSHU', 'KAGOSHIMACHUO', 37.6, 10],
+  // Nishi-Kyushu
+  ['TAKEOONSEN', 'URESHINOONSEN', 10.9, 5],
+  ['URESHINOONSEN', 'SHINOMURA', 21.3, 7],
+  ['SHINOMURA', 'ISAHAYA', 12.5, 5],
+  ['ISAHAYA', 'NAGASAKI', 21.3, 7],
+  // Tohoku
+  ['TOKYO', 'UENO', 3.6, 5],
+  ['UENO', 'OMIYA', 27.7, 18],
+  ['OMIYA', 'OYAMA', 49.3, 13],
+  ['OYAMA', 'UTSUNOMIYA', 28.9, 7],
+  ['UTSUNOMIYA', 'NASUSHIOBARA', 42.9, 10],
+  ['NASUSHIOBARA', 'SHINSHIRAKAWA', 26.0, 6],
+  ['SHINSHIRAKAWA', 'KORIYAMA', 35.5, 8],
+  ['KORIYAMA', 'FUKUSHIMA', 41.2, 10],
+  ['FUKUSHIMA', 'SHIROISHIZAO', 31.7, 7],
+  ['SHIROISHIZAO', 'SENDAI', 38.8, 10],
+  ['SENDAI', 'FURUKAWA', 38.2, 9],
+  ['FURUKAWA', 'KURIKOMAKOGEN', 21.2, 5],
+  ['KURIKOMAKOGEN', 'ICHINOSEKI', 21.3, 5],
+  ['ICHINOSEKI', 'MIZUSAWAESASHI', 24.2, 6],
+  ['MIZUSAWAESASHI', 'KITAKAMI', 16.4, 4],
+  ['KITAKAMI', 'SHINHANAMAKI', 12.3, 3],
+  ['SHINHANAMAKI', 'MORIOKA', 37.3, 9],
+  ['MORIOKA', 'IWATENUMAKUNAI', 30.1, 8],
+  ['IWATENUMAKUNAI', 'NINOHE', 35.7, 9],
+  ['NINOHE', 'HACHINOHE', 30.2, 8],
+  ['HACHINOHE', 'SHICHINOHE_TOWADA', 36.2, 9],
+  ['SHICHINOHE_TOWADA', 'SHINAOMORI', 46.2, 12],
+  // Hokkaido
+  ['SHINAOMORI', 'OKUTSUGARUIMABETSU', 38.5, 14],
+  ['OKUTSUGARUIMABETSU', 'KIKONAI', 74.8, 28],
+  ['KIKONAI', 'SHINHAKODATEHOKUTO', 35.5, 13],
+  // Joetsu
+  ['OMIYA', 'KUMAGAYA', 34.4, 10],
+  ['KUMAGAYA', 'HONJOWASEDA', 21.3, 6],
+  ['HONJOWASEDA', 'TAKASAKI', 19.0, 6],
+  ['TAKASAKI', 'JOMOKOGEN', 41.8, 11],
+  ['JOMOKOGEN', 'ECHIGOYUZAWA', 32.4, 9],
+  ['ECHIGOYUZAWA', 'URASA', 29.7, 8],
+  ['URASA', 'NAGAOKA', 32.8, 8],
+  ['NAGAOKA', 'TSUBAMESANJO', 23.7, 6],
+  ['TSUBAMESANJO', 'NIIGATA', 34.9, 10],
+  // Hokuriku
+  ['TAKASAKI', 'ANNAKAHARUNA', 18.5, 6],
+  ['ANNAKAHARUNA', 'KARUIZAWA', 23.3, 8],
+  ['KARUIZAWA', 'SAKUDARIA', 17.6, 6],
+  ['SAKUDARIA', 'UEDA', 24.8, 7],
+  ['UEDA', 'NAGANO', 33.2, 9],
+  ['NAGANO', 'IIYAMA', 29.9, 8],
+  ['IIYAMA', 'JOETSUMYOKO', 29.6, 8],
+  ['JOETSUMYOKO', 'ITOIGAWA', 37.0, 10],
+  ['ITOIGAWA', 'KUROBEUNAZUKI', 39.2, 10],
+  ['KUROBEUNAZUKI', 'TOYAMA', 33.8, 9],
+  ['TOYAMA', 'SHINTAKAOKA', 18.9, 6],
+  ['SHINTAKAOKA', 'KANAZAWA', 39.7, 11],
+  ['KANAZAWA', 'KOMATSU', 27.1, 8],
+  ['KOMATSU', 'KAGAONSEN', 14.6, 5],
+  ['KAGAONSEN', 'AWARAONSEN', 16.2, 5],
+  ['AWARAONSEN', 'FUKUI', 18.0, 6],
+  ['FUKUI', 'ECHIZENTAKEFU', 19.0, 6],
+  ['ECHIZENTAKEFU', 'TSURUGA', 30.2, 9],
+  // Yamagata (Mini-Shinkansen 130 km/h)
+  ['FUKUSHIMA', 'YONEZAWA', 40.1, 32, true],
+  ['YONEZAWA', 'TAKAHATA', 9.8, 8, true],
+  ['TAKAHATA', 'AKAYU', 6.2, 5, true],
+  ['AKAYU', 'KAMINOYAMAONSEN', 18.9, 13, true],
+  ['KAMINOYAMAONSEN', 'YAMAGATA', 12.1, 9, true],
+  ['YAMAGATA', 'TENDO', 13.3, 10, true],
+  ['TENDO', 'SAKURANBOHIGASHINE', 7.7, 6, true],
+  ['SAKURANBOHIGASHINE', 'MURAYAMA', 5.4, 5, true],
+  ['MURAYAMA', 'OISHIDA', 13.4, 10, true],
+  ['OISHIDA', 'SHINJO', 21.7, 15, true],
+  // Akita (Mini-Shinkansen 130 km/h)
+  ['MORIOKA', 'SHIZUKUISHI', 16.0, 14, true],
+  ['SHIZUKUISHI', 'TAZAWAKO', 24.1, 17, true],
+  ['TAZAWAKO', 'KAKUNODATE', 18.7, 14, true],
+  ['KAKUNODATE', 'OMAGARI', 16.8, 13, true],
+  ['OMAGARI', 'AKITA', 51.7, 30, true],
+];
+
+export const SHINKANSEN_SEGMENT_TABLE = Object.freeze(
+  Object.fromEntries(
+    SHK_RAW_SEGMENTS.flatMap(([a, b, km, mins, mini = false]) => {
+      const info = { km, mins, mini: Boolean(mini) };
+      return [
+        [`${a}__${b}`, info],
+        [`${b}__${a}`, info],
+      ];
+    })
+  )
+);
+
+export function getShinkansenSegmentInfo(idA, idB) {
+  if (!idA || !idB) return null;
+  return SHINKANSEN_SEGMENT_TABLE[`${idA}__${idB}`] || null;
+}
 
 // Major Metropolitan Rail Corridors (for Urban Transit Overlay)
 export const URBAN_RAIL_LINES = [

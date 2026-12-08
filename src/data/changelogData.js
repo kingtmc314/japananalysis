@@ -1,9 +1,30 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.5.2';
+export const APP_VERSION = 'v2.5.3';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.5.3',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.5.3 — 全國新幹線與在來線精準停靠站資料、通過線隔離及真實運行時間校正',
+    titleJa: 'JP InfoMap Pro v2.5.3 — 全新幹線・在来線の停車駅厳密判定・通過線除外・実ダイヤ所要時間補正',
+    titleEn: 'JP InfoMap Pro v2.5.3 — Strict Shinkansen/Conventional Stopping Rules, Bypass Isolation & Authentic JR Schedule Durations',
+    items: [
+      {
+        type: 'fix',
+        zh: '【杜絕通過線誤顯示（如御徒町・神田・秋葉原・日暮里・有樂町・新橋・那須塩原等）】於 OSM 駅資料與轉乘探索層雙重加入新幹線停靠站名及座標嚴格比對，並隔離東京都市圈高架通過線（如東海道本線／橫須賀線不再誤列於有樂町・浜松町・田町，東北本線／筑波快線不再誤列於御徒町），同時移除熊本動物園遊樂施設「新幹線さくら」。',
+        ja: '【通過線・隣接高架線の誤表示を徹底解消（御徒町・神田・秋葉原・日暮里・有楽町・新橋・那須塩原など）】駅データ生成および乗換探索の両層で新幹線停車駅リスト＋座標を厳密照合し、都市部の高架通過線（有楽町等の東海道線、御徒町の東北本線・TX等）と熊本動物園ミニ鉄道「新幹線さくら」を除外。',
+        en: 'Prevented bypass/viaduct leaks at Okachimachi, Kanda, Akihabara, Nippori, Yurakucho, Shinbashi, Nasushiobara, and Seiryu-Shin-Iwakuni across both OSM station builds and live transfer discovery, and removed the zoo miniature ride "Shinkansen Sakura".',
+      },
+      {
+        type: 'fix',
+        zh: '【全 10 條新幹線真實区間運行時間・停靠規則與營運時段邊界】建立全線 116 組相鄰駅間真實營業距離與直達分速表（分離新幹線本線 270–320 km/h 與山形／秋田ミニ新幹線 130 km/h 區間），修正「こまち」「つばさ」「のぞみ」「はやぶさ」「かもめ」車次時間與なすの終點，並於首班前／末班後嚴格裁剪起終點時刻，杜絕 03:47 或凌晨一點誤發車。',
+        ja: '【全10新幹線の実距離・区間別所要時間＆営業時間クランプ】全116駅間ペアの実所要時間テーブルを導入し、本線(最大320km/h)と山形・秋田ミニ新幹線(130km/h)を正確に計算。こまち・つばさ・のぞみ・かもめの所要時間および始発・終電時刻の上下限クランプを実装。',
+        en: 'Added 116 real JR inter-station Shinkansen segment timings separating main trunk and Yamagata/Akita mini-Shinkansen speeds, calibrated conventional speeds and >28km disconnected-corridor splits (e.g. Kagoshima/Shinetsu Main Lines), and clamped first/last train origin and terminus bounds.',
+      },
+    ],
+  },
   {
     version: 'v2.5.2',
     date: '2026-12-08',

@@ -14,9 +14,11 @@ import {
   ALL_SHINKANSEN_LINES,
   SHINKANSEN_STATIONS,
   URBAN_RAIL_LINES,
+  getShinkansenSegmentInfo,
 } from '../data/shinkansenData';
 import {
   SHINKANSEN_FULL_CORRIDORS,
+  SHINKANSEN_SERVICE_RULES,
   generateTrainNumber,
   getContrastTextColor,
   getJstNow,
@@ -1106,11 +1108,43 @@ export function buildLiveTransitSpecs({
     const activeSet = new Set(selectedShinkansen || []);
     ALL_SHINKANSEN_LINES.filter((l) => activeSet.has(l.code)).forEach((line, lIdx) => {
       const corridorIds = SHINKANSEN_FULL_CORRIDORS[line.code] || line.stationIds || [];
-      const sts = corridorIds
+      const stsAll = corridorIds
         .map((id) => SHINKANSEN_STATIONS[id])
         .filter(Boolean)
         .map((s) => ({ id: s.id, name: s.zh, nameEn: s.en, lat: s.lat, lng: s.lng, isShk: true, lines: s.lines }));
-      if (sts.length < 2) return;
+      if (stsAll.length < 2) return;
+
+      const flagshipRule = (SHINKANSEN_SERVICE_RULES?.[line.code] || [])[0];
+      let corridorKm = 0;
+      let nonstopMin = 0;
+      for (let i = 1; i < corridorIds.length; i++) {
+        const seg = getShinkansenSegmentInfo(corridorIds[i - 1], corridorIds[i]);
+        if (seg) {
+          corridorKm += seg.km;
+          nonstopMin += seg.mins;
+        } else {
+          const a = SHINKANSEN_STATIONS[corridorIds[i - 1]];
+          const b = SHINKANSEN_STATIONS[corridorIds[i]];
+          if (a && b) {
+            const d = haversineKm([a.lat, a.lng], [b.lat, b.lng]) * 1.15;
+            corridorKm += d;
+            nonstopMin += (d / Math.max(160, (line.maxSpeedKmh || 270) * 0.72)) * 60;
+          }
+        }
+      }
+      const stopIdSet = Array.isArray(flagshipRule?.stopIds) ? new Set(flagshipRule.stopIds) : null;
+      const flagshipSts = stopIdSet ? stsAll.filter((s) => stopIdSet.has(s.id)) : stsAll;
+      const sts = flagshipSts.length >= 2 ? flagshipSts : stsAll;
+
+      let intStopPenalty = 0;
+      const tier = flagshipRule?.tier || 'express';
+      const basePen = tier === 'express' ? 2.0 : tier === 'rapid' ? 3.0 : 4.5;
+      for (let i = 1; i < sts.length - 1; i++) {
+        const segPrev = getShinkansenSegmentInfo(sts[i - 1].id, sts[i].id);
+        const segNext = getShinkansenSegmentInfo(sts[i].id, sts[i + 1].id);
+        const isMini = Boolean(segPrev?.mini || segNext?.mini);
+        intStopPenalty += isMini ? 1.5 : basePen;
+      }
 
       const branchCont = railGeo?.shinkansen?.[line.code]?.continuous;
       const tohokuCont = railGeo?.shinkansen?.TOHOKU?.continuous;
@@ -1143,11 +1177,9 @@ export function buildLiveTransitSpecs({
       const track = aligned.track;
       const stopFracs = aligned.stopFracs;
 
-      const totalKm = Math.round(
-        sts.reduce((acc, s, idx) => (idx === 0 ? 0 : acc + haversineKm([sts[idx - 1].lat, sts[idx - 1].lng], [s.lat, s.lng]) * 1.15), 0)
-      );
-      const count = sts.length >= 16 ? 4 : 2;
-      const svcShort = line.trains.split(' ')[0];
+      const totalKm = Math.round(corridorKm);
+      const count = stsAll.length >= 16 ? 4 : 2;
+      const svcShort = flagshipRule?.short || line.trains.split(' ')[0];
       const lineAlerts = matchRailAlertsForLine(line.zh, alerts);
       const alertStatus = lineAlerts.some((a) => a.severity === 'suspended')
         ? 'suspended'
@@ -1166,7 +1198,7 @@ export function buildLiveTransitSpecs({
           slotIdx: t,
         });
         const label = `${svcShort}${trNo.replace('号', '')}`;
-        const realTripMin = Math.max(45, Math.round((totalKm / Math.max(160, (line.maxSpeedKmh || 270) * 0.72)) * 60));
+        const realTripMin = Math.max(20, Math.round(nonstopMin + intStopPenalty));
         specs.push({
           id: `live_shk_${line.code}_${t}`,
           modeKey: 'shinkansen',
