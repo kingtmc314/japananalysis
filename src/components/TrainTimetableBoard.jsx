@@ -285,11 +285,13 @@ export default function TrainTimetableBoard({
               {dep.service}
             </span>
             {dep.trainNo && <span className="tt-train-no num">{dep.trainNo}</span>}
-            {dep.specialTag && (
-              <span className={`tt-special-tag tag-${dep.specialKind || 'extra'}`}>
-                {dep.specialTag}
-              </span>
-            )}
+            {dep.specialTag &&
+              dep.specialTag !== dep.service &&
+              !String(dep.service || '').includes(dep.specialTag) && (
+                <span className={`tt-special-tag tag-${dep.specialKind || 'extra'}`}>
+                  {dep.specialTag}
+                </span>
+              )}
             <span className="tt-top-right">
               <span className={`tt-eta num ${(isSusp || isDel) && !dep.isNextDay ? 'delayed' : ''}`}>
                 {etaLabel}

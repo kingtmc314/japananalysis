@@ -42,7 +42,7 @@ import {
   SHINKANSEN_STATIONS,
   URBAN_RAIL_LINES,
 } from '../data/shinkansenData';
-import { buildVectorPinHtml } from '../utils/mapPinIcons';
+import { buildStationPinHtml, buildVectorPinHtml } from '../utils/mapPinIcons';
 import {
   buildAmenityPopupHtml,
   getCafeBrandColor,
@@ -124,6 +124,17 @@ function makePinIcon(opts) {
     iconAnchor: [0, 0],
     popupAnchor: [0, -14],
     html: buildVectorPinHtml(opts),
+  });
+}
+
+function makeStationIcon(opts) {
+  const sz = opts?.size || 12;
+  return L.divIcon({
+    className: 'jp-vector-pin jp-station-pin',
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+    popupAnchor: [0, -Math.round(sz / 2) - 4],
+    html: buildStationPinHtml(opts),
   });
 }
 
@@ -268,12 +279,15 @@ export default function JPMapCanvas({
   useEffect(() => {
     if (!mapElRef.current || mapRef.current) return;
 
+    const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
     const map = L.map(mapElRef.current, {
       center: [36.4, 137.8],
       zoom: 5.5,
       minZoom: 4,
       maxZoom: 18,
       zoomControl: false,
+      tapTolerance: 22,
+      doubleClickZoom: !isCoarsePointer,
     });
 
     const panes = [
@@ -284,9 +298,9 @@ export default function JPMapCanvas({
       ['expresswayPane', 435],
       ['allRailPane', 442],
       ['railTrackPane', 450],
-      ['allStationPane', 510],
-      ['railStationPane', 520],
-      ['poiPane', 610],
+      ['poiPane', 485],
+      ['allStationPane', 530],
+      ['railStationPane', 550],
       ['poiBadgePane', 630],
     ];
     panes.forEach(([name, zIndex, pe]) => {
@@ -309,8 +323,7 @@ export default function JPMapCanvas({
       btn.className = 'jp-popup-detail-btn';
       btn.textContent = isZhRef.current ? '詳情 ›' : 'Details ›';
       btn.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
+        L.DomEvent.stop(ev);
         map.closePopup();
         onExpandPoiRef.current?.();
       });
@@ -323,7 +336,12 @@ export default function JPMapCanvas({
         popupObs.disconnect();
         popupObs = null;
       }
-      const contentEl = ev.popup?.getElement?.()?.querySelector('.leaflet-popup-content');
+      const popupEl = ev.popup?.getElement?.();
+      if (popupEl) {
+        L.DomEvent.disableClickPropagation(popupEl);
+        L.DomEvent.disableScrollPropagation(popupEl);
+      }
+      const contentEl = popupEl?.querySelector('.leaflet-popup-content');
       if (!contentEl) return;
       ensurePopupDetailButton(contentEl);
       if (typeof MutationObserver !== 'undefined') {
@@ -648,14 +666,17 @@ export default function JPMapCanvas({
       const st = SHINKANSEN_STATIONS[sid];
       if (!st) return;
       const primaryColor = SHINKANSEN_LINE_BY_CODE[st.lines[0]]?.color || '#0066cc';
-      const marker = L.circleMarker([st.lat, st.lng], {
+      const marker = L.marker([st.lat, st.lng], {
         pane: 'railStationPane',
-        radius: st.major ? 6.5 : 4.5,
-        color: '#ffffff',
-        weight: 2,
-        fillColor: primaryColor,
-        fillOpacity: 1,
+        zIndexOffset: st.major ? 420 : 300,
+        icon: makeStationIcon({
+          color: primaryColor,
+          size: st.major ? 16 : 12.5,
+          hitSize: 38,
+          isMajor: Boolean(st.major),
+        }),
       });
+      marker.bindTooltip(`${st.zh}駅`, { direction: 'top', offset: [0, -9] });
 
       marker.bindPopup(() => {
         const timetable = buildStationTimetable({
@@ -705,13 +726,15 @@ export default function JPMapCanvas({
           ? '✈️'
           : snap.modeKey === 'ferry'
           ? '⛴️'
-          : snap.modeKey === 'water'
+          : snap.modeKey === 'water' || snap.modeKey === 'water_bus'
           ? '🛥️'
-          : snap.modeKey === 'bus'
+          : snap.modeKey === 'bus' || snap.modeKey === 'highway_bus' || snap.modeKey === 'sightseeing_bus'
           ? '🚌'
-          : snap.modeKey === 'lrt'
+          : snap.modeKey === 'lrt' || snap.modeKey === 'lrt_tram' || snap.modeKey === 'tram_mono'
           ? '🚊'
-          : snap.modeKey === 'monorail'
+          : snap.modeKey === 'cable_ropeway'
+          ? '🚡'
+          : snap.modeKey === 'monorail' || snap.modeKey === 'mono_other'
           ? '🚝'
           : '🚆';
       const nextStopName =
@@ -840,11 +863,15 @@ export default function JPMapCanvas({
           const liveSnap = computeVehicleTelemetry(entry.spec, Date.now());
           onTrackVehicleRef.current?.(entry.spec.id, true);
           setTrackedHudSnap(toTrackHudSnap(liveSnap, isZhRef.current));
+          const routePathLabel =
+            liveSnap.originName && liveSnap.destName
+              ? `${liveSnap.originName} → ${liveSnap.destName}`
+              : '';
           onSelectPoiRef.current?.(
             {
               ...liveSnap,
-              zh: liveSnap.serviceLabel,
-              en: `${liveSnap.serviceLabel} · ${liveSnap.lineName}`,
+              zh: `${liveSnap.lineName} · ${liveSnap.serviceLabel}`,
+              en: [liveSnap.operator, routePathLabel].filter(Boolean).join(' · ') || liveSnap.lineName,
               routeName: liveSnap.lineName,
               serviceName: liveSnap.serviceLabel,
               category: 'live_vehicle',
@@ -1297,7 +1324,7 @@ export default function JPMapCanvas({
         }
       }
 
-      chosen.forEach(([idx, row]) => {
+      chosen.forEach(([idx, row, isFocusedSt]) => {
         const key = String(idx);
         if (activeMap.has(key)) return;
         const [sname, lat, lng, lineIdxArr, opIdxArr, catIdx, nameEn] = row;
@@ -1309,7 +1336,9 @@ export default function JPMapCanvas({
         const opNames = opIdxArr.map((oi) => opsArr[oi]).filter(Boolean);
         const catKey = catsArr[catIdx] || 'private';
         const col = RAIL_CAT_COLORS[catKey] || '#0f766e';
-        const radius = visibleLineNamesForSt.length >= 4 ? 5.5 : visibleLineNamesForSt.length >= 2 ? 4.3 : 3.4;
+        const isMajorSt = visibleLineNamesForSt.length >= 4;
+        const isXferSt = visibleLineNamesForSt.length >= 2;
+        const iconSize = isMajorSt ? 14 : isXferSt ? 11.5 : 9.5;
 
         const poiObj = {
           id: `allst_${idx}`,
@@ -1322,16 +1351,19 @@ export default function JPMapCanvas({
           ops: opNames,
           category: 'all_rail_stations',
         };
-        const cm = L.circleMarker([lat, lng], {
+        const cm = L.marker([lat, lng], {
           pane: 'allStationPane',
-          radius,
-          color: '#ffffff',
-          weight: 1.5,
-          fillColor: col,
-          fillOpacity: 0.96,
+          zIndexOffset: (isFocusedSt ? 300 : 0) + visibleLineNamesForSt.length * 25,
+          icon: makeStationIcon({
+            color: col,
+            size: iconSize,
+            hitSize: 36,
+            isMajor: isMajorSt,
+            isTransfer: isXferSt,
+          }),
         });
         const dispSt = catKey === 'cable_ropeway' ? `🚡 ${sname}` : `🚉 ${sname}駅`;
-        cm.bindTooltip(`${dispSt} (${visibleLineNamesForSt.length}線)`, { direction: 'top', offset: [0, -4] });
+        cm.bindTooltip(`${dispSt} (${visibleLineNamesForSt.length}線)`, { direction: 'top', offset: [0, -8] });
         cm.bindPopup(() => {
           const timetable = buildStationTimetable({
             stationName: sname,
@@ -2059,71 +2091,11 @@ export default function JPMapCanvas({
 
     const DENSE_CFGS = [
       {
-        key: 'michi_no_eki',
-        minZoom: 4,
-        caps: [140, 260, 400],
-        zMid: 8,
-        zHigh: 11,
-        pinType: 'michi_no_eki',
-        size: 24,
-        getLatLng: (r) => [r[1], r[2]],
-        getBg: () => '#d97706',
-        score: (r) => ((r[4] & 8) ? 6 : 0) + ((r[4] & 4) ? 4 : 0) + ((r[4] & 16) ? 2 : 0) + (r[7] ? 2 : 0),
-      },
-      {
-        key: 'ev_chargers',
-        minZoom: 7,
-        caps: [120, 220, 340],
-        zMid: 10,
-        zHigh: 13,
-        pinType: 'ev_charger',
-        size: 22,
-        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
-        getBg: (r, ds) => getEvOpColor(ds?.o?.[r[2]] || ''),
-        score: (r) => (r[5] || 0) + ((r[3] & 4) ? 80 : 0) + ((r[3] & 1) ? 40 : 0) + ((r[3] & 8) ? 10 : 0),
-      },
-      {
-        key: 'fuel_stations',
-        minZoom: 10,
-        caps: [160, 240, 340],
-        zMid: 12,
-        zHigh: 14,
-        pinType: 'fuel',
-        size: 22,
-        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
-        getBg: (r, ds) => getFuelBrandColor(ds?.b?.[r[2]] || ''),
-        score: (r) => ((r[3] & 1) ? 8 : 0) + ((r[3] & 2) ? 3 : 0) + (r[5] ? 2 : 0),
-      },
-      {
-        key: 'public_toilets',
-        minZoom: 12,
-        caps: [160, 240, 320],
-        zMid: 14,
-        zHigh: 16,
-        pinType: 'toilet',
-        size: 21,
-        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
-        getBg: () => '#0284c7',
-        score: (r) => ((r[2] & 4) ? 5 : 0) + ((r[2] & 8) ? 4 : 0) + ((r[2] & 16) ? 3 : 0) + (r[3] ? 2 : 0),
-      },
-      {
-        key: 'water_stations',
-        minZoom: 9,
-        caps: [140, 240, 320],
-        zMid: 12,
-        zHigh: 14,
-        pinType: 'water',
-        size: 22,
-        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
-        getBg: () => '#06b6d4',
-        score: (r) => ((r[2] & 2) ? 6 : 0) + ((r[2] & 1) ? 4 : 0) + (r[3] ? 2 : 0),
-      },
-      {
         key: 'shopping_malls',
         minZoom: 8,
-        caps: [120, 220, 340],
+        caps: [80, 140, 220],
         zMid: 11,
-        zHigh: 13,
+        zHigh: 14,
         pinType: 'mall',
         size: 24,
         getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
@@ -2133,7 +2105,7 @@ export default function JPMapCanvas({
       {
         key: 'hotels_stays',
         minZoom: 11,
-        caps: [130, 220, 320],
+        caps: [70, 120, 200],
         zMid: 13,
         zHigh: 15,
         pinType: 'hotel',
@@ -2143,9 +2115,21 @@ export default function JPMapCanvas({
         score: (r) => (r[5] || 0) * 5 + ((r[4] & 8) ? 8 : 0) + (r[9] ? 4 : 0) + (r[2] === 2 || r[2] === 3 ? 6 : 2),
       },
       {
+        key: 'michi_no_eki',
+        minZoom: 4,
+        caps: [120, 200, 320],
+        zMid: 8,
+        zHigh: 11,
+        pinType: 'michi_no_eki',
+        size: 24,
+        getLatLng: (r) => [r[1], r[2]],
+        getBg: () => '#d97706',
+        score: (r) => ((r[4] & 8) ? 6 : 0) + ((r[4] & 4) ? 4 : 0) + ((r[4] & 16) ? 2 : 0) + (r[7] ? 2 : 0),
+      },
+      {
         key: 'supermarkets_drugs',
         minZoom: 12,
-        caps: [130, 220, 320],
+        caps: [60, 110, 180],
         zMid: 14,
         zHigh: 16,
         pinType: 'drug_super',
@@ -2157,7 +2141,7 @@ export default function JPMapCanvas({
       {
         key: 'convenience_stores',
         minZoom: 13,
-        caps: [140, 220, 320],
+        caps: [60, 110, 180],
         zMid: 15,
         zHigh: 16,
         pinType: 'konbini',
@@ -2169,7 +2153,7 @@ export default function JPMapCanvas({
       {
         key: 'restaurants_dining',
         minZoom: 14,
-        caps: [140, 240, 340],
+        caps: [60, 110, 180],
         zMid: 15,
         zHigh: 17,
         pinType: 'restaurant',
@@ -2181,7 +2165,7 @@ export default function JPMapCanvas({
       {
         key: 'cafes_sweets',
         minZoom: 14,
-        caps: [130, 220, 320],
+        caps: [60, 110, 180],
         zMid: 15,
         zHigh: 17,
         pinType: 'cafe',
@@ -2189,6 +2173,54 @@ export default function JPMapCanvas({
         getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
         getBg: (r, ds) => getCafeBrandColor(ds?.b?.[r[3]] || '', r[2]),
         score: (r) => (r[3] > 0 ? 6 : 2) + (r[6] ? 3 : 0) + ((r[4] & 32) ? 3 : 0) + (r[8] ? 3 : 0),
+      },
+      {
+        key: 'fuel_stations',
+        minZoom: 10,
+        caps: [120, 190, 260],
+        zMid: 12,
+        zHigh: 14,
+        pinType: 'fuel',
+        size: 22,
+        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
+        getBg: (r, ds) => getFuelBrandColor(ds?.b?.[r[2]] || ''),
+        score: (r) => ((r[3] & 1) ? 8 : 0) + ((r[3] & 2) ? 3 : 0) + (r[5] ? 2 : 0),
+      },
+      {
+        key: 'ev_chargers',
+        minZoom: 7,
+        caps: [100, 170, 260],
+        zMid: 10,
+        zHigh: 13,
+        pinType: 'ev_charger',
+        size: 22,
+        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
+        getBg: (r, ds) => getEvOpColor(ds?.o?.[r[2]] || ''),
+        score: (r) => (r[5] || 0) + ((r[3] & 4) ? 80 : 0) + ((r[3] & 1) ? 40 : 0) + ((r[3] & 8) ? 10 : 0),
+      },
+      {
+        key: 'public_toilets',
+        minZoom: 12,
+        caps: [90, 150, 220],
+        zMid: 14,
+        zHigh: 16,
+        pinType: 'toilet',
+        size: 21,
+        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
+        getBg: () => '#0284c7',
+        score: (r) => ((r[2] & 4) ? 5 : 0) + ((r[2] & 8) ? 4 : 0) + ((r[2] & 16) ? 3 : 0) + (r[3] ? 2 : 0),
+      },
+      {
+        key: 'water_stations',
+        minZoom: 9,
+        caps: [100, 170, 240],
+        zMid: 12,
+        zHigh: 14,
+        pinType: 'water',
+        size: 22,
+        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
+        getBg: () => '#06b6d4',
+        score: (r) => ((r[2] & 2) ? 6 : 0) + ((r[2] & 1) ? 4 : 0) + (r[3] ? 2 : 0),
       },
     ];
 
@@ -2208,7 +2240,7 @@ export default function JPMapCanvas({
       }
     };
 
-    const syncDenseLayer = (cfg) => {
+    const syncDenseLayer = (cfg, occupiedCells, cellPx) => {
       const grp = layersRef.current[cfg.key];
       if (!grp) return;
       const ds = amenityData?.[cfg.key];
@@ -2235,10 +2267,25 @@ export default function JPMapCanvas({
         const [lat, lng] = cfg.getLatLng(r);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
         if (!bounds.contains([lat, lng])) continue;
-        cands.push([i, r, cfg.score(r)]);
+        cands.push([i, r, cfg.score(r), lat, lng]);
       }
       cands.sort((a, b) => b[2] - a[2]);
-      const chosen = cands.slice(0, cap);
+      const chosen = [];
+      for (let j = 0; j < cands.length && chosen.length < cap; j++) {
+        const cand = cands[j];
+        const k = String(cand[0]);
+        const existing = activeMap.get(k);
+        const pt = map.latLngToLayerPoint([cand[3], cand[4]]);
+        const cellKey = `${Math.floor(pt.x / cellPx)}_${Math.floor(pt.y / cellPx)}`;
+        if (existing?.isPopupOpen?.()) {
+          occupiedCells.add(cellKey);
+          chosen.push(cand);
+          continue;
+        }
+        if (occupiedCells.has(cellKey)) continue;
+        occupiedCells.add(cellKey);
+        chosen.push(cand);
+      }
       const desired = new Set(chosen.map(([idx]) => String(idx)));
 
       for (const [k, marker] of activeMap.entries()) {
@@ -2269,7 +2316,10 @@ export default function JPMapCanvas({
     };
 
     const syncAll = () => {
-      DENSE_CFGS.forEach(syncDenseLayer);
+      const z = map.getZoom();
+      const cellPx = z >= 17 ? 16 : z >= 16 ? 22 : z >= 15 ? 28 : 34;
+      const occupiedCells = new Set();
+      DENSE_CFGS.forEach((cfg) => syncDenseLayer(cfg, occupiedCells, cellPx));
     };
     syncAll();
 
@@ -2442,7 +2492,13 @@ export default function JPMapCanvas({
     routeLayerRef.current = grp;
     if (allBounds.length >= 2) {
       try {
-        map.fitBounds(L.latLngBounds(allBounds), { padding: [60, 60] });
+        const isCompact = typeof window !== 'undefined' && window.innerWidth <= 820;
+        const mapH = map.getSize()?.y || 640;
+        map.fitBounds(L.latLngBounds(allBounds), {
+          paddingTopLeft: [32, isCompact ? 96 : 60],
+          paddingBottomRight: [32, isCompact ? Math.round(mapH * 0.48) : 60],
+          maxZoom: 15,
+        });
       } catch {
         // ignore
       }
@@ -2570,13 +2626,17 @@ export default function JPMapCanvas({
         const isCur = Boolean(s.isCurrent || s.relPos === 'current');
         const isTerm = s === lastStop;
         const isStop = s.isStop !== false;
-        const m = L.circleMarker([s.lat, s.lng], {
-          radius: isCur ? 7 : isTerm ? 6.5 : isStop ? 5 : 3,
-          fillColor: isCur ? '#ffffff' : isTerm ? baseColor : isStop ? '#ffffff' : '#f8fafc',
-          color: isCur || isStop ? baseColor : '#94a3b8',
-          weight: isCur ? 3.5 : isStop ? 2.5 : 1.5,
-          fillOpacity: isStop ? 1 : 0.9,
+        const m = L.marker([s.lat, s.lng], {
           pane: 'railStationPane',
+          zIndexOffset: isCur ? 560 : isTerm ? 540 : isStop ? 500 : 420,
+          icon: makeStationIcon({
+            color: baseColor,
+            size: isCur ? 15 : isTerm ? 14 : isStop ? 11 : 7,
+            hitSize: isStop ? 32 : 22,
+            isMajor: isTerm,
+            isCurrent: isCur,
+            isPass: !isStop,
+          }),
         }).addTo(grp);
         const stLabel = s.name?.endsWith?.('駅') || s.name?.includes?.('環狀一周') ? s.name : `${s.name}駅`;
         const tip = isCur
@@ -2586,16 +2646,31 @@ export default function JPMapCanvas({
           : isStop
           ? `● ${stLabel}${s.timeStr ? ` (${s.timeStr} · +${s.offsetMin}${isZh ? '分' : 'm'})` : ''}`
           : `┆ ${stLabel} (${isZh ? '通過' : 'Pass'})`;
-        m.bindTooltip(tip, { direction: 'top', offset: [0, -4] });
+        m.bindTooltip(tip, { direction: 'top', offset: [0, -8] });
       });
     }
     trailOverlayRef.current = grp;
     if (lastFittedTrailRef.current !== activeTrailOverlay) {
       lastFittedTrailRef.current = activeTrailOverlay;
-      try {
-        map.fitBounds(L.latLngBounds(flatPts), { padding: [70, 70] });
-      } catch {
-        // ignore
+      if (!activeTrailOverlay.preserveZoom) {
+        try {
+          const trailBounds = L.latLngBounds(flatPts);
+          const alreadyViewingCorridor =
+            !activeTrailOverlay.forceFit &&
+            map.getZoom() >= 11 &&
+            trailBounds.pad(0.25).contains(map.getCenter());
+          if (!alreadyViewingCorridor) {
+            const isCompact = typeof window !== 'undefined' && window.innerWidth <= 820;
+            const mapH = map.getSize()?.y || 640;
+            map.fitBounds(trailBounds, {
+              paddingTopLeft: [32, isCompact ? 96 : 64],
+              paddingBottomRight: [32, isCompact ? Math.round(mapH * 0.52) : 64],
+              maxZoom: Math.max(map.getZoom(), 14),
+            });
+          }
+        } catch {
+          // ignore
+        }
       }
     }
   }, [activeTrailOverlay, allRailwaysData, allStationsData, cityLive, isZh, onSelectPoi]);
@@ -2664,7 +2739,10 @@ export default function JPMapCanvas({
     const map = mapRef.current;
     if (!map || !flyTarget) return;
     if (Number.isFinite(flyTarget.lat) && Number.isFinite(flyTarget.lng)) {
-      map.flyTo([flyTarget.lat, flyTarget.lng], flyTarget.zoom || 10, { duration: 0.75 });
+      const curZ = map.getZoom();
+      const desiredZ = flyTarget.zoom || 12;
+      const nextZ = flyTarget.forceZoom ? desiredZ : Math.max(curZ, desiredZ);
+      map.flyTo([flyTarget.lat, flyTarget.lng], nextZ, { duration: 0.65 });
     }
   }, [flyTarget]);
 
@@ -2883,7 +2961,9 @@ export default function JPMapCanvas({
               className="live-track-hud-badge"
               style={{ background: trackedHudSnap?.color || '#0284c7' }}
             >
-              {trackedHudSnap?.modeIcon || '🚆'} {trackedHudSnap?.badge || 'LIVE'}
+              {/^\p{Extended_Pictographic}/u.test(trackedHudSnap?.badge || '')
+                ? trackedHudSnap.badge
+                : `${trackedHudSnap?.modeIcon || '🚆'} ${trackedHudSnap?.badge || 'LIVE'}`}
             </span>
             <div className="live-track-hud-info">
               <div className="live-track-hud-title">

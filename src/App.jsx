@@ -618,6 +618,7 @@ export default function App() {
           isShinkansen: true,
           stops: stopsToPlot,
           lineObj: SHINKANSEN_LINE_BY_CODE[code],
+          preserveZoom: true,
         });
         return;
       }
@@ -634,6 +635,7 @@ export default function App() {
           trainTitle,
           stops: stopsToPlot,
           lineObj: lineInfo.lineObj,
+          preserveZoom: true,
         });
       } else {
         ensureAllRailLoaded();
@@ -939,6 +941,7 @@ export default function App() {
                   color: veh.color || '#0284c7',
                   lineName: veh.routeName || veh.zh,
                   trainTitle: `${veh.serviceName || veh.zh}${veh.originName && veh.destName ? ` · ${veh.originName}→${veh.destName}` : ''}`,
+                  preserveZoom: true,
                 });
               }}
               onStartJourneyToPoi={(targetPoi, role = 'dest') => {
@@ -1193,7 +1196,7 @@ export default function App() {
               onSelectPrefecture={(pid) => {
                 setSelectedPrefId(pid);
                 const target = enrichedPrefectures.find((p) => p.id === pid);
-                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, ts: Date.now() });
+                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
               }}
               onSelectShinkansenStation={(id) => {
                 setOverlays((p) => ({ ...p, shinkansen: true }));
@@ -1226,7 +1229,7 @@ export default function App() {
             setActiveView('map');
             handleSelectPrefecture(pid);
             const target = enrichedPrefectures.find((p) => p.id === pid);
-            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, ts: Date.now() });
+            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
           }}
           onOpenHazardMap={(layerKey) => {
             setActiveView('map');
@@ -1245,7 +1248,7 @@ export default function App() {
             setActiveView('map');
             handleSelectPrefecture(pid);
             const target = enrichedPrefectures.find((p) => p.id === pid);
-            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, ts: Date.now() });
+            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
           }}
         />
       )}
@@ -1258,7 +1261,7 @@ export default function App() {
             setActiveView('map');
             handleSelectPrefecture(pid);
             const target = enrichedPrefectures.find((p) => p.id === pid);
-            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, ts: Date.now() });
+            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
           }}
           onCompareTop={(ids) => {
             setCompareIds(ids);
@@ -1276,7 +1279,7 @@ export default function App() {
             setActiveView('map');
             handleSelectPrefecture(pid);
             const target = enrichedPrefectures.find((p) => p.id === pid);
-            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, ts: Date.now() });
+            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
           }}
           onAddToCompare={(pid) => {
             setCompareIds((prev) => (prev.includes(pid) ? prev : [...prev.slice(0, 3), pid]));

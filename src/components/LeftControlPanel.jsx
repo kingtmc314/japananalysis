@@ -65,36 +65,36 @@ const SCENARIOS = [
   },
   {
     id: 'rail_hub',
-    zh: '🚄 鐵路・轉乘',
+    zh: '🚄 鐵路轉乘',
     en: '🚄 All Rail',
     metric: 'none',
     overlays: { shinkansen: true, all_railways: true, lrt_tram: true, monorail_agt: true, cable_lrt_other: true, live_trains: true, rail_alerts: true },
   },
   {
     id: 'road_trip',
-    zh: '🛣️ 自駕・道之駅',
+    zh: '🛣️ 自駕道之駅',
     en: '🛣️ Road Trip',
     metric: 'none',
     overlays: { expressways: true, sa_pa: true, michi_no_eki: true, fuel_stations: true, ev_chargers: true },
   },
   {
     id: 'disaster',
-    zh: '🌋 防災・氣象',
+    zh: '🌋 防災氣象',
     en: '🌋 Hazard/Met',
     metric: 'none',
     overlays: { earthquakes: true, volcanoes: true, jma_warnings: true, rain_radar: true, evacuation_shelters: true },
   },
   {
     id: 'tourism',
-    zh: '🌸 觀光・賞櫻',
+    zh: '🌸 觀光賞櫻',
     en: '🌸 Tourism',
     metric: 'none',
     overlays: { attractions: true, onsen_ski: true, gourmet_markets: true, sakura_koyo: true, public_toilets: true },
   },
   {
     id: 'city_life',
-    zh: '🛍️ 吃住買・商場酒店美食',
-    en: '🛍️ Eat/Stay/Shop',
+    zh: '🛍️ 吃住買',
+    en: '🛍️ Shop/Dine',
     metric: 'none',
     overlays: {
       shopping_malls: true,
@@ -709,7 +709,7 @@ export default function LeftControlPanel({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
           <div className="section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <Sparkles size={12} color="#0b5cab" />
-            <span>{isZh ? '快速監察場景 (6選)' : 'Quick Scenarios (6)'}</span>
+            <span>{isZh ? '快速監察場景 (7選)' : 'Quick Scenarios (7)'}</span>
           </div>
           {(activeLayerCount > 0 || activeMetric !== 'none') && (
             <button

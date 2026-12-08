@@ -638,12 +638,18 @@ export function buildLiveTransitSpecs({
       if (!bestSeg || bestSeg.length < 2) return;
 
       const ordSt = allStationsData ? getOrderedStationsForLine(ln, allStationsData) : [];
+      const fallbackPair = String(ln.n || '').match(/\(([^()↔–—-]+)[↔–—-]([^()]+)\)/);
       const stops =
         ordSt.length >= 2
           ? ordSt.map((s) => ({ id: s.id, name: s.name, nameEn: s.nameEn, lat: s.lat, lng: s.lng, lines: s.lines }))
+          : fallbackPair
+          ? [
+              { name: fallbackPair[1].trim(), lat: bestSeg[0][0], lng: bestSeg[0][1] },
+              { name: fallbackPair[2].trim(), lat: bestSeg[bestSeg.length - 1][0], lng: bestSeg[bestSeg.length - 1][1] },
+            ]
           : [
-              { name: `${ln.n} 起點`, lat: bestSeg[0][0], lng: bestSeg[0][1] },
-              { name: `${ln.n} 終點`, lat: bestSeg[bestSeg.length - 1][0], lng: bestSeg[bestSeg.length - 1][1] },
+              { name: `${ln.n} 出發`, lat: bestSeg[0][0], lng: bestSeg[0][1] },
+              { name: `${ln.n} 終着`, lat: bestSeg[bestSeg.length - 1][0], lng: bestSeg[bestSeg.length - 1][1] },
             ];
 
       const col = resolveOfficialLineColor(ln.n, ln.col, ln.c);
@@ -711,6 +717,159 @@ export function buildLiveTransitSpecs({
   }
 
   // 3. Curated Urban Rail & Limited Express when their layers are enabled (deduplicate against OSM specs)
+  const URBAN_RAIL_META = {
+    YAMANOTE: { svc: '外回り', short: '山手線', op: 'JR東日本', model: 'E235系 11両', fare: 210, km: 34.5, tripMin: 60 },
+    OSAKA_LOOP: { svc: '外回り', short: '環状線', op: 'JR西日本', model: '323系 8両', fare: 200, km: 21.7, tripMin: 42 },
+    NARITA_EXP: { svc: '成田エクスプレス', short: "N'EX", op: 'JR東日本 / 京成', model: 'E259系 6-12両', fare: 3070, km: 79.2, tripMin: 53 },
+    HARUKA: { svc: '関空特急 はるか', short: 'はるか', op: 'JR西日本', model: '281系/271系 6-9両', fare: 3110, km: 99.8, tripMin: 75 },
+    SAPPORO_RAPID: { svc: '快速エアポート', short: 'エアポート', op: 'JR北海道', model: '733系 uシート 6両', fare: 1230, km: 46.6, tripMin: 37 },
+    MEITETSU_AIR: { svc: '特急 ミュースカイ', short: 'μ-SKY', op: '名古屋鉄道', model: '2000系 全車特別車', fare: 1430, km: 39.8, tripMin: 28 },
+    YUI_RAIL: { svc: '各停 ゆいレール', short: 'ゆいレール', op: '沖縄都市モノレール', model: '1000形 2-3両', fare: 370, km: 17.0, tripMin: 37 },
+  };
+  const URBAN_RAIL_STOPS = {
+    YAMANOTE: [
+      { id: 'ym_tok', name: '東京', nameEn: 'Tokyo', lat: 35.6812, lng: 139.7671, isShk: true },
+      { id: 'ym_aki', name: '秋葉原', nameEn: 'Akihabara', lat: 35.6984, lng: 139.7731 },
+      { id: 'ym_uen', name: '上野', nameEn: 'Ueno', lat: 35.7138, lng: 139.7773, isShk: true },
+      { id: 'ym_ike', name: '池袋', nameEn: 'Ikebukuro', lat: 35.7295, lng: 139.7109 },
+      { id: 'ym_shj', name: '新宿', nameEn: 'Shinjuku', lat: 35.6896, lng: 139.7006 },
+      { id: 'ym_shb', name: '渋谷', nameEn: 'Shibuya', lat: 35.6580, lng: 139.7016 },
+      { id: 'ym_shg', name: '品川', nameEn: 'Shinagawa', lat: 35.6285, lng: 139.7388, isShk: true },
+      { id: 'ym_tok2', name: '東京', nameEn: 'Tokyo', lat: 35.6812, lng: 139.7671, isShk: true },
+    ],
+    OSAKA_LOOP: [
+      { id: 'ol_osa', name: '大阪', nameEn: 'Osaka', lat: 34.7025, lng: 135.4959 },
+      { id: 'ol_kyo', name: '京橋', nameEn: 'Kyobashi', lat: 34.6962, lng: 135.5342 },
+      { id: 'ol_tsr', name: '鶴橋', nameEn: 'Tsuruhashi', lat: 34.6652, lng: 135.5298 },
+      { id: 'ol_ten', name: '天王寺', nameEn: 'Tennoji', lat: 34.6470, lng: 135.5137 },
+      { id: 'ol_shin', name: '新今宮', nameEn: 'Shin-Imamiya', lat: 34.6500, lng: 135.5008 },
+      { id: 'ol_ben', name: '弁天町', nameEn: 'Bentencho', lat: 34.6694, lng: 135.4622 },
+      { id: 'ol_nis', name: '西九条', nameEn: 'Nishikujo', lat: 34.6828, lng: 135.4667 },
+      { id: 'ol_osa2', name: '大阪', nameEn: 'Osaka', lat: 34.7025, lng: 135.4959 },
+    ],
+    NARITA_EXP: [
+      { id: 'nx_tok', name: '東京', nameEn: 'Tokyo', lat: 35.6812, lng: 139.7671, isShk: true },
+      { id: 'nx_fun', name: '船橋', nameEn: 'Funabashi', lat: 35.7017, lng: 139.9853 },
+      { id: 'nx_chb', name: '千葉', nameEn: 'Chiba', lat: 35.6132, lng: 140.1134 },
+      { id: 'nx_sak', name: '佐倉', nameEn: 'Sakura', lat: 35.7096, lng: 140.2259 },
+      { id: 'nx_nrt2', name: '空港第2ビル', nameEn: 'Narita Terminal 2·3', lat: 35.7731, lng: 140.3875 },
+      { id: 'nx_nrt1', name: '成田空港', nameEn: 'Narita Airport T1', lat: 35.7652, lng: 140.3863 },
+    ],
+    HARUKA: [
+      { id: 'hk_kyo', name: '京都', nameEn: 'Kyoto', lat: 34.9858, lng: 135.7588, isShk: true },
+      { id: 'hk_tkt', name: '高槻', nameEn: 'Takatsuki', lat: 34.8516, lng: 135.6177 },
+      { id: 'hk_sos', name: '新大阪', nameEn: 'Shin-Osaka', lat: 34.7335, lng: 135.5003, isShk: true },
+      { id: 'hk_osa', name: '大阪 (うめきた)', nameEn: 'Osaka', lat: 34.7040, lng: 135.4926 },
+      { id: 'hk_ten', name: '天王寺', nameEn: 'Tennoji', lat: 34.6470, lng: 135.5137 },
+      { id: 'hk_kix', name: '関西空港', nameEn: 'Kansai Airport', lat: 34.4342, lng: 135.2442 },
+    ],
+    SAPPORO_RAPID: [
+      { id: 'sr_sap', name: '札幌', nameEn: 'Sapporo', lat: 43.0686, lng: 141.3508 },
+      { id: 'sr_ssp', name: '新札幌', nameEn: 'Shin-Sapporo', lat: 43.0387, lng: 141.4725 },
+      { id: 'sr_kth', name: '北広島', nameEn: 'Kitahiroshima', lat: 42.9810, lng: 141.5630 },
+      { id: 'sr_enw', name: '恵庭', nameEn: 'Eniwa', lat: 42.8806, lng: 141.5778 },
+      { id: 'sr_cht', name: '千歳', nameEn: 'Chitose', lat: 42.8286, lng: 141.6522 },
+      { id: 'sr_mch', name: '南千歳', nameEn: 'Minami-Chitose', lat: 42.8058, lng: 141.6751 },
+      { id: 'sr_cts', name: '新千歳空港', nameEn: 'New Chitose Airport', lat: 42.7875, lng: 141.6814 },
+    ],
+    MEITETSU_AIR: [
+      { id: 'mt_nag', name: '名鉄名古屋', nameEn: 'Meitetsu Nagoya', lat: 35.1709, lng: 136.8815, isShk: true },
+      { id: 'mt_kan', name: '金山', nameEn: 'Kanayama', lat: 35.1430, lng: 136.9012 },
+      { id: 'mt_jin', name: '神宮前', nameEn: 'Jingumae', lat: 35.1257, lng: 136.9120 },
+      { id: 'mt_otg', name: '太田川', nameEn: 'Otagawa', lat: 35.0195, lng: 136.8906 },
+      { id: 'mt_tok', name: '常滑', nameEn: 'Tokoname', lat: 34.8906, lng: 136.8351 },
+      { id: 'mt_ngo', name: '中部国際空港', nameEn: 'Chubu Centrair Airport', lat: 34.8584, lng: 136.8054 },
+    ],
+    YUI_RAIL: [
+      { id: 'yr_oka', name: '那覇空港', nameEn: 'Naha Airport', lat: 26.2065, lng: 127.6522 },
+      { id: 'yr_kbr', name: '県庁前', nameEn: 'Kenchomae', lat: 26.2144, lng: 127.6793 },
+      { id: 'yr_mks', name: '牧志', nameEn: 'Makishi', lat: 26.2173, lng: 127.6924 },
+      { id: 'yr_omr', name: 'おもろまち', nameEn: 'Omoromachi', lat: 26.2227, lng: 127.6984 },
+      { id: 'yr_shr', name: '首里', nameEn: 'Shuri', lat: 26.2192, lng: 127.7254 },
+      { id: 'yr_tdk', name: 'てだこ浦西', nameEn: 'Tedako-Uranishi', lat: 26.2416, lng: 127.7419 },
+    ],
+  };
+
+  const LIMITED_EXPRESS_META = {
+    lex_thunderbird: { svc: 'サンダーバード', short: '雷鳥號', op: 'JR西日本', model: '683系 9-12両', fare: 4490, km: 136, tripMin: 84 },
+    lex_azusa: { svc: 'あずさ', short: '梓號', op: 'JR東日本', model: 'E353系 9-12両', fare: 6620, km: 235, tripMin: 156 },
+    lex_odoriko: { svc: 'サフィール踊り子', short: '踊り子', op: 'JR東日本 / 伊豆急', model: 'E261系 / E257系', fare: 4160, km: 167, tripMin: 145 },
+    lex_kuroshio: { svc: 'くろしお', short: '黒潮號', op: 'JR西日本', model: '287系 / 283系', fare: 6820, km: 268, tripMin: 245 },
+    lex_yakumo: { svc: 'やくも', short: '八雲號', op: 'JR西日本', model: '273系 新型振子', fare: 5720, km: 221, tripMin: 185 },
+    lex_hokuto: { svc: '北斗', short: '北斗號', op: 'JR北海道', model: 'キハ261系 6-8両', fare: 9440, km: 318, tripMin: 220 },
+    lex_sonic: { svc: 'ソニック', short: '音速號', op: 'JR九州', model: '883系 / 885系', fare: 5570, km: 199, tripMin: 130 },
+    lex_yufuin: { svc: 'ゆふいんの森', short: '由布院森', op: 'JR九州', model: 'キハ71/72系 D&S', fare: 5690, km: 142, tripMin: 135 },
+  };
+  const LIMITED_EXPRESS_STOPS = {
+    lex_thunderbird: [
+      { id: 'tb_osa', name: '大阪', nameEn: 'Osaka', lat: 34.7025, lng: 135.4959 },
+      { id: 'tb_sos', name: '新大阪', nameEn: 'Shin-Osaka', lat: 34.7335, lng: 135.5003, isShk: true },
+      { id: 'tb_kyo', name: '京都', nameEn: 'Kyoto', lat: 34.9858, lng: 135.7588, isShk: true },
+      { id: 'tb_kat', name: '堅田', nameEn: 'Katata', lat: 35.1180, lng: 135.9203 },
+      { id: 'tb_omk', name: '近江今津', nameEn: 'Omi-Imazu', lat: 35.3991, lng: 136.0345 },
+      { id: 'tb_tsu', name: '敦賀', nameEn: 'Tsuruga', lat: 35.6447, lng: 136.0764, isShk: true },
+    ],
+    lex_azusa: [
+      { id: 'az_shj', name: '新宿', nameEn: 'Shinjuku', lat: 35.6896, lng: 139.7006 },
+      { id: 'az_tac', name: '立川', nameEn: 'Tachikawa', lat: 35.6980, lng: 139.4137 },
+      { id: 'az_hac', name: '八王子', nameEn: 'Hachioji', lat: 35.6556, lng: 139.3389 },
+      { id: 'az_kof', name: '甲府', nameEn: 'Kofu', lat: 35.6672, lng: 138.5689 },
+      { id: 'az_chs', name: '茅野', nameEn: 'Chino', lat: 35.9942, lng: 138.1520 },
+      { id: 'az_kam', name: '上諏訪', nameEn: 'Kami-Suwa', lat: 36.0467, lng: 138.1167 },
+      { id: 'az_mat', name: '松本', nameEn: 'Matsumoto', lat: 36.2308, lng: 137.9644 },
+    ],
+    lex_odoriko: [
+      { id: 'od_tok', name: '東京', nameEn: 'Tokyo', lat: 35.6812, lng: 139.7671, isShk: true },
+      { id: 'od_yok', name: '横浜', nameEn: 'Yokohama', lat: 35.4658, lng: 139.6223 },
+      { id: 'od_ata', name: '熱海', nameEn: 'Atami', lat: 35.1036, lng: 139.0777, isShk: true },
+      { id: 'od_ito', name: '伊東', nameEn: 'Ito', lat: 34.9748, lng: 139.0921 },
+      { id: 'od_izk', name: '伊豆高原', nameEn: 'Izu-Kogen', lat: 34.8777, lng: 139.1083 },
+      { id: 'od_kaw', name: '河津', nameEn: 'Kawazu', lat: 34.7493, lng: 138.9959 },
+      { id: 'od_izs', name: '伊豆急下田', nameEn: 'Izukyu-Shimoda', lat: 34.6789, lng: 138.9447 },
+    ],
+    lex_kuroshio: [
+      { id: 'kr_sos', name: '新大阪', nameEn: 'Shin-Osaka', lat: 34.7335, lng: 135.5003, isShk: true },
+      { id: 'kr_ten', name: '天王寺', nameEn: 'Tennoji', lat: 34.6470, lng: 135.5137 },
+      { id: 'kr_wak', name: '和歌山', nameEn: 'Wakayama', lat: 34.2325, lng: 135.1917 },
+      { id: 'kr_tan', name: '紀伊田辺', nameEn: 'Kii-Tanabe', lat: 33.7337, lng: 135.3831 },
+      { id: 'kr_shh', name: '白浜', nameEn: 'Shirahama', lat: 33.6889, lng: 135.3447 },
+      { id: 'kr_kus', name: '串本', nameEn: 'Kushimoto', lat: 33.4750, lng: 135.7806 },
+      { id: 'kr_shg', name: '新宮', nameEn: 'Shingu', lat: 33.7267, lng: 135.9936 },
+    ],
+    lex_yakumo: [
+      { id: 'yk_oka', name: '岡山', nameEn: 'Okayama', lat: 34.6665, lng: 133.9185, isShk: true },
+      { id: 'yk_kur', name: '倉敷', nameEn: 'Kurashiki', lat: 34.6018, lng: 133.7654 },
+      { id: 'yk_ni', name: '新見', nameEn: 'Niimi', lat: 34.9750, lng: 133.4577 },
+      { id: 'yk_yon', name: '米子', nameEn: 'Yonago', lat: 35.4233, lng: 133.3367 },
+      { id: 'yk_mat', name: '松江', nameEn: 'Matsue', lat: 35.4642, lng: 133.0636 },
+      { id: 'yk_izm', name: '出雲市', nameEn: 'Izumoshi', lat: 35.3608, lng: 132.7556 },
+    ],
+    lex_hokuto: [
+      { id: 'hkd_hkd', name: '函館', nameEn: 'Hakodate', lat: 41.7736, lng: 140.7264 },
+      { id: 'hkd_shb', name: '新函館北斗', nameEn: 'Shin-Hakodate-Hokuto', lat: 41.9045, lng: 140.6482, isShk: true },
+      { id: 'hkd_osh', name: '長万部', nameEn: 'Oshamambe', lat: 42.5127, lng: 140.3752 },
+      { id: 'hkd_toy', name: '洞爺', nameEn: 'Toya', lat: 42.5536, lng: 140.8186 },
+      { id: 'hkd_nob', name: '登別', nameEn: 'Noboribetsu', lat: 42.4567, lng: 141.1167 },
+      { id: 'hkd_tom', name: '苫小牧', nameEn: 'Tomakomai', lat: 42.6394, lng: 141.5967 },
+      { id: 'hkd_sap', name: '札幌', nameEn: 'Sapporo', lat: 43.0686, lng: 141.3508 },
+    ],
+    lex_sonic: [
+      { id: 'sn_hak', name: '博多', nameEn: 'Hakata', lat: 33.5902, lng: 130.4207, isShk: true },
+      { id: 'sn_kok', name: '小倉', nameEn: 'Kokura', lat: 33.8868, lng: 130.8825, isShk: true },
+      { id: 'sn_nak', name: '中津', nameEn: 'Nakatsu', lat: 33.5976, lng: 131.1897 },
+      { id: 'sn_bep', name: '別府', nameEn: 'Beppu', lat: 33.2794, lng: 131.5003 },
+      { id: 'sn_oit', name: '大分', nameEn: 'Oita', lat: 33.2328, lng: 131.6064 },
+    ],
+    lex_yufuin: [
+      { id: 'yf_hak', name: '博多', nameEn: 'Hakata', lat: 33.5902, lng: 130.4207, isShk: true },
+      { id: 'yf_tos', name: '鳥栖', nameEn: 'Tosu', lat: 33.3712, lng: 130.5197 },
+      { id: 'yf_kur', name: '久留米', nameEn: 'Kurume', lat: 33.3198, lng: 130.5015, isShk: true },
+      { id: 'yf_hit', name: '日田', nameEn: 'Hita', lat: 33.3177, lng: 130.9383 },
+      { id: 'yf_yuf', name: '由布院', nameEn: 'Yufuin', lat: 33.2625, lng: 131.3547 },
+      { id: 'yf_bep', name: '別府', nameEn: 'Beppu', lat: 33.2794, lng: 131.5003 },
+    ],
+  };
+
   const osmCoveredNames = new Set(
     specs
       .filter((s) => s.id.startsWith('live_osm_'))
@@ -722,10 +881,10 @@ export function buildLiveTransitSpecs({
       if (line.code === 'YUI_RAIL' && (nm.includes('沖縄都市モノレール') || nm.includes('ゆいレール'))) return true;
       if (line.code === 'YAMANOTE' && nm.includes('山手線')) return true;
       if (line.code === 'OSAKA_LOOP' && nm.includes('大阪環状線')) return true;
-      if (line.code === 'NEX' && nm.includes('成田線')) return true;
-      if (line.code === 'SKYLINER' && nm.includes('成田空港線')) return true;
+      if (line.code === 'NARITA_EXP' && (nm.includes('成田線') || nm.includes('成田空港線'))) return true;
       if (line.code === 'HARUKA' && nm.includes('関西空港線')) return true;
-      if (line.code === 'MEITETSU_MU' && nm.includes('常滑線')) return true;
+      if (line.code === 'SAPPORO_RAPID' && nm.includes('千歳線')) return true;
+      if (line.code === 'MEITETSU_AIR' && (nm.includes('常滑線') || nm.includes('空港線'))) return true;
       if (nm && zh.includes(nm)) return true;
     }
     return false;
@@ -739,34 +898,44 @@ export function buildLiveTransitSpecs({
       if (!track?.length || track.length < 2) return;
       if (!inBounds(track[Math.floor(track.length / 2)][0], track[Math.floor(track.length / 2)][1], 1.5)) return;
       const profile = getRailLineProfile(line, 'urban_rail');
+      const uMeta = URBAN_RAIL_META[line.code] || {};
+      const uStops = URBAN_RAIL_STOPS[line.code] || [
+        { name: `${uMeta.short || line.zh} 始発`, lat: track[0][0], lng: track[0][1] },
+        { name: `${uMeta.short || line.zh} 終着`, lat: track[track.length - 1][0], lng: track[track.length - 1][1] },
+      ];
       const col = resolveOfficialLineColor(line.zh, line.color, profile.categoryKey);
       const dir = idx % 2 === 0 ? 1 : -1;
-      const realTripMin = 42;
+      const trNo = generateTrainNumber({
+        lineName: line.zh,
+        category: profile.categoryKey || 'jr',
+        serviceShort: uMeta.svc || '快速',
+        direction: dir > 0 ? 'dirA' : 'dirB',
+        depMin: jst.totalMin,
+        slotIdx: idx,
+      });
+      const realTripMin = uMeta.tripMin || 42;
       specs.push({
         id: `live_urb_${line.code}`,
         modeKey: profile.categoryKey,
         modeBadgeZh: profile.categoryLabelZh,
         modeBadgeEn: profile.categoryLabelEn,
-        pinType: 'train_live',
-        pinSize: 19,
-        shortLabel: line.zh.replace(/(電車|環狀線|特急)/g, '').slice(0, 5),
+        pinType: line.code === 'YUI_RAIL' ? 'train_live' : 'train_live',
+        pinSize: 20,
+        shortLabel: uMeta.short || line.zh.replace(/(JR|電車|環狀線|特急)/g, '').trim().slice(0, 5),
         lineName: line.zh,
-        operator: profile.operator,
-        serviceLabel: generateTrainNumber({ lineName: line.zh, category: 'jr', serviceShort: '快速', direction: dir > 0 ? 'dirA' : 'dirB', depMin: jst.totalMin, slotIdx: idx }),
-        vehicleModel: '都心/機場聯絡編成',
+        operator: uMeta.op || profile.operator,
+        serviceLabel: `${uMeta.svc || '快速'} ${trNo}`,
+        vehicleModel: uMeta.model || '都心/機場聯絡編成',
         color: col,
         textColor: getContrastTextColor(col),
-        maxSpeedKmh: profile.maxSpeedKmh || 100,
-        totalKm: 35,
-        fareJpy: 500,
+        maxSpeedKmh: profile.maxSpeedKmh || 105,
+        totalKm: uMeta.km || 35,
+        fareJpy: uMeta.fare || 500,
         platformHint: `${2 + (idx % 4)}番線`,
         alerts: matchRailAlertsForLine(line.zh, alerts),
         alertStatus: 'on_time',
         track,
-        stops: [
-          { name: `${line.zh.split(' ')[0]} 起點`, lat: track[0][0], lng: track[0][1] },
-          { name: `${line.zh.split(' ')[0]} 終點`, lat: track[track.length - 1][0], lng: track[track.length - 1][1] },
-        ],
+        stops: uStops,
         dir,
         speedCycle: Math.max(480, Math.round(realTripMin * 60)),
         realTripMin,
@@ -781,32 +950,34 @@ export function buildLiveTransitSpecs({
       const track = segs?.[0] || line.coords;
       if (!track?.length || track.length < 2) return;
       const dir = idx % 2 === 0 ? 1 : -1;
-      const realTripMin = 135;
+      const lMeta = LIMITED_EXPRESS_META[line.id] || {};
+      const lStops = LIMITED_EXPRESS_STOPS[line.id] || [
+        { name: `${lMeta.short || line.zh} 始発`, lat: track[0][0], lng: track[0][1] },
+        { name: `${lMeta.short || line.zh} 終着`, lat: track[track.length - 1][0], lng: track[track.length - 1][1] },
+      ];
+      const realTripMin = lMeta.tripMin || 135;
       specs.push({
         id: `live_lex_${line.id}`,
         modeKey: 'jr',
         modeBadgeZh: '🚆 JR觀光特急',
         modeBadgeEn: '🚆 JR Express',
         pinType: 'train_live',
-        pinSize: 19,
-        shortLabel: line.zh.split(' ')[0].slice(0, 4),
+        pinSize: 20,
+        shortLabel: lMeta.short || line.zh.replace(/^JR\s*/, '').slice(0, 4),
         lineName: line.zh,
-        operator: 'JR 在來線特急',
-        serviceLabel: `特急 ${3 + idx * 2}号`,
-        vehicleModel: 'E353系 / 287系 特急',
+        operator: lMeta.op || 'JR 在來線特急',
+        serviceLabel: `${lMeta.svc || '特急'} ${3 + idx * 2}号`,
+        vehicleModel: lMeta.model || 'E353系 / 287系 特急',
         color: line.color || '#7c3aed',
         textColor: getContrastTextColor(line.color || '#7c3aed'),
         maxSpeedKmh: 130,
-        totalKm: 165,
-        fareJpy: 4800,
+        totalKm: lMeta.km || 165,
+        fareJpy: lMeta.fare || 4800,
         platformHint: `${3 + (idx % 5)}番線`,
         alerts: matchRailAlertsForLine(line.zh, alerts),
         alertStatus: 'on_time',
         track,
-        stops: [
-          { name: `${line.zh.split(' ')[0]} 起點`, lat: track[0][0], lng: track[0][1] },
-          { name: `${line.zh.split(' ')[0]} 終點`, lat: track[track.length - 1][0], lng: track[track.length - 1][1] },
-        ],
+        stops: lStops,
         dir,
         speedCycle: Math.max(480, Math.round(realTripMin * 60)),
         realTripMin,

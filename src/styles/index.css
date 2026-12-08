@@ -475,6 +475,7 @@ select {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  overflow-x: hidden;
   flex-shrink: 0;
   z-index: 20;
 }
@@ -1859,6 +1860,7 @@ select {
     top: 0;
     bottom: 0;
     width: min(310px, 86vw);
+    overflow-x: hidden;
     box-shadow: var(--shadow-lg);
     transform: translateX(-100%);
     transition: transform 0.22s ease;
@@ -1877,12 +1879,14 @@ select {
     top: auto;
     bottom: 0;
     width: 100%;
-    max-height: 68dvh;
+    max-height: min(62dvh, calc(100% - 92px));
     border-left: none;
     border-top: 1px solid var(--border-med);
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.2);
     z-index: 960;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     transition: max-height 0.22s ease;
   }
 
@@ -1919,11 +1923,15 @@ select {
 
   .inspector-body {
     padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+    touch-action: pan-y;
   }
 
   .leaflet-popup-content {
     max-width: min(300px, calc(100vw - 64px));
     overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
   }
 
   /* Single-row clean map quick toolbar on mobile (hide redundant desktop tools) */
@@ -1943,6 +1951,7 @@ select {
     top: 8px;
     left: 8px;
     right: 8px;
+    max-width: none;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
@@ -2881,14 +2890,17 @@ select {
 
 .scenario-strip {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
 }
 
 .scenario-chip {
   justify-content: center;
   white-space: nowrap;
-  padding: 5px 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 5px 6px;
 }
 
 .active-layers-bar {
@@ -5236,5 +5248,48 @@ select {
   }
   .map-stage.is-tracking-live .leaflet-control-scale {
     display: none;
+  }
+  .tt-line-pill {
+    max-width: 88px;
+    font-size: 9.4px;
+  }
+  .tt-row-top {
+    gap: 4px;
+  }
+}
+
+/* Enlarged Station & Pin Touch Hitboxes */
+.jp-station-pin {
+  background: transparent;
+  border: none;
+}
+
+.jp-st-hit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.14s ease;
+}
+
+.jp-st-hit:hover,
+.jp-st-hit:active {
+  transform: translate(-50%, -50%) scale(1.18) !important;
+}
+
+.jp-st-dot {
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .jp-st-hit {
+    min-width: 38px;
+    min-height: 38px;
+  }
+  .jp-pin-hit {
+    min-width: 34px !important;
+    min-height: 34px !important;
   }
 }

@@ -1,9 +1,32 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.5.0';
+export const APP_VERSION = 'v2.5.1';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.5.1',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.5.1 — 放大站點觸控熱區・鎖定縮放防誤縮・機場/特急實停靠站與顯示優化',
+    titleEn: 'JP InfoMap Pro v2.5.1 — Enlarged Station Touch Targets, Zoom-Preserved Cards, Real Airport/Express Stops & Display Polish',
+    items: [
+      {
+        type: 'feat',
+        zh: '【放大鐵路站點＋36–38px 觸控熱區與置頂圖層】全面升級新幹線、全日本鐵路、輕軌市電、單軌與停靠站點為高對比可觸控圓點（熱區 36–38px），並確保車站圖層高於密集商店/餐廳圖標，手機與桌面一按即中。',
+        en: 'Upgraded Shinkansen, all-Japan rail, LRT/tram, monorail, and route-stop markers to 36–38px touch hitboxes layered above dense commerce POIs.',
+      },
+      {
+        type: 'fix',
+        zh: '【防止點擊/關閉資訊卡縮細地圖】重構資訊彈窗與抽屜防穿透、停用觸控雙擊誤縮放，點擊「高亮路線」或搜尋車站保留使用者當前縮放倍率，手機 FitBounds 自動避讓底部卡片與頂部工具列。',
+        en: 'Prevented map zoom-out when interacting with popups or drawers by preserving zoom on route highlights and isolating popup touch/scroll propagation.',
+      },
+      {
+        type: 'fix',
+        zh: '【都會/機場特急實車站名＋螢幕網格防重疊與介面修復】JR 快速 Airport（札幌⇄新千歲）、成田特快、Haruka、μ-SKY 及 8 大特急補齊真實中途停靠站（消除「JR 起點/終點」顯示）；商業設施密集圖標依螢幕網格自動避讓，同時修正手機頂部工具列截斷、快速場景 7 選 2 欄對齊、單一載具圖示與「即將進站」字距。',
+        en: 'Populated real stations for Airport Rapid & Limited Express live trains, added zoom-adaptive POI screen-grid decluttering, and fixed scenario grid alignment, mobile toolbar overflow, and duplicate timetable pills.',
+      },
+    ],
+  },
   {
     version: 'v2.5.0',
     date: '2026-12-08',

@@ -141,3 +141,27 @@ export function buildVectorPinHtml({
 
   return `<div class="jp-pin-hit" style="transform:translate(-50%,-50%);display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px;pointer-events:auto;cursor:pointer;">${innerHtml}</div>`;
 }
+
+export function buildStationPinHtml({
+  color = '#0066cc',
+  size = 12,
+  hitSize = 36,
+  isMajor = false,
+  isTransfer = false,
+  isCurrent = false,
+  isPass = false,
+}) {
+  const fill = isCurrent ? '#ffffff' : isPass ? '#f8fafc' : color;
+  const borderCol = isCurrent || isPass ? (isPass ? '#94a3b8' : color) : '#ffffff';
+  const borderW = isCurrent ? 3.5 : isPass ? 1.5 : 2.2;
+  const innerDot =
+    isMajor && !isPass
+      ? `<span style="width:${Math.max(4, Math.round(size * 0.36))}px;height:${Math.max(4, Math.round(size * 0.36))}px;border-radius:999px;background:#ffffff;display:block;"></span>`
+      : '';
+  const ringStyle =
+    isTransfer && !isMajor && !isPass
+      ? `box-shadow:0 0 0 1.5px ${color}40, 0 2px 5px rgba(15,23,42,0.35);`
+      : `box-shadow:0 2px 6px rgba(15,23,42,0.34);`;
+  const dotHtml = `<span class="jp-st-dot" style="width:${size}px;height:${size}px;border-radius:999px;background:${fill};border:${borderW}px solid ${borderCol};${ringStyle}display:flex;align-items:center;justify-content:center;box-sizing:border-box;">${innerDot}</span>`;
+  return `<div class="jp-st-hit" style="width:${hitSize}px;height:${hitSize}px;transform:translate(-50%,-50%);">${dotHtml}</div>`;
+}
