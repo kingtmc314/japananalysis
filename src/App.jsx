@@ -40,10 +40,11 @@ import {
   decodeAllRailways,
   decodeExpresswaysGeo,
   decodeRailGeo,
+  normalizeAllStations,
   sliceTrackBetween,
 } from './utils/polylineCodec';
 
-// All 44 map overlays strictly default to false (Clean-Start Invariant)
+// All 55 map overlays strictly default to false (Clean-Start Invariant)
 const DEFAULT_OVERLAYS = {
   earthquakes: false,
   volcanoes: false,
@@ -65,6 +66,8 @@ const DEFAULT_OVERLAYS = {
   urban_rail: false,
   limited_express: false,
   all_railways: false,
+  lrt_tram: false,
+  monorail_agt: false,
   cable_lrt_other: false,
   rail_alerts: false,
   expressways: false,
@@ -78,6 +81,12 @@ const DEFAULT_OVERLAYS = {
   ev_energy: false,
   public_toilets: false,
   water_stations: false,
+  shopping_malls: false,
+  hotels_stays: false,
+  convenience_stores: false,
+  restaurants_dining: false,
+  cafes_sweets: false,
+  supermarkets_drugs: false,
   live_news: false,
   live_webcams: false,
   universities: false,
@@ -102,6 +111,12 @@ const AMENITY_FILES = {
   ev_chargers: './data/jp-ev-chargers.json?v=1',
   public_toilets: './data/jp-toilets.json?v=1',
   water_stations: './data/jp-water-stations.json?v=1',
+  shopping_malls: './data/jp-malls.json?v=1',
+  hotels_stays: './data/jp-hotels.json?v=1',
+  convenience_stores: './data/jp-konbini.json?v=1',
+  restaurants_dining: './data/jp-restaurants.json?v=1',
+  cafes_sweets: './data/jp-cafes.json?v=1',
+  supermarkets_drugs: './data/jp-super-drugs.json?v=1',
 };
 
 export default function App() {
@@ -138,6 +153,8 @@ export default function App() {
   const [selectedStationId, setSelectedStationId] = useState(null);
   const [selectedPoi, setSelectedPoi] = useState(null);
   const [poiExpanded, setPoiExpanded] = useState(false);
+  const [trackedVehicleId, setTrackedVehicleId] = useState(null);
+  const [followVehicle, setFollowVehicle] = useState(true);
 
   const [showAlertsDrawer, setShowAlertsDrawer] = useState(false);
   const [alertsTab, setAlertsTab] = useState('news');
@@ -228,7 +245,7 @@ export default function App() {
     ])
       .then(([railJson, stJson]) => {
         setAllRailwaysData(decodeAllRailways(railJson));
-        setAllStationsData(stJson);
+        setAllStationsData(normalizeAllStations(stJson));
       })
       .catch((err) => {
         console.error('Failed to load all-Japan rail/stations JSON:', err);
@@ -280,6 +297,8 @@ export default function App() {
       const hasAnyTransportOn = Boolean(
         next.shinkansen ||
           next.all_railways ||
+          next.lrt_tram ||
+          next.monorail_agt ||
           next.cable_lrt_other ||
           next.urban_rail ||
           next.limited_express ||
@@ -298,6 +317,8 @@ export default function App() {
   useEffect(() => {
     if (
       overlays.all_railways ||
+      overlays.lrt_tram ||
+      overlays.monorail_agt ||
       overlays.cable_lrt_other ||
       overlays.urban_rail ||
       overlays.limited_express ||
@@ -311,6 +332,8 @@ export default function App() {
     }
   }, [
     overlays.all_railways,
+    overlays.lrt_tram,
+    overlays.monorail_agt,
     overlays.cable_lrt_other,
     overlays.urban_rail,
     overlays.limited_express,
@@ -324,7 +347,19 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    ['michi_no_eki', 'fuel_stations', 'ev_chargers', 'public_toilets', 'water_stations'].forEach((k) => {
+    [
+      'michi_no_eki',
+      'fuel_stations',
+      'ev_chargers',
+      'public_toilets',
+      'water_stations',
+      'shopping_malls',
+      'hotels_stays',
+      'convenience_stores',
+      'restaurants_dining',
+      'cafes_sweets',
+      'supermarkets_drugs',
+    ].forEach((k) => {
       if (overlays[k]) ensureAmenityLoaded(k);
     });
   }, [
@@ -333,6 +368,12 @@ export default function App() {
     overlays.ev_chargers,
     overlays.public_toilets,
     overlays.water_stations,
+    overlays.shopping_malls,
+    overlays.hotels_stays,
+    overlays.convenience_stores,
+    overlays.restaurants_dining,
+    overlays.cafes_sweets,
+    overlays.supermarkets_drugs,
     ensureAmenityLoaded,
   ]);
 
@@ -804,58 +845,84 @@ export default function App() {
             totalLayerCount={Object.keys(DEFAULT_OVERLAYS).length}
           />
 
-          <JPMapCanvas
-            lang={lang}
-            basemap={basemap}
-            setBasemap={setBasemap}
-            activeMetric={activeMetric}
-            setActiveMetric={setActiveMetric}
-            prefectures={enrichedPrefectures}
-            prefGeoJson={prefGeoJson}
-            railGeo={railGeo}
-            expresswaysGeo={expresswaysGeo}
-            allRailwaysData={allRailwaysData}
-            allStationsData={allStationsData}
-            loadingAllRail={loadingAllRail}
-            amenityData={amenityData}
-            loadingAmenities={loadingAmenities}
-            selectedRailCats={selectedRailCats}
-            selectedPrefId={selectedPrefId}
-            onSelectPrefecture={handleSelectPrefecture}
-            overlays={overlays}
-            setOverlays={handleSetOverlays}
-            selectedShinkansen={selectedShinkansen}
-            liveData={liveData}
-            cityLive={cityLive}
-            marineLive={marineLive}
-            skiSnowLive={skiSnowLive}
-            flyTarget={flyTarget}
-            activeRouteOverlay={activeRouteOverlay}
-            activeTrailOverlay={activeTrailOverlay}
-            onClearRouteOverlay={() => setActiveRouteOverlay(null)}
-            onClearTrailOverlay={() => setActiveTrailOverlay(null)}
-            onSelectPoi={handleSelectPoi}
-            onSelectShinkansenStation={handleSelectShinkansenStation}
-            onExpandPoi={handleExpandPoi}
-            userLocation={userLocation}
-            onLocateMe={handleLocateMe}
-            onOpenJourneyPlanner={() => {
-              closeAllDrawers();
-              setShowJourneyDrawer(true);
-            }}
-            onResetMetric={() => setActiveMetric('none')}
-            measureMode={measureMode}
-            setMeasureMode={setMeasureMode}
-          />
+          {(() => {
+            const effTrackedVehicleId = overlays.live_trains ? trackedVehicleId : null;
+            return (
+              <>
+                <JPMapCanvas
+                  lang={lang}
+                  basemap={basemap}
+                  setBasemap={setBasemap}
+                  activeMetric={activeMetric}
+                  setActiveMetric={setActiveMetric}
+                  prefectures={enrichedPrefectures}
+                  prefGeoJson={prefGeoJson}
+                  railGeo={railGeo}
+                  expresswaysGeo={expresswaysGeo}
+                  allRailwaysData={allRailwaysData}
+                  allStationsData={allStationsData}
+                  loadingAllRail={loadingAllRail}
+                  amenityData={amenityData}
+                  loadingAmenities={loadingAmenities}
+                  selectedRailCats={selectedRailCats}
+                  selectedPrefId={selectedPrefId}
+                  onSelectPrefecture={handleSelectPrefecture}
+                  overlays={overlays}
+                  setOverlays={handleSetOverlays}
+                  selectedShinkansen={selectedShinkansen}
+                  liveData={liveData}
+                  cityLive={cityLive}
+                  marineLive={marineLive}
+                  skiSnowLive={skiSnowLive}
+                  flyTarget={flyTarget}
+                  activeRouteOverlay={activeRouteOverlay}
+                  activeTrailOverlay={activeTrailOverlay}
+                  onClearRouteOverlay={() => setActiveRouteOverlay(null)}
+                  onClearTrailOverlay={() => setActiveTrailOverlay(null)}
+                  onSelectPoi={handleSelectPoi}
+                  onSelectShinkansenStation={handleSelectShinkansenStation}
+                  onExpandPoi={handleExpandPoi}
+                  userLocation={userLocation}
+                  onLocateMe={handleLocateMe}
+                  onOpenJourneyPlanner={() => {
+                    closeAllDrawers();
+                    setShowJourneyDrawer(true);
+                  }}
+                  onResetMetric={() => setActiveMetric('none')}
+                  measureMode={measureMode}
+                  setMeasureMode={setMeasureMode}
+                  trackedVehicleId={effTrackedVehicleId}
+                  followVehicle={followVehicle}
+                  onTrackVehicle={(id, follow = true) => {
+                    setTrackedVehicleId(id);
+                    setFollowVehicle(Boolean(follow));
+                  }}
+                  onToggleFollowVehicle={() => setFollowVehicle((p) => !p)}
+                  onStopTrackingVehicle={() => {
+                    setTrackedVehicleId(null);
+                    setFollowVehicle(false);
+                  }}
+                />
 
-          {selectedPoi && poiExpanded && (
-            <PoiDetailDrawer
-              lang={lang}
-              poi={selectedPoi}
-              cityLive={cityLive}
-              allRailwaysData={allRailwaysData}
-              allStationsData={allStationsData}
-              loadingAllRail={loadingAllRail}
+                {selectedPoi && poiExpanded && (
+                  <PoiDetailDrawer
+                    lang={lang}
+                    poi={selectedPoi}
+                    cityLive={cityLive}
+                    allRailwaysData={allRailwaysData}
+                    allStationsData={allStationsData}
+                    loadingAllRail={loadingAllRail}
+                    trackedVehicleId={effTrackedVehicleId}
+                    followVehicle={followVehicle}
+                    onToggleTrackVehicle={(id) => {
+                      if (effTrackedVehicleId === id) {
+                        setTrackedVehicleId(null);
+                        setFollowVehicle(false);
+                      } else {
+                        setTrackedVehicleId(id);
+                        setFollowVehicle(true);
+                      }
+                    }}
               onFocusRailLine={handleFocusRailLine}
               onSelectRailStation={handleSelectRailStation}
               onSelectShinkansenStation={(id) => {
@@ -902,7 +969,10 @@ export default function App() {
                 setPoiExpanded(false);
               }}
             />
-          )}
+                  )}
+              </>
+            );
+          })()}
 
           {!selectedPoi && selectedStationId && poiExpanded && (
             <ShinkansenDrawer

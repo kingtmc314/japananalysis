@@ -46,7 +46,7 @@ export default function ShinkansenDrawer({
       allStationsData,
       railAlerts: cityLive?.railAlerts || [],
       nowDate: new Date(nowTs),
-      limitPerDir: 6,
+      limitPerDir: 8,
       includeTransfers: true,
     });
   }, [station, allRailwaysData, allStationsData, cityLive, nowTs]);

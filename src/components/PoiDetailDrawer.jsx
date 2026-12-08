@@ -32,6 +32,9 @@ const CAT_LABELS = {
   shinkansen_line: { zh: '日本新幹線幹線', en: 'Shinkansen Line', color: '#0066cc' },
   urban_rail: { zh: '都市環狀・機場鐵道線', en: 'Metro / Airport Line', color: '#16a34a' },
   all_railways: { zh: '日本鐵路路線 (OSM 實測曲線)', en: 'Japan Railway Line (OSM)', color: '#059669' },
+  lrt_tram: { zh: '輕軌・市電・路面電車路線', en: 'LRT / City Tram Line', color: '#ec4899' },
+  monorail_agt: { zh: '單軌電車・AGT・新交通路線', en: 'Monorail / AGT Line', color: '#0891b2' },
+  cable_lrt_other: { zh: '索道纜車・登山鐵道', en: 'Ropeway / Cableway', color: '#d97706' },
   all_rail_stations: { zh: '日本鐵路車站 (OSM 實測點)', en: 'Japan Rail Station (OSM)', color: '#0f766e' },
   limited_express: { zh: 'JR 特急・觀光列車走廊', en: 'JR Limited Express', color: '#7c3aed' },
   expressways: { zh: '高速道路 / 大橋 / 隧道', en: 'Expressway / Crossing', color: '#0d9488' },
@@ -45,6 +48,12 @@ const CAT_LABELS = {
   ev_energy: { zh: 'EV 快充與加油油價樞紐', en: 'EV & Fuel Benchmark', color: '#10b981' },
   public_toilets: { zh: '公眾廁所 / 多功能洗手間', en: 'Public Restroom', color: '#0284c7' },
   water_stations: { zh: '免費飲水站 / 天然湧泉', en: 'Drinking Water & Spring', color: '#06b6d4' },
+  shopping_malls: { zh: '全國購物商場・百貨・Outlets (OSM)', en: 'Shopping Mall / Dept Store', color: '#db2777' },
+  hotels_stays: { zh: '全國酒店・商務飯店・溫泉旅館 (OSM)', en: 'Hotel / Ryokan / Stay', color: '#4f46e5' },
+  convenience_stores: { zh: '全國便利商店 (7-Eleven / Lawson / FamilyMart)', en: 'Convenience Store (Konbini)', color: '#16a34a' },
+  restaurants_dining: { zh: '全國餐廳・拉麵・壽司・居酒屋 (OSM)', en: 'Restaurant & Dining', color: '#ea580c' },
+  cafes_sweets: { zh: '全國咖啡廳・烘焙麵包・甜點 (OSM)', en: 'Cafe, Bakery & Sweets', color: '#b45309' },
+  supermarkets_drugs: { zh: '全國超市・藥妝店・百元店・藥局 (OSM)', en: 'Supermarket & Drugstore', color: '#0284c7' },
   live_news: { zh: 'NHK 即時新聞定位', en: 'NHK Live News', color: '#4f46e5' },
   live_webcams: { zh: '日本實時實景攝影機', en: 'Japan Live Webcam', color: '#7c3aed' },
   universities: { zh: '47縣代表國公立/名門大學', en: 'Flagship University', color: '#1e3a8a' },
@@ -69,6 +78,9 @@ export default function PoiDetailDrawer({
   allRailwaysData,
   allStationsData,
   loadingAllRail = false,
+  trackedVehicleId = null,
+  followVehicle = false,
+  onToggleTrackVehicle,
   onFocusRailLine,
   onSelectRailStation,
   onSelectShinkansenStation,
@@ -83,10 +95,21 @@ export default function PoiDetailDrawer({
   const [lineSel, setLineSel] = useState({ poiKey, lineName: null });
   const [dirSel, setDirSel] = useState({ poiKey, dirId: null });
   const [diagSel, setDiagSel] = useState({ poiKey, lineName: null });
+  const [transportDirSel, setTransportDirSel] = useState({ poiKey, dirKey: 'all' });
   const selectedDirId = dirSel.poiKey === poiKey ? dirSel.dirId : null;
+  const selectedTransportDir = transportDirSel.poiKey === poiKey ? transportDirSel.dirKey : 'all';
 
   const isRailLinePoi = Boolean(
-    poi && ['all_railways', 'shinkansen_line', 'urban_rail', 'limited_express'].includes(poi.category)
+    poi &&
+      [
+        'all_railways',
+        'lrt_tram',
+        'monorail_agt',
+        'cable_lrt_other',
+        'shinkansen_line',
+        'urban_rail',
+        'limited_express',
+      ].includes(poi.category)
   );
   const isRailStationPoi = Boolean(poi && poi.category === 'all_rail_stations');
   const isLiveVehPoi = Boolean(poi && poi.category === 'live_vehicle');
@@ -120,7 +143,7 @@ export default function PoiDetailDrawer({
         allStationsData,
         railAlerts: alerts,
         nowDate,
-        limitPerDir: 6,
+        limitPerDir: 8,
         includeTransfers: true,
       });
       return { mode: 'station', cleanName, tt };
@@ -177,7 +200,7 @@ export default function PoiDetailDrawer({
             shinkansenCodes: poi.code ? [poi.code] : ['TOKAIDO'],
             railAlerts: alerts,
             nowDate,
-            limitPerDir: 4,
+            limitPerDir: 6,
           })
         : buildStationTimetable({
             stationName: repStation?.name || dirLabels.dirB || lineName,
@@ -189,7 +212,7 @@ export default function PoiDetailDrawer({
             allStationsData,
             railAlerts: alerts,
             nowDate,
-            limitPerDir: 4,
+            limitPerDir: 6,
           });
 
     return {
@@ -866,10 +889,19 @@ export default function PoiDetailDrawer({
               </div>
 
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${trackedVehicleId === v.id ? 'btn-primary' : ''}`}
+                  onClick={() => onToggleTrackVehicle?.(v.id)}
+                >
+                  {trackedVehicleId === v.id
+                    ? (isZh ? (followVehicle ? '🔒 地圖鎖定追蹤中' : '🎯 鎖定追蹤中 (可置中)') : '🔒 Tracking Active')
+                    : (isZh ? '🎯 鎖定追蹤此載具' : '🎯 Lock-On Track')}
+                </button>
                 {v.track?.length >= 2 && (
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-sm"
                     onClick={() => onHighlightLiveVehicle?.(v)}
                   >
                     🗺️ {isZh ? '地圖高亮行駛路線' : 'Highlight Track'}
@@ -933,6 +965,8 @@ export default function PoiDetailDrawer({
           const jstNow = getJstNow(new Date(nowTs));
           const color = poi.color || '#0284c7';
           const isFlight = poi.category === 'domestic_flights';
+          const isFerry = poi.category === 'ferries';
+          const isBus = poi.category === 'highway_buses';
           const firstStr = poi.firstBus || poi.firstSvc || (isFlight ? '06:30' : '07:00');
           const lastStr = poi.lastBus || poi.lastSvc || (isFlight ? '21:15' : '21:00');
           const headway = poi.headwayMin || (poi.dailyFlights ? Math.max(20, Math.round(900 / poi.dailyFlights)) : 45);
@@ -943,24 +977,61 @@ export default function PoiDetailDrawer({
           const fMin = toMin(firstStr) ?? 390;
           const lRaw = toMin(lastStr) ?? 1290;
           const lMin = lRaw < fMin ? lRaw + 1440 : lRaw;
-          const upcoming = [];
-          for (let t = fMin; t <= lMin && upcoming.length < 5; t += Math.max(15, headway)) {
-            if (t >= jstNow.totalMin) {
-              const w = t % 1440;
-              upcoming.push({
+
+          const rawDirs = isFlight
+            ? [poi.toZh || poi.toIata, poi.fromZh || poi.fromIata]
+            : poi.stops?.length >= 2
+            ? [poi.stops[poi.stops.length - 1].name, poi.stops[0].name]
+            : [poi.zh];
+          const dirNames = [];
+          rawDirs.forEach((d) => {
+            if (d && !dirNames.includes(d)) dirNames.push(d);
+          });
+          if (!dirNames.length) dirNames.push(poi.zh || '本線');
+
+          const stepHw = Math.max(15, headway);
+          const dirBlocks = dirNames.map((destName, dIdx) => {
+            const stagger = dIdx === 0 ? 0 : Math.round(stepHw * 0.45);
+            const list = [];
+            for (let t = fMin + stagger; t <= lMin && list.length < 5; t += stepHw) {
+              if (t >= jstNow.totalMin) {
+                const w = t % 1440;
+                const seq = list.length * 2 + dIdx;
+                const svcNo = isFlight
+                  ? `${poi.flightPrefixes?.[seq % (poi.flightPrefixes?.length || 1)] || 'NH'}${11 + seq}`
+                  : isFerry
+                  ? `${seq + 1}便`
+                  : isBus
+                  ? `${101 + seq}号`
+                  : `#${seq + 1}`;
+                list.push({
+                  svcNo,
+                  hm: `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`,
+                  eta: t - jstNow.totalMin,
+                });
+              }
+            }
+            if (!list.length) {
+              const w = (fMin + stagger) % 1440;
+              list.push({
+                svcNo: isFlight ? 'NH11' : isFerry ? '1便' : isBus ? '101号' : '#1',
                 hm: `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`,
-                eta: t - jstNow.totalMin,
+                eta: 1440 - jstNow.totalMin + fMin + stagger,
+                nextDay: true,
               });
             }
-          }
-          if (!upcoming.length) {
-            const w = fMin % 1440;
-            upcoming.push({
-              hm: `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`,
-              eta: 1440 - jstNow.totalMin + fMin,
-              nextDay: true,
-            });
-          }
+            return {
+              dirKey: `dir${dIdx}`,
+              destName,
+              label: isZh ? `▸ 往 ${destName}` : `▸ For ${destName}`,
+              departures: list,
+            };
+          });
+
+          const visibleDirBlocks =
+            selectedTransportDir === 'all'
+              ? dirBlocks
+              : dirBlocks.filter((b) => b.dirKey === selectedTransportDir);
 
           return (
             <div style={{ marginBottom: 10 }}>
@@ -984,14 +1055,48 @@ export default function PoiDetailDrawer({
               </div>
 
               <div className="stat-card" style={{ marginBottom: 8 }}>
-                <div className="stat-card-label" style={{ marginBottom: 5 }}>
-                  🕐 {isZh ? `預計發車／啟航班次 (JST ${jstNow.timeStr})` : `Upcoming Departures (JST ${jstNow.timeStr})`}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                  <div className="stat-card-label" style={{ margin: 0 }}>
+                    🕐 {isZh ? `預計發車／啟航班次 (JST ${jstNow.timeStr})` : `Upcoming Departures (JST ${jstNow.timeStr})`}
+                  </div>
+                  {dirBlocks.length >= 2 && (
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className={`pill-btn ${selectedTransportDir === 'all' ? 'active' : ''}`}
+                        style={{ fontSize: 10, padding: '2px 7px' }}
+                        onClick={() => setTransportDirSel({ poiKey, dirKey: 'all' })}
+                      >
+                        {isZh ? '雙向並列' : 'Both Dirs'}
+                      </button>
+                      {dirBlocks.map((b) => (
+                        <button
+                          key={b.dirKey}
+                          type="button"
+                          className={`pill-btn ${selectedTransportDir === b.dirKey ? 'active' : ''}`}
+                          style={{ fontSize: 10, padding: '2px 7px' }}
+                          onClick={() => setTransportDirSel({ poiKey, dirKey: b.dirKey })}
+                        >
+                          {b.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                  {upcoming.map((u, ui) => (
-                    <span key={`${u.hm}_${ui}`} className="popup-spec-pill" style={{ borderColor: color }}>
-                      <strong>{u.hm}</strong> · {u.nextDay ? (isZh ? '明日始發' : 'Next Day') : (isZh ? `${u.eta}分後` : `in ${u.eta}m`)}
-                    </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  {visibleDirBlocks.map((blk) => (
+                    <div key={blk.dirKey} style={{ borderTop: '1px dashed #e2e8f0', paddingTop: 5 }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: '#0f172a', marginBottom: 4 }}>
+                        {blk.label}
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                        {blk.departures.map((u, ui) => (
+                          <span key={`${blk.dirKey}_${u.hm}_${ui}`} className="popup-spec-pill" style={{ borderColor: color }}>
+                            <strong style={{ color }}>{u.svcNo}</strong> · <strong>{u.hm}</strong> · {u.nextDay ? (isZh ? '明日始發' : 'Next Day') : (isZh ? `${u.eta}分後` : `in ${u.eta}m`)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -1272,6 +1377,286 @@ export default function PoiDetailDrawer({
                 style={{ textDecoration: 'none' }}
               >
                 <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+              </a>
+            </div>
+          </div>
+        )}
+
+        {poi.category === 'shopping_malls' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 7 }}>
+              <span style={{ background: '#db2777', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
+                🛍️ {poi.subType}
+              </span>
+              {poi.brand && poi.brand !== '地方商場/百貨' && (
+                <span className="popup-spec-pill">{poi.brand}</span>
+              )}
+              {poi.levels > 0 && (
+                <span className="popup-spec-pill">🏢 {poi.levels}{isZh ? ' 層樓' : ' Floors'}</span>
+              )}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {poi.isTaxFree && <span className="popup-spec-pill">🛂 {isZh ? 'Tax-Free 免稅店' : 'Tax-Free'}</span>}
+              {poi.hasFoodCourt && <span className="popup-spec-pill">🍽 {isZh ? '美食街 / 餐廳 / 超市' : 'Food & Market'}</span>}
+              {poi.hasToilets && <span className="popup-spec-pill">🚻 {isZh ? '館內洗手間' : 'Restrooms'}</span>}
+              {poi.hasParking && <span className="popup-spec-pill">🅿 {isZh ? '大型停車場' : 'Parking'}</span>}
+              {poi.hasWifi && <span className="popup-spec-pill">📶 Free Wi-Fi</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙設施' : 'Wheelchair'}</span>}
+              {poi.hasCardIc && <span className="popup-spec-pill">💳 {isZh ? '信用卡 / IC卡支付' : 'Card / IC Pay'}</span>}
+              {poi.isLateOr24h && <span className="popup-spec-pill">🌙 {isZh ? '24H / 深夜營業' : 'Late / 24H'}</span>}
+            </div>
+            {(poi.hours || poi.phone) && (
+              <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8, lineHeight: 1.55 }}>
+                {poi.hours && <div>🕐 {isZh ? '營業時間：' : 'Hours: '}{poi.hours}</div>}
+                {poi.phone && (
+                  <div>
+                    📞 {isZh ? '服務電話：' : 'Tel: '}
+                    <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700 }}>{poi.phone}</a>
+                  </div>
+                )}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartJourneyToPoi?.(poi, 'dest')}>
+                🧭 {isZh ? '乘換案內設為目的地' : 'Set as Destination'}
+              </button>
+              {poi.website && (
+                <a href={poi.website} target="_blank" rel="noopener noreferrer" className="btn btn-sm" style={{ textDecoration: 'none' }}>
+                  <ExternalLink size={12} /> {isZh ? '官方網站' : 'Website'}
+                </a>
+              )}
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${poi.zh} ${poi.lat},${poi.lng}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MapPin size={12} /> Google Maps
+              </a>
+            </div>
+          </div>
+        )}
+
+        {poi.category === 'hotels_stays' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 7 }}>
+              <span style={{ background: '#4f46e5', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
+                🏨 {poi.subType}
+              </span>
+              {poi.stars > 0 && (
+                <span className="popup-spec-pill" style={{ color: '#d97706', borderColor: '#fde68a' }}>
+                  {'★'.repeat(poi.stars)} ({poi.stars}{isZh ? '星級' : '★'})
+                </span>
+              )}
+              {poi.brand && poi.brand !== '獨立酒店/旅館' && (
+                <span className="popup-spec-pill">{poi.brand}</span>
+              )}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {poi.hasOnsenBath && <span className="popup-spec-pill">♨ {isZh ? '溫泉 / 大浴場' : 'Onsen / Public Bath'}</span>}
+              {poi.hasWifi && <span className="popup-spec-pill">📶 {isZh ? '免費 Wi-Fi' : 'Free Wi-Fi'}</span>}
+              {poi.hasRestaurant && <span className="popup-spec-pill">🍳 {isZh ? '附設餐廳 / 早餐' : 'Restaurant / Breakfast'}</span>}
+              {poi.has24hDesk && <span className="popup-spec-pill">🛎 {isZh ? '24H 櫃檯' : '24H Front Desk'}</span>}
+              {poi.isNonSmoking && <span className="popup-spec-pill">🚭 {isZh ? '禁菸房備有' : 'Non-Smoking'}</span>}
+              {poi.hasParking && <span className="popup-spec-pill">🅿 {isZh ? '停車場' : 'Parking'}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙房/通道' : 'Wheelchair'}</span>}
+              {poi.hasCardIc && <span className="popup-spec-pill">💳 {isZh ? '信用卡 / 電子支付' : 'Card Accepted'}</span>}
+            </div>
+            {poi.phone && (
+              <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8 }}>
+                📞 {isZh ? '預約/詢問電話：' : 'Tel: '}
+                <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700 }}>{poi.phone}</a>
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartJourneyToPoi?.(poi, 'dest')}>
+                🧭 {isZh ? '乘換案內設為目的地' : 'Set as Destination'}
+              </button>
+              {poi.website && (
+                <a href={poi.website} target="_blank" rel="noopener noreferrer" className="btn btn-sm" style={{ textDecoration: 'none' }}>
+                  <ExternalLink size={12} /> {isZh ? '飯店官網' : 'Official Site'}
+                </a>
+              )}
+              <a
+                href={`https://www.google.com/travel/hotels?q=${encodeURIComponent(poi.zh)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                🏨 Google Hotels
+              </a>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${poi.zh} ${poi.lat},${poi.lng}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MapPin size={12} /> Maps
+              </a>
+            </div>
+          </div>
+        )}
+
+        {poi.category === 'convenience_stores' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 7 }}>
+              <span style={{ background: '#16a34a', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
+                🏪 {poi.brand}
+              </span>
+              {poi.is24h && <span className="popup-spec-pill">🕐 24H 全天候</span>}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {poi.hasAtm && <span className="popup-spec-pill">🏧 {isZh ? '銀行 ATM (支援海外提款)' : 'ATM'}</span>}
+              {poi.hasToilets && <span className="popup-spec-pill">🚻 {isZh ? '免費廁所' : 'Restroom'}</span>}
+              {poi.hasEatIn && <span className="popup-spec-pill">🪑 {isZh ? 'イートイン內用座' : 'Eat-in Seat'}</span>}
+              {poi.hasCardIc && <span className="popup-spec-pill">💳 {isZh ? 'Suica/PASMO・PayPay・卡' : 'IC / QR / Card'}</span>}
+              {poi.hasWifi && <span className="popup-spec-pill">📶 Wi-Fi</span>}
+              {poi.hasParking && <span className="popup-spec-pill">🅿 {isZh ? '停車場' : 'Parking'}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙' : 'Wheelchair'}</span>}
+            </div>
+            {poi.hours && <div style={{ fontSize: 11.2, color: '#475569', marginTop: 7 }}>🕐 {poi.hours}</div>}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartJourneyToPoi?.(poi, 'dest')}>
+                🧭 {isZh ? '乘換案內設為目的地' : 'Set as Destination'}
+              </button>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${poi.zh} ${poi.lat},${poi.lng}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+              </a>
+            </div>
+          </div>
+        )}
+
+        {(poi.category === 'restaurants_dining' || poi.category === 'cafes_sweets') && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 7 }}>
+              <span
+                style={{
+                  background: poi.category === 'cafes_sweets' ? '#b45309' : '#ea580c',
+                  color: '#fff',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                }}
+              >
+                {poi.category === 'cafes_sweets' ? `☕ ${poi.subType}` : `🍽️ ${poi.cuisine || poi.subType}`}
+              </span>
+              {poi.subType && poi.cuisine && poi.subType !== poi.cuisine && (
+                <span className="popup-spec-pill">{poi.subType}</span>
+              )}
+              {poi.brand && <span className="popup-spec-pill">{poi.brand}</span>}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {(poi.isLateOr24h || poi.isEarlyOr24h) && (
+                <span className="popup-spec-pill">🌙 {poi.category === 'cafes_sweets' ? (isZh ? '早鳥/全天營業' : 'Early / 24H') : (isZh ? '24H / 深夜營業' : 'Late / 24H')}</span>
+              )}
+              {poi.hasSeating && <span className="popup-spec-pill">☕ {isZh ? '內用座位' : 'Dine-In'}</span>}
+              {poi.hasTakeaway && <span className="popup-spec-pill">🥡 {isZh ? '提供外帶' : 'Takeaway'}</span>}
+              {poi.hasDelivery && <span className="popup-spec-pill">🛵 {isZh ? '外送服務' : 'Delivery'}</span>}
+              {poi.hasOutdoor && <span className="popup-spec-pill">🌿 {isZh ? '露天座位' : 'Outdoor Patio'}</span>}
+              {poi.isNonSmoking && <span className="popup-spec-pill">🚭 {isZh ? '全席禁菸' : 'Non-Smoking'}</span>}
+              {poi.hasCardIc && <span className="popup-spec-pill">💳 {isZh ? '刷卡 / 交通系IC / QR' : 'Card / IC Pay'}</span>}
+              {poi.hasWifi && <span className="popup-spec-pill">📶 Wi-Fi</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙' : 'Wheelchair'}</span>}
+              {poi.hasVeg && <span className="popup-spec-pill">🥗 {isZh ? '素食選項' : 'Vegetarian'}</span>}
+            </div>
+            {(poi.hours || poi.phone) && (
+              <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8, lineHeight: 1.55 }}>
+                {poi.hours && <div>🕐 {isZh ? '營業時間：' : 'Hours: '}{poi.hours}</div>}
+                {poi.phone && (
+                  <div>
+                    📞 {isZh ? '訂位/電話：' : 'Tel: '}
+                    <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700 }}>{poi.phone}</a>
+                  </div>
+                )}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartJourneyToPoi?.(poi, 'dest')}>
+                🧭 {isZh ? '乘換案內設為目的地' : 'Set as Destination'}
+              </button>
+              <a
+                href={`https://tabelog.com/rstLst/?vs=1&sk=${encodeURIComponent(poi.zh)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                🍜 {isZh ? 'Tabelog 食べログ 評分' : 'Tabelog Reviews'}
+              </a>
+              {poi.website && (
+                <a href={poi.website} target="_blank" rel="noopener noreferrer" className="btn btn-sm" style={{ textDecoration: 'none' }}>
+                  <ExternalLink size={12} /> {isZh ? '官網' : 'Website'}
+                </a>
+              )}
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${poi.zh} ${poi.lat},${poi.lng}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MapPin size={12} /> Google Maps
+              </a>
+            </div>
+          </div>
+        )}
+
+        {poi.category === 'supermarkets_drugs' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 7 }}>
+              <span style={{ background: '#0284c7', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
+                🛒 {poi.subType}
+              </span>
+              {poi.brand && <span className="popup-spec-pill">{poi.brand}</span>}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {poi.isTaxFree && <span className="popup-spec-pill">🛂 {isZh ? '免稅 Tax-Free 對應' : 'Tax-Free'}</span>}
+              {poi.hasDispensing && <span className="popup-spec-pill">💊 {isZh ? '調劑處方藥局' : 'Dispensing Pharmacy'}</span>}
+              {poi.hasCardIc && <span className="popup-spec-pill">💳 {isZh ? '刷卡 / Suica / 電子支付' : 'Card / IC Pay'}</span>}
+              {poi.hasParking && <span className="popup-spec-pill">🅿 {isZh ? '停車場' : 'Parking'}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙通道' : 'Wheelchair'}</span>}
+              {poi.isLateOr24h && <span className="popup-spec-pill">🌙 {isZh ? '深夜 / 24H 營業' : 'Late / 24H'}</span>}
+              {poi.hasToilets && <span className="popup-spec-pill">🚻 {isZh ? '店內廁所 / 熟食' : 'Restroom / Deli'}</span>}
+              {poi.hasWifi && <span className="popup-spec-pill">📶 Wi-Fi</span>}
+            </div>
+            {(poi.hours || poi.phone) && (
+              <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8, lineHeight: 1.55 }}>
+                {poi.hours && <div>🕐 {isZh ? '營業時間：' : 'Hours: '}{poi.hours}</div>}
+                {poi.phone && (
+                  <div>
+                    📞 {isZh ? '聯絡電話：' : 'Tel: '}
+                    <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700 }}>{poi.phone}</a>
+                  </div>
+                )}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartJourneyToPoi?.(poi, 'dest')}>
+                🧭 {isZh ? '乘換案內設為目的地' : 'Set as Destination'}
+              </button>
+              {poi.website && (
+                <a href={poi.website} target="_blank" rel="noopener noreferrer" className="btn btn-sm" style={{ textDecoration: 'none' }}>
+                  <ExternalLink size={12} /> {isZh ? '官方網站' : 'Website'}
+                </a>
+              )}
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${poi.zh} ${poi.lat},${poi.lng}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MapPin size={12} /> Google Maps
               </a>
             </div>
           </div>

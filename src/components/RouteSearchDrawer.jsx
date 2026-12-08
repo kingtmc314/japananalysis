@@ -1,9 +1,16 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Compass, MapPin, Plane, Search, Ship, TrainFront, X } from 'lucide-react';
+import { AlertTriangle, Bus, Compass, MapPin, Plane, Search, Ship, TrainFront, X } from 'lucide-react';
 import { ALL_JP_EXPRESSWAYS } from '../data/expresswaysData';
 import { JP_LIMITED_EXPRESS } from '../data/jpExtendedData';
 import { ALL_JP_AIRPORTS, JP_FERRIES } from '../data/jpPoisData';
+import {
+  JP_CITY_WATER_TRANSIT,
+  JP_DOMESTIC_FLIGHTS,
+  JP_HIGHWAY_BUSES,
+  buildGeodesicArc,
+} from '../data/jpTransitModesData';
 import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATIONS, URBAN_RAIL_LINES } from '../data/shinkansenData';
+import { getContrastTextColor, resolveOfficialLineColor } from '../utils/jpRailTimetable';
 
 export default function RouteSearchDrawer({
   lang,
@@ -18,7 +25,7 @@ export default function RouteSearchDrawer({
 }) {
   const isZh = lang === 'zh';
   const [query, setQuery] = useState('');
-  const [mode, setMode] = useState('all'); // 'all' | 'all_rail' | 'shinkansen' | 'rail' | 'expressway' | 'ferry' | 'airport'
+  const [mode, setMode] = useState('all'); // 'all' | 'all_rail' | 'lrt_tram' | 'mono_other' | 'cable_ropeway' | 'shinkansen' | 'rail' | 'bus_air_sea' | 'expressway' | 'airport'
 
   const railAlerts = useMemo(() => cityLive?.railAlerts || [], [cityLive?.railAlerts]);
 
@@ -67,6 +74,48 @@ export default function RouteSearchDrawer({
       });
     });
 
+    JP_HIGHWAY_BUSES.forEach((b) => {
+      out.push({
+        id: `hbus_${b.id}`,
+        mode: 'bus_air_sea',
+        subMode: 'highway_buses',
+        badge: '高速巴士',
+        color: b.color || '#ea580c',
+        zh: b.zh,
+        en: b.en,
+        sub: `${b.operator} · ${b.durationMin ? `${b.durationMin}分` : ''} · ¥${(b.fareJpy || 0).toLocaleString()}`,
+        raw: b,
+      });
+    });
+
+    JP_DOMESTIC_FLIGHTS.forEach((f) => {
+      out.push({
+        id: `flt_${f.id}`,
+        mode: 'bus_air_sea',
+        subMode: 'domestic_flights',
+        badge: `${f.fromIata}→${f.toIata}`,
+        color: f.color || '#0284c7',
+        zh: f.zh,
+        en: f.en,
+        sub: `${f.airlines} · 每日${f.dailyFlights}班 · ¥${(f.fareJpy || 0).toLocaleString()}`,
+        raw: f,
+      });
+    });
+
+    JP_CITY_WATER_TRANSIT.forEach((w) => {
+      out.push({
+        id: `cw_${w.id}`,
+        mode: 'bus_air_sea',
+        subMode: 'city_water_transit',
+        badge: w.subMode === 'water_bus' ? '水上巴士' : '觀光巴士',
+        color: w.color || '#0d9488',
+        zh: w.zh,
+        en: w.en,
+        sub: `${w.operator} · ${w.durationMin ? `${w.durationMin}分` : ''} · ¥${(w.fareJpy || 0).toLocaleString()}`,
+        raw: w,
+      });
+    });
+
     ALL_JP_EXPRESSWAYS.forEach((ex) => {
       out.push({
         id: `exp_${ex.id}`,
@@ -83,7 +132,8 @@ export default function RouteSearchDrawer({
     JP_FERRIES.forEach((f) => {
       out.push({
         id: `fer_${f.id}`,
-        mode: 'ferry',
+        mode: 'bus_air_sea',
+        subMode: 'ferries',
         badge: '渡輪',
         color: '#0284c7',
         zh: f.zh,
@@ -106,25 +156,40 @@ export default function RouteSearchDrawer({
       });
     });
 
-    if (allRailwaysData?.lines && (mode === 'all_rail' || q)) {
+    const isSpecialPill = mode === 'lrt_tram' || mode === 'mono_other' || mode === 'cable_ropeway';
+    if (allRailwaysData?.lines && (mode === 'all_rail' || isSpecialPill || q)) {
       allRailwaysData.lines.forEach((ln) => {
+        const railMode =
+          ln.c === 'lrt_tram' || ln.c === 'tram_mono'
+            ? 'lrt_tram'
+            : ln.c === 'mono_other'
+            ? 'mono_other'
+            : ln.c === 'cable_ropeway'
+            ? 'cable_ropeway'
+            : 'all_rail';
         out.push({
           id: ln.id,
           mode: 'all_rail',
+          railSubCat: railMode,
           badge: ln.o?.replace(/(旅客鉄道|電気鉄道|電鉄|鉄道)$/, '') || ln.c,
-          color: ln.col || '#15803d',
+          color: resolveOfficialLineColor(ln.n, ln.col, ln.c),
           zh: ln.n,
           en: `${ln.n} (${ln.o})`,
           sub: `${ln.o} · ${ln.st}站 · ${ln.km}km`,
+          alias: ln.alias || '',
           raw: ln,
         });
       });
     }
 
     return out.filter((it) => {
-      if (mode !== 'all' && it.mode !== mode) return false;
+      if (mode === 'lrt_tram' || mode === 'mono_other' || mode === 'cable_ropeway') {
+        if (it.railSubCat !== mode) return false;
+      } else if (mode !== 'all' && it.mode !== mode) {
+        return false;
+      }
       if (!q) return true;
-      return `${it.zh} ${it.en} ${it.sub} ${it.badge}`.toLowerCase().includes(q);
+      return `${it.zh} ${it.en} ${it.sub} ${it.badge} ${it.alias || ''}`.toLowerCase().includes(q);
     });
   }, [query, mode, railAlerts, allRailwaysData]);
 
@@ -149,9 +214,30 @@ export default function RouteSearchDrawer({
         lineObj: it.raw,
       });
     } else if (it.mode === 'all_rail') {
-      onFocusRouteLine?.({ segments: it.raw.s, color: it.raw.col, layerKey: 'all_railways', lineName: it.raw.n, lineObj: it.raw });
+      const layerKey =
+        it.raw.c === 'lrt_tram' || it.raw.c === 'tram_mono'
+          ? 'lrt_tram'
+          : it.raw.c === 'mono_other'
+          ? 'monorail_agt'
+          : it.raw.c === 'cable_ropeway'
+          ? 'cable_lrt_other'
+          : 'all_railways';
+      onFocusRouteLine?.({ segments: it.raw.s, color: it.color, layerKey, lineName: it.raw.n, lineObj: it.raw });
     } else if (it.mode === 'expressway') {
       onFocusPoi?.({ ...it.raw, category: 'expressways' }, 'expressways');
+    } else if (it.mode === 'bus_air_sea') {
+      if (it.subMode === 'domestic_flights') {
+        const arc = buildGeodesicArc(it.raw.fromCoords, it.raw.toCoords, 24);
+        const mid = arc[Math.floor(arc.length / 2)] || it.raw.fromCoords;
+        onFocusPoi?.(
+          { ...it.raw, category: 'domestic_flights', lat: mid[0], lng: mid[1], track: arc },
+          'domestic_flights'
+        );
+      } else {
+        const coords = it.raw.coords || [];
+        const mid = coords[Math.floor(coords.length / 2)] || [35.68, 139.77];
+        onFocusPoi?.({ ...it.raw, category: it.subMode, lat: mid[0], lng: mid[1] }, it.subMode);
+      }
     } else if (it.mode === 'ferry') {
       const mid = it.raw.coords[Math.floor(it.raw.coords.length / 2)];
       onFocusPoi?.({ ...it.raw, category: 'ferries', lat: mid[0], lng: mid[1] }, 'ferries');
@@ -167,7 +253,7 @@ export default function RouteSearchDrawer({
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0b5cab', fontWeight: 700 }}>
             <Search size={13} />
-            {isZh ? '全日本交通路線總搜尋 (全鐵路/新幹線/高速/渡輪/空港)' : 'Search All Japan Transit Corridors'}
+            {isZh ? '全日本交通路線總搜尋 (全鐵路/輕軌/單軌/巴士/渡輪/空港)' : 'Search All Japan Transit Corridors'}
           </span>
           <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
             <X size={14} />
@@ -176,8 +262,8 @@ export default function RouteSearchDrawer({
 
         <h2 className="inspector-title" style={{ fontSize: 16 }}>
           {isZh
-            ? `🔍 ${allRailwaysData?.lines?.length ? `全日本 ${allRailwaysData.lines.length + 127} 條` : '全日本'}鐵路・高速・海空幹線檢索`
-            : `🔍 Japan ${allRailwaysData?.lines?.length ? `${allRailwaysData.lines.length + 127} ` : ''}Rail & Corridor Search`}
+            ? `🔍 ${allRailwaysData?.lines?.length ? `全日本 ${allRailwaysData.lines.length + 173} 條` : '全日本'}鐵路・輕軌・海陸空檢索`
+            : `🔍 Japan ${allRailwaysData?.lines?.length ? `${allRailwaysData.lines.length + 173} ` : ''}Rail & Corridor Search`}
         </h2>
 
         <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
@@ -188,7 +274,7 @@ export default function RouteSearchDrawer({
               className="search-input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={isZh ? '搜尋山手線、小田急、銀座線、東名高速、羽田…' : 'Search Yamanote, Odakyu, Ginza, E1, HND…'}
+              placeholder={isZh ? '搜尋山手線、札幌市電、リニモ、江ノ電、嵐電、東名高速…' : 'Search Yamanote, Linimo, Enoden, E1, HND…'}
             />
           </div>
           <button type="button" className="btn btn-primary btn-sm" onClick={onOpenJourneyPlanner}>
@@ -200,10 +286,13 @@ export default function RouteSearchDrawer({
           {[
             { id: 'all', zh: '全部', en: 'All' },
             { id: 'all_rail', zh: `全部鐵路(${allRailwaysData?.lines?.length || '全線'})`, en: `All Rail (${allRailwaysData?.lines?.length || 'All'})` },
+            { id: 'lrt_tram', zh: '🚊 輕軌/市電', en: 'LRT/Tram' },
+            { id: 'mono_other', zh: '🚝 單軌/AGT', en: 'Monorail/AGT' },
+            { id: 'cable_ropeway', zh: '🚡 纜車', en: 'Cableway' },
             { id: 'shinkansen', zh: '新幹線(10)', en: 'Shinkansen' },
             { id: 'rail', zh: '特急/環線(15)', en: 'Express/Metro' },
+            { id: 'bus_air_sea', zh: '🚌 巴士/船/機', en: 'Bus/Sea/Air' },
             { id: 'expressway', zh: '高速/橋隧(55)', en: 'Expressways' },
-            { id: 'ferry', zh: '渡輪(12)', en: 'Ferries' },
             { id: 'airport', zh: '空港(45)', en: 'Airports' },
           ].map((m) => (
             <button
@@ -229,7 +318,16 @@ export default function RouteSearchDrawer({
           {items.slice(0, 80).map((it) => (
             <div key={it.id} className="stat-card" style={{ padding: '8px 10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                <span style={{ background: it.color, color: '#fff', fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 4 }}>
+                <span
+                  style={{
+                    background: it.color,
+                    color: getContrastTextColor(it.color),
+                    fontSize: 10,
+                    fontWeight: 800,
+                    padding: '1px 6px',
+                    borderRadius: 4,
+                  }}
+                >
                   {it.badge}
                 </span>
                 {it.alert && (
@@ -244,7 +342,17 @@ export default function RouteSearchDrawer({
               <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{it.sub}</div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 5 }}>
                 <button type="button" className="btn btn-sm" style={{ padding: '2px 7px', fontSize: 10.5 }} onClick={() => handleSelectItem(it)}>
-                  {it.mode === 'ferry' ? <Ship size={10} /> : it.mode === 'airport' ? <Plane size={10} /> : it.mode === 'shinkansen' || it.mode === 'rail' || it.mode === 'all_rail' ? <TrainFront size={10} /> : <MapPin size={10} />}
+                  {it.subMode === 'ferries' ? (
+                    <Ship size={10} />
+                  ) : it.mode === 'airport' || it.subMode === 'domestic_flights' ? (
+                    <Plane size={10} />
+                  ) : it.mode === 'bus_air_sea' ? (
+                    <Bus size={10} />
+                  ) : it.mode === 'shinkansen' || it.mode === 'rail' || it.mode === 'all_rail' ? (
+                    <TrainFront size={10} />
+                  ) : (
+                    <MapPin size={10} />
+                  )}
                   <span>{isZh ? '地圖顯示' : 'Show on Map'}</span>
                 </button>
               </div>

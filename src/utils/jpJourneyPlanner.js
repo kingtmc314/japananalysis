@@ -377,7 +377,7 @@ function findOsmRailRoute(graph, origin, dest, options = {}) {
   if (!starts.length || !ends.length) return null;
 
   const endMap = new Map(ends.map((e) => [e.idx, e]));
-  const { sortBy = 'fast', walkSpeed = 'normal' } = options;
+  const { sortBy = 'fast', walkSpeed = 'normal', allowLrtCable = true } = options;
   const xferPenalty = sortBy === 'easy' ? 18 : 6.5;
   const walkMul = walkSpeed === 'fast' ? 0.78 : walkSpeed === 'slow' ? 1.35 : 1.0;
 
@@ -414,6 +414,13 @@ function findOsmRailRoute(graph, origin, dest, options = {}) {
     }
 
     for (const edge of graph.adj[cur.u]) {
+      if (
+        !allowLrtCable &&
+        !edge.isTransfer &&
+        (edge.cat === 'lrt_tram' || edge.cat === 'mono_other' || edge.cat === 'cable_ropeway')
+      ) {
+        continue;
+      }
       const dur = edge.isTransfer ? edge.mins * walkMul : edge.mins;
       const xfer = cur.line && edge.lineName !== cur.line && !edge.isTransfer ? xferPenalty : 0;
       const nxtW = cur.w + dur + xfer;
@@ -699,6 +706,7 @@ function buildCoreOptions(origin, dest, options = {}) {
     nozomi: true,
     limitedExpress: true,
     localRail: true,
+    lrtCable: true,
     bus: true,
     flight: true,
     ferry: true,
@@ -866,7 +874,12 @@ function buildCoreOptions(origin, dest, options = {}) {
     let localOpt = null;
     if (allStationsData?.s?.length && directKm <= 260) {
       const graph = getOsmRailGraph(allStationsData, allRailwaysData);
-      localOpt = findOsmRailRoute(graph, origin, dest, { sortBy, walkSpeed, fareType });
+      localOpt = findOsmRailRoute(graph, origin, dest, {
+        sortBy,
+        walkSpeed,
+        fareType,
+        allowLrtCable: modes.lrtCable,
+      });
     }
     if (!localOpt && directKm >= 25 && directKm <= 650) {
       // Fallback conventional JR Rapid/Express corridor estimate

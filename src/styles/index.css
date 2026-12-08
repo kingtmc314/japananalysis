@@ -4984,3 +4984,250 @@ select {
   border-color: #0284c7;
   background: #f0f9ff;
 }
+
+/* v2.5.0 Direction Grouping & Filter Pills */
+.tt-dir-filter-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  padding: 5px 2px 7px;
+  margin-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.tt-dir-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-med);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 10.6px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.tt-dir-chip:hover {
+  border-color: #0b5cab;
+  background: #eff6ff;
+}
+
+.tt-dir-chip.active {
+  border-color: #0f172a;
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.tt-dir-subhdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.6px;
+  font-weight: 800;
+  color: #1e293b;
+  background: #f1f5f9;
+  border-radius: 5px;
+  padding: 3px 8px;
+  margin: 4px 0 3px;
+}
+
+.tt-dir-group-card {
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+  margin-bottom: 7px;
+}
+
+.tt-dir-group-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #f8fafc;
+  border-left: 4px solid #0b5cab;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.popup-tt-dir-hdr {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #1e293b;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px dashed #e2e8f0;
+  padding: 3px 6px;
+  margin-top: 3px;
+}
+
+/* v2.5.0 Special / Extra / Coupled / Tourist / Through / Short-Turn Badges */
+.tt-special-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9.2px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+
+.tt-special-tag.tag-extra {
+  background: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.tt-special-tag.tag-special {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.tt-special-tag.tag-coupled {
+  background: #f5f3ff;
+  color: #7c3aed;
+  border-color: #ddd6fe;
+}
+
+.tt-special-tag.tag-tourist {
+  background: #fdf2f8;
+  color: #db2777;
+  border-color: #fbcfe8;
+}
+
+.tt-special-tag.tag-through {
+  background: #ecfeff;
+  color: #0e7490;
+  border-color: #a5f3fc;
+}
+
+.tt-special-tag.tag-short {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.tt-dir-termini-pill {
+  font-size: 10px;
+  font-weight: 700;
+  color: #475569;
+  background: #f1f5f9;
+  border-top: 1px dashed var(--border-light);
+  padding: 3px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tt-special-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 4px 0 5px;
+  flex-wrap: wrap;
+}
+
+/* Floating Live Vehicle Lock-On Tracking HUD */
+.live-track-hud {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 650;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  border: 1px solid #93c5fd;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+  max-width: min(500px, calc(100% - 20px));
+  width: max-content;
+}
+
+.live-track-hud-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.live-track-hud-badge {
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.live-track-hud-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.live-track-hud-title {
+  font-size: 11.8px;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+}
+
+.live-track-hud-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+}
+
+.live-track-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .live-track-hud {
+    bottom: 24px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 7px 10px;
+    max-width: calc(100% - 16px);
+  }
+  .live-track-hud-title,
+  .live-track-hud-sub {
+    max-width: 240px;
+  }
+  .live-track-hud-actions {
+    justify-content: flex-end;
+  }
+}

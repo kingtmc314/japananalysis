@@ -128,7 +128,13 @@ export function LineRouteDiagram({
 }
 
 function formatDirAndDest(dep, isZh) {
-  const dest = dep.destination || '';
+  const baseDest = dep.destination || '';
+  const through = dep.throughDest || '';
+  const dest = through
+    ? (through.includes('直通') || through.includes('連結') || through.startsWith(baseDest))
+      ? through
+      : `${baseDest} (${through}直通)`
+    : baseDest;
   const dirZh = dep.directionLabelZh || '';
   const dirEn = dep.directionLabelEn || '';
   if (!isZh) {
@@ -138,7 +144,7 @@ function formatDirAndDest(dep, isZh) {
     return dest ? `For ${dest}` : dirEn || 'Bound';
   }
   const destTerm = dest
-    ? /(方面|方向|外回り|内回り|）)$/.test(dest)
+    ? /(方面|方向|外回り|内回り|）|\)|直通|行)$/.test(dest)
       ? dest
       : `${dest}行`
     : '';
@@ -175,11 +181,18 @@ export default function TrainTimetableBoard({
   formatLineTab,
   children,
 }) {
-  const [allViewMode, setAllViewMode] = useState('time'); // 'time' | 'grouped'
+  const [allViewMode, setAllViewMode] = useState('time'); // 'time' | 'grouped' | 'direction'
+  const [dirFilterSel, setDirFilterSel] = useState({ key: resetKey, dirKey: 'ALL' });
+  const [singleAllDirsSel, setSingleAllDirsSel] = useState({ key: resetKey, active: false });
+  const [onlySpecialSel, setOnlySpecialSel] = useState({ key: resetKey, active: false });
   const [expandedSel, setExpandedSel] = useState({ key: resetKey, rowKey: null });
   const [showPass, setShowPass] = useState(true);
   const [beforeSel, setBeforeSel] = useState({ key: resetKey, rowKey: null });
 
+  const activeDirFilter = dirFilterSel.key === resetKey ? dirFilterSel.dirKey : 'ALL';
+  const singleAllDirs = singleAllDirsSel.key === resetKey ? singleAllDirsSel.active : false;
+  const onlySpecial = onlySpecialSel.key === resetKey ? onlySpecialSel.active : false;
+  const isSpecialDep = (d) => Boolean(d?.isSpecial || d?.isShortTurn || d?.throughDest || d?.specialTag);
   const expandedRowKey = expandedSel.key === resetKey ? expandedSel.rowKey : null;
   const showBeforeRowKey = beforeSel.key === resetKey ? beforeSel.rowKey : null;
 
@@ -272,6 +285,11 @@ export default function TrainTimetableBoard({
               {dep.service}
             </span>
             {dep.trainNo && <span className="tt-train-no num">{dep.trainNo}</span>}
+            {dep.specialTag && (
+              <span className={`tt-special-tag tag-${dep.specialKind || 'extra'}`}>
+                {dep.specialTag}
+              </span>
+            )}
             <span className="tt-top-right">
               <span className={`tt-eta num ${(isSusp || isDel) && !dep.isNextDay ? 'delayed' : ''}`}>
                 {etaLabel}
@@ -520,119 +538,292 @@ export default function TrainTimetableBoard({
         </div>
       )}
 
-      {inAllMode && (
-        <>
-          <div className="tt-mode-bar">
-            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className={`tt-tab-btn ${allViewMode === 'time' ? 'active' : ''}`}
-                onClick={() => setAllViewMode('time')}
-              >
-                {isZh ? `⏱ 依時間總覽 (${unifiedDepartures.length})` : `⏱ By Time (${unifiedDepartures.length})`}
-              </button>
-              <button
-                type="button"
-                className={`tt-tab-btn ${allViewMode === 'grouped' ? 'active' : ''}`}
-                onClick={() => setAllViewMode('grouped')}
-              >
-                {isZh ? `🚆 按路線分組 (${lines.length})` : `🚆 By Line (${lines.length})`}
-              </button>
-            </div>
-            <span className="tt-mode-hint">
-              {isZh ? '路線・方向・車次・時間・番線' : 'Line · Dir · Train · Time · Plat'}
-            </span>
-          </div>
+      {inAllMode && (() => {
+        const cmpDeps = (a, b) => {
+          const na = a.isNextDay ? 1 : 0;
+          const nb = b.isNextDay ? 1 : 0;
+          if (na !== nb) return na - nb;
+          return (a.waitMin ?? a.depMin ?? 9999) - (b.waitMin ?? b.depMin ?? 9999);
+        };
+        const baseUnified = onlySpecial ? unifiedDepartures.filter(isSpecialDep) : unifiedDepartures;
+        const hasAnySpecialAll = unifiedDepartures.some(isSpecialDep) || lines.some((ln) => (ln.directions || []).some((d) => (d.departures || []).some(isSpecialDep)));
+        const dirCards = [];
+        lines.forEach((ln) => {
+          const lnKey = ln.code || ln.lineName;
+          const lnTxt = ln.textColor || getContrastTextColor(ln.color);
+          (ln.directions || []).forEach((dir) => {
+            const rawDeps = (dir.departures || []).map((d, dIdx) => ({
+              ...d,
+              dirId: dir.dirId,
+              dirLabelZh: d.dirLabelZh || dir.labelZh,
+              dirLabelEn: d.dirLabelEn || dir.labelEn,
+              dIdx,
+              lineKey: lnKey,
+              lineName: ln.lineName,
+              lineShort: ln.code ? ln.lineName.replace('新幹線', '新') : ln.lineName,
+              lineColor: ln.color,
+              lineTextColor: lnTxt,
+              alertStatus: ln.alertStatus,
+              lineRef: ln,
+            }));
+            if (!rawDeps.length) return;
+            const terminiSet = [];
+            rawDeps.forEach((d) => {
+              const t = d.throughDest ? d.throughDest : d.destination;
+              if (t && !terminiSet.includes(t)) terminiSet.push(t);
+            });
+            const dDeps = onlySpecial ? rawDeps.filter(isSpecialDep) : rawDeps;
+            if (!dDeps.length) return;
+            dDeps.sort(cmpDeps);
+            const key = `${lnKey}__${dir.dirId || dir.labelZh || dir.destination}`;
+            const rawLabel = isZh
+              ? dir.labelZh || `往 ${dir.destination}`
+              : dir.labelEn || `For ${dir.destination}`;
+            const platTxt = dir.platform
+              ? isZh
+                ? `${String(dir.platform).replace(/番線$/, '')}番線`
+                : `P${String(dir.platform).replace(/番線$/, '')}`
+              : '';
+            dirCards.push({
+              key,
+              line: ln,
+              lineKey: lnKey,
+              lineShort: ln.code ? ln.lineName.replace('新幹線', '新') : ln.lineName,
+              color: ln.color || '#0b5cab',
+              txtColor: lnTxt,
+              dirId: dir.dirId,
+              dirLabel: rawLabel,
+              platTxt,
+              terminiSummary: terminiSet.slice(0, 5).join('・'),
+              deps: dDeps,
+            });
+          });
+        });
 
-          {allViewMode === 'time' ? (
-            <div className="tt-unified-scroll">
-              <div className="tt-list">
-                {unifiedDepartures.map((dep, idx) =>
-                  renderDepItem(
-                    dep,
-                    dep.lineRef,
-                    `unified_${dep.lineKey || dep.lineName || 'line'}_${dep.dirId || 'd'}_${idx}`,
-                    true
-                  )
-                )}
+        const dirFilteredUnified =
+          activeDirFilter === 'ALL'
+            ? baseUnified
+            : baseUnified.filter(
+                (dep) => `${dep.lineKey || dep.lineName}__${dep.dirId || dep.dirLabelZh || dep.destination}` === activeDirFilter
+              );
+
+        return (
+          <>
+            <div className="tt-mode-bar">
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`tt-tab-btn ${allViewMode === 'time' ? 'active' : ''}`}
+                  onClick={() => setAllViewMode('time')}
+                >
+                  {isZh ? `⏱ 依時間 (${baseUnified.length})` : `⏱ Time (${baseUnified.length})`}
+                </button>
+                <button
+                  type="button"
+                  className={`tt-tab-btn ${allViewMode === 'grouped' ? 'active' : ''}`}
+                  onClick={() => setAllViewMode('grouped')}
+                >
+                  {isZh ? `🚆 按路線 (${lines.length})` : `🚆 By Line (${lines.length})`}
+                </button>
+                <button
+                  type="button"
+                  className={`tt-tab-btn ${allViewMode === 'direction' ? 'active' : ''}`}
+                  onClick={() => setAllViewMode('direction')}
+                >
+                  {isZh ? `🧭 按方向 (${dirCards.length})` : `🧭 By Dir (${dirCards.length})`}
+                </button>
               </div>
+              {hasAnySpecialAll && (
+                <button
+                  type="button"
+                  className={`tt-dir-chip ${onlySpecial ? 'active' : ''}`}
+                  style={onlySpecial ? { background: '#b45309', borderColor: '#b45309', color: '#ffffff' } : undefined}
+                  onClick={() => setOnlySpecialSel({ key: resetKey, active: !onlySpecial })}
+                >
+                  ★ {isZh ? '僅看特別・臨時/他終點' : 'Special / Alt Termini'}
+                </button>
+              )}
             </div>
-          ) : (
-            <div className="tt-unified-scroll">
-              {lines.map((ln) => {
-                const lnKey = ln.code || ln.lineName;
-                const lnTxt = ln.textColor || getContrastTextColor(ln.color);
-                const groupDeps = [];
-                (ln.directions || []).forEach((dir) => {
-                  (dir.departures || []).slice(0, 2).forEach((d, dIdx) => {
-                    groupDeps.push({
-                      ...d,
-                      dirId: dir.dirId,
-                      dIdx,
-                      lineKey: lnKey,
-                      lineName: ln.lineName,
-                      lineShort: ln.code ? ln.lineName.replace('新幹線', '新') : ln.lineName,
-                      lineColor: ln.color,
-                      lineTextColor: lnTxt,
-                      alertStatus: ln.alertStatus,
-                      lineRef: ln,
-                    });
-                  });
-                });
-                groupDeps.sort((a, b) => {
-                  const na = a.isNextDay ? 1 : 0;
-                  const nb = b.isNextDay ? 1 : 0;
-                  if (na !== nb) return na - nb;
-                  return (a.waitMin ?? a.depMin ?? 9999) - (b.waitMin ?? b.depMin ?? 9999);
-                });
 
-                return (
-                  <div key={lnKey} className="tt-line-group">
-                    <div className="tt-line-group-hdr" style={{ background: ln.color, color: lnTxt }}>
-                      <span className="tt-line-group-title">
-                        <span>{ln.lineName}</span>
-                        {ln.operator && <span className="tt-line-group-op">{ln.operator}</span>}
-                      </span>
+            {allViewMode === 'time' && (
+              <>
+                {dirCards.length >= 2 && (
+                  <div className="tt-dir-filter-strip">
+                    <button
+                      type="button"
+                      className={`tt-dir-chip ${activeDirFilter === 'ALL' ? 'active' : ''}`}
+                      onClick={() => setDirFilterSel({ key: resetKey, dirKey: 'ALL' })}
+                    >
+                      {isZh ? `全方向 (${baseUnified.length})` : `All Dirs (${baseUnified.length})`}
+                    </button>
+                    {dirCards.map((dc) => {
+                      const on = activeDirFilter === dc.key;
+                      const shortDir = dc.dirLabel.replace(/^往\s*/, '').replace(/\s*方面$/, '方面');
+                      return (
+                        <button
+                          key={dc.key}
+                          type="button"
+                          className={`tt-dir-chip ${on ? 'active' : ''}`}
+                          style={on ? { background: dc.color, borderColor: dc.color, color: dc.txtColor } : undefined}
+                          onClick={() => setDirFilterSel({ key: resetKey, dirKey: on ? 'ALL' : dc.key })}
+                          title={`${dc.line.lineName} ${dc.dirLabel}`}
+                        >
+                          {!on && <span className="tt-tab-dot" style={{ background: dc.color }} />}
+                          <span>{dc.lineShort} · {shortDir}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="tt-unified-scroll">
+                  <div className="tt-list">
+                    {dirFilteredUnified.map((dep, idx) =>
+                      renderDepItem(
+                        dep,
+                        dep.lineRef,
+                        `unified_${dep.lineKey || dep.lineName || 'line'}_${dep.dirId || 'd'}_${idx}`,
+                        true
+                      )
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {allViewMode === 'grouped' && (
+              <div className="tt-unified-scroll">
+                {lines.map((ln) => {
+                  const lnKey = ln.code || ln.lineName;
+                  const lnTxt = ln.textColor || getContrastTextColor(ln.color);
+                  const lnDirs = (ln.directions || [])
+                    .map((d) => ({
+                      ...d,
+                      visDeps: onlySpecial ? (d.departures || []).filter(isSpecialDep) : (d.departures || []),
+                    }))
+                    .filter((d) => d.visDeps.length > 0);
+                  if (!lnDirs.length) return null;
+
+                  return (
+                    <div key={lnKey} className="tt-line-group">
+                      <div className="tt-line-group-hdr" style={{ background: ln.color, color: lnTxt }}>
+                        <span className="tt-line-group-title">
+                          <span>{ln.lineName}</span>
+                          {ln.operator && <span className="tt-line-group-op">{ln.operator}</span>}
+                        </span>
+                        <button
+                          type="button"
+                          className="tt-group-more-btn"
+                          style={{ color: lnTxt, borderColor: `${lnTxt}55` }}
+                          onClick={() => onSelectLine?.(ln)}
+                        >
+                          {isZh ? '單線全班次 ›' : 'All ›'}
+                        </button>
+                      </div>
+                      <div className="tt-list">
+                        {lnDirs.map((dir) => {
+                          const dTitle = isZh ? dir.labelZh || `往 ${dir.destination}` : dir.labelEn || `For ${dir.destination}`;
+                          const pNum = dir.platform ? (isZh ? `${String(dir.platform).replace(/番線$/, '')}番線` : `P${String(dir.platform).replace(/番線$/, '')}`) : '';
+                          return (
+                            <div key={`${lnKey}_${dir.dirId}`}>
+                              <div className="tt-dir-subhdr">
+                                <span>▸ {dTitle}</span>
+                                {pNum && <span className="num">{pNum}</span>}
+                              </div>
+                              {dir.visDeps.slice(0, 3).map((d, dIdx) =>
+                                renderDepItem(
+                                  {
+                                    ...d,
+                                    dirId: dir.dirId,
+                                    dirLabelZh: d.dirLabelZh || dir.labelZh,
+                                    dirLabelEn: d.dirLabelEn || dir.labelEn,
+                                    lineKey: lnKey,
+                                    lineName: ln.lineName,
+                                    lineShort: ln.code ? ln.lineName.replace('新幹線', '新') : ln.lineName,
+                                    lineColor: ln.color,
+                                    lineTextColor: lnTxt,
+                                    alertStatus: ln.alertStatus,
+                                    lineRef: ln,
+                                  },
+                                  ln,
+                                  `grp_${lnKey}_${dir.dirId}_${dIdx}`,
+                                  false
+                                )
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {allViewMode === 'direction' && (
+              <div className="tt-unified-scroll">
+                {dirCards.map((dc) => (
+                  <div key={dc.key} className="tt-dir-group-card">
+                    <div className="tt-dir-group-hdr" style={{ borderLeftColor: dc.color }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
+                        <span
+                          className="tt-badge"
+                          style={{ background: dc.color, color: dc.txtColor, fontSize: 10 }}
+                        >
+                          {dc.line.lineName}
+                        </span>
+                        <span style={{ fontWeight: 800, color: '#0f172a', fontSize: 12 }}>
+                          ▸ {dc.dirLabel}
+                        </span>
+                        {dc.platTxt && (
+                          <span className="tt-plat num" style={{ borderColor: dc.color, color: getContrastTextColor(dc.color) === '#0f172a' ? '#334155' : dc.color }}>
+                            {dc.platTxt}
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         className="tt-group-more-btn"
-                        style={{ color: lnTxt, borderColor: `${lnTxt}55` }}
-                        onClick={() => onSelectLine?.(ln)}
+                        style={{ color: '#0b5cab', borderColor: '#bfdbfe', background: '#eff6ff' }}
+                        onClick={() => onSelectLine?.(dc.line)}
                       >
-                        {isZh ? '單線全班次 ›' : 'All ›'}
+                        {isZh ? '單線 ›' : 'Line ›'}
                       </button>
                     </div>
+                    {dc.terminiSummary && (
+                      <div className="tt-dir-termini-pill" title={dc.terminiSummary}>
+                        {isZh ? `終點：${dc.terminiSummary}` : `Termini: ${dc.terminiSummary}`}
+                      </div>
+                    )}
                     <div className="tt-list">
-                      {groupDeps.slice(0, 4).map((dep, idx) =>
+                      {dc.deps.slice(0, 4).map((dep, idx) =>
                         renderDepItem(
                           dep,
-                          ln,
-                          `grp_${lnKey}_${dep.dirId}_${dep.dIdx}_${idx}`,
+                          dc.line,
+                          `dirgrp_${dc.key}_${idx}`,
                           false
                         )
                       )}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </>
-      )}
+                ))}
+              </div>
+            )}
+          </>
+        );
+      })()}
 
-      {!inAllMode && activeLine && (
-        <>
-          {activeLine.directions?.length > 0 && (
-            <div className="tt-dir-tabs">
-              {activeLine.directions.map((dir) => {
-                const active = dir.dirId === activeDir?.dirId;
-                return (
+      {!inAllMode && activeLine && (() => {
+        const hasSingleSpecial = (activeLine.directions || []).some((d) => (d.departures || []).some(isSpecialDep));
+        return (
+          <>
+            {(activeLine.directions?.length > 0 || hasSingleSpecial) && (
+              <div className="tt-dir-tabs">
+                {activeLine.directions?.length >= 2 && (
                   <button
-                    key={dir.dirId}
                     type="button"
-                    className={`tt-tab-btn ${active ? 'active' : ''}`}
+                    className={`tt-tab-btn ${singleAllDirs ? 'active' : ''}`}
                     style={
-                      active
+                      singleAllDirs
                         ? {
                             background: activeLine.color || '#0f172a',
                             borderColor: activeLine.color || '#0f172a',
@@ -640,35 +831,116 @@ export default function TrainTimetableBoard({
                           }
                         : undefined
                     }
-                    onClick={() => onSelectDir?.(dir.dirId)}
+                    onClick={() => setSingleAllDirsSel({ key: resetKey, active: !singleAllDirs })}
                   >
-                    {isZh ? `${dir.labelZh} (${dir.platform}番線)` : `${dir.labelEn} (P${dir.platform})`}
+                    {isZh ? '🧭 全方向分組' : '🧭 All Dirs'}
                   </button>
-                );
-              })}
-            </div>
-          )}
+                )}
+                {(activeLine.directions || []).map((dir) => {
+                  const active = !singleAllDirs && dir.dirId === activeDir?.dirId;
+                  return (
+                    <button
+                      key={dir.dirId}
+                      type="button"
+                      className={`tt-tab-btn ${active ? 'active' : ''}`}
+                      style={
+                        active
+                          ? {
+                              background: activeLine.color || '#0f172a',
+                              borderColor: activeLine.color || '#0f172a',
+                              color: activeLine.textColor || getContrastTextColor(activeLine.color),
+                            }
+                          : undefined
+                      }
+                      onClick={() => {
+                        setSingleAllDirsSel({ key: resetKey, active: false });
+                        onSelectDir?.(dir.dirId);
+                      }}
+                    >
+                      {isZh ? `${dir.labelZh} (${dir.platform}番線)` : `${dir.labelEn} (P${dir.platform})`}
+                    </button>
+                  );
+                })}
+                {hasSingleSpecial && (
+                  <button
+                    type="button"
+                    className={`tt-dir-chip ${onlySpecial ? 'active' : ''}`}
+                    style={onlySpecial ? { background: '#b45309', borderColor: '#b45309', color: '#ffffff' } : undefined}
+                    onClick={() => setOnlySpecialSel({ key: resetKey, active: !onlySpecial })}
+                  >
+                    ★ {isZh ? '僅看特別・臨時/他終點' : 'Special / Alt Termini'}
+                  </button>
+                )}
+              </div>
+            )}
 
-          {activeDir && (
-            <div className="tt-list">
-              {activeDir.departures.map((dep, idx) =>
-                renderDepItem(
-                  {
-                    ...dep,
-                    lineName: dep.lineName || activeLine.lineName,
-                    lineShort: dep.lineShort || (activeLine.code ? activeLine.lineName.replace('新幹線', '新') : activeLine.lineName),
-                    lineColor: dep.lineColor || activeLine.color,
-                    lineTextColor: dep.lineTextColor || activeLine.textColor,
-                  },
-                  activeLine,
-                  `single_${activeLine.code || activeLine.lineName || 'line'}_${activeDir.dirId}_${idx}`,
-                  true
-                )
-              )}
-            </div>
-          )}
-        </>
-      )}
+            {singleAllDirs ? (
+              <div className="tt-unified-scroll">
+                {(activeLine.directions || []).map((dir) => {
+                  const lineCol = activeLine.color || '#0b5cab';
+                  const lineTxt = activeLine.textColor || getContrastTextColor(lineCol);
+                  const dirDeps = onlySpecial ? (dir.departures || []).filter(isSpecialDep) : (dir.departures || []);
+                  if (!dirDeps.length) return null;
+                  return (
+                    <div key={`sall_${dir.dirId}`} className="tt-dir-group-card">
+                      <div className="tt-dir-group-hdr" style={{ borderLeftColor: lineCol }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span className="tt-badge" style={{ background: lineCol, color: lineTxt, fontSize: 10 }}>
+                            {activeLine.lineName}
+                          </span>
+                          <span style={{ fontWeight: 800, color: '#0f172a', fontSize: 12 }}>
+                            ▸ {isZh ? dir.labelZh : dir.labelEn}
+                          </span>
+                          {dir.platform && (
+                            <span className="tt-plat num" style={{ borderColor: lineCol, color: getContrastTextColor(lineCol) === '#0f172a' ? '#334155' : lineCol }}>
+                              {isZh ? `${dir.platform}番線` : `P${dir.platform}`}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="tt-list">
+                        {dirDeps.map((dep, idx) =>
+                          renderDepItem(
+                            {
+                              ...dep,
+                              lineName: dep.lineName || activeLine.lineName,
+                              lineShort: dep.lineShort || (activeLine.code ? activeLine.lineName.replace('新幹線', '新') : activeLine.lineName),
+                              lineColor: dep.lineColor || activeLine.color,
+                              lineTextColor: dep.lineTextColor || activeLine.textColor,
+                            },
+                            activeLine,
+                            `singleall_${activeLine.code || activeLine.lineName || 'line'}_${dir.dirId}_${idx}`,
+                            true
+                          )
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              activeDir && (
+                <div className="tt-list">
+                  {(onlySpecial ? activeDir.departures.filter(isSpecialDep) : activeDir.departures).map((dep, idx) =>
+                    renderDepItem(
+                      {
+                        ...dep,
+                        lineName: dep.lineName || activeLine.lineName,
+                        lineShort: dep.lineShort || (activeLine.code ? activeLine.lineName.replace('新幹線', '新') : activeLine.lineName),
+                        lineColor: dep.lineColor || activeLine.color,
+                        lineTextColor: dep.lineTextColor || activeLine.textColor,
+                      },
+                      activeLine,
+                      `single_${activeLine.code || activeLine.lineName || 'line'}_${activeDir.dirId}_${idx}`,
+                      true
+                    )
+                  )}
+                </div>
+              )
+            )}
+          </>
+        );
+      })()}
 
       {children}
     </div>

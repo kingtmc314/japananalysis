@@ -1,9 +1,32 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.4.0';
+export const APP_VERSION = 'v2.5.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.5.0',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.5.0 — 全日本商場酒店便利店餐廳 (55 層)・重疊路線並行・全時刻表按方向及特別車次・實時載具鎖定追蹤',
+    titleEn: 'JP InfoMap Pro v2.5.0 — 55 Layers w/ All-Japan Commerce POIs, Parallel Tracks, Full Special/Terminus Timetables & Lock-On Live Tracking',
+    items: [
+      {
+        type: 'feat',
+        zh: '【全日本商場・酒店・便利店・餐廳・咖啡・藥妝超市實景圖層（總計 55 層）】由全日本 8 地域最新 OpenStreetMap 提取 29.6 萬+ 商業設施：🛍️ 5,992 購物商場/百貨/Outlets（品牌/免稅/樓層）、🏨 18,690 酒店/商務飯店/溫泉旅館（星級/大浴場/Google Hotels）、🏪 47,662 便利商店（7-Eleven/FamilyMart/Lawson/Seicomart 等 ATM/24H/廁所）、🍽️ 130,000 餐廳/居酒屋（22 大菜系/外帶/禁菸/Tabelog）、☕ 42,230 咖啡麵包甜點及 🛒 51,477 超市/藥妝/百元店！支援萬能搜尋直達、Stage-1 氣泡預覽與 Stage-2 詳細資訊及「乘換案內設為目的地」。',
+        en: 'Integrated 296,000+ nationwide OSM commercial POIs across 6 dedicated layers (5,992 Malls/Outlets, 18,690 Hotels/Ryokan, 47,662 Konbini, 130,000 Restaurants, 42,230 Cafes/Bakeries, 51,477 Supermarkets/Drugstores/100-Yen shops) with Stage-1/2 details and Norikae destination handoff.',
+      },
+      {
+        type: 'feat',
+        zh: '【重疊路線螢幕空間並行繪製＋輕軌／單軌獨立成層】新幹線、在來線、私鐵、輕軌市電（修復札幌/函館/熊本等 16 條市電與過濾遊園地車）、單軌/AGT（リニモ・アストラム・ゆいレール）、高速巴士、國內航線與乘換案內多段路線重疊時，於螢幕空間平順並排繪製，清晰呈現每條路線專屬色。',
+        en: 'Zoom-adaptive screen-space parallel polyline engine spreads co-traveling rail, LRT/tram, monorail/AGT, bus, flight, ferry, and multi-leg routes cleanly side-by-side.',
+      },
+      {
+        type: 'feat',
+        zh: '【全方向時刻表＋特別／臨時／連結／觀光列車與全終點站・實時鎖定追蹤】時刻表全面補入 [臨時] [特別] [連結] [観光] [直通] [区間] 班次與多終點／區間止／直通停靠站展開（含東京・上越妙高しらゆき・雪月花・はやぶさ・こまち等）；全交通實時動態調校為真實 1x 速度並修正單軌重疊標籤，新增點擊載具即不消失的持久化標記、鎖定鏡頭跟隨與右下／底部追蹤控制列。',
+        en: 'Added special/extra/coupled/tourist services with intermediate short-turn and through-running termini across By-Direction boards, calibrated live vehicles to 1x speed without duplicate Yui Rail pins, and added persistent lock-on vehicle camera tracking.',
+      },
+    ],
+  },
   {
     version: 'v2.4.0',
     date: '2026-12-08',

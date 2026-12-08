@@ -93,6 +93,18 @@ const SVG_GLYPHS = {
     '<line x1="8" y1="3" x2="12" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="16" y1="3" x2="12" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="5.5" y="6" width="13" height="12" rx="2.8" fill="none" stroke="currentColor" stroke-width="2"/><line x1="5.5" y1="12" x2="18.5" y2="12" stroke="currentColor" stroke-width="1.7"/><circle cx="8.8" cy="15" r="1.1" fill="currentColor"/><circle cx="15.2" cy="15" r="1.1" fill="currentColor"/><line x1="4" y1="20.5" x2="20" y2="20.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   water_bus:
     '<path d="M3.5 13.5h17l-2 4.5H5.5l-2-4.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M6.5 13.5l1.5-4h8l1.5 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  mall:
+    '<path d="M4.5 9h15l-1.2 10.5H5.7L4.5 9Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 9V6.8a3.5 3.5 0 0 1 7 0V9" fill="none" stroke="currentColor" stroke-width="2"/><line x1="9" y1="13.5" x2="15" y2="13.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  hotel:
+    '<path d="M3.5 18.5v-10M3.5 14h17v4.5M20.5 14v-3.5a2.5 2.5 0 0 0-2.5-2.5H10.5v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="10.5" r="1.6" fill="currentColor"/>',
+  konbini:
+    '<path d="M3.5 8.5L5 4.5h14l1.5 4H3.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M4.5 8.5V19.5h15V8.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="8.5" y="13" width="7" height="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/>',
+  restaurant:
+    '<path d="M7 4v7.5a2.5 2.5 0 0 0 5 0V4M9.5 4v16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M16.5 4c2 0 2.5 3 2.5 5.5s-.8 3.5-2.5 3.5V20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  cafe:
+    '<path d="M5 10h11v4.5a5 5 0 0 1-10 0V10Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 11h2a2 2 0 0 1 0 4h-2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.5 5.5c-.5 1 .5 1.8 0 2.6M12.5 5.5c-.5 1 .5 1.8 0 2.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+  drug_super:
+    '<rect x="4" y="4.5" width="16" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8.2v7.6M8.2 12h7.6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>',
   notice:
     '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12" y1="10.5" x2="12" y2="16" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.2" fill="currentColor"/>',
 };

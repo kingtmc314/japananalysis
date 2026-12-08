@@ -372,36 +372,58 @@ export function buildTransportRoutePopupHtml({ item, mode, isZh = true, nowDate 
   const firstMin = parseHm(item.firstBus || item.firstSvc, 360);
   const lastMin = parseHm(item.lastBus || item.lastSvc, 1380);
   const effNow = jst.totalMin < 240 ? jst.totalMin + 1440 : jst.totalMin;
-  const rows = [];
   const startMin = Math.max(firstMin, effNow);
   const aligned = startMin + ((hw - (startMin % hw)) % hw);
-  const destList =
+  const dirList =
     mode === 'domestic_flights'
-      ? [item.toZh || item.toIata, item.fromZh || item.fromIata]
+      ? [item.toZh || item.toIata, item.fromZh || item.fromIata].filter(Boolean)
       : item.stops?.length >= 2
-      ? [item.stops[item.stops.length - 1].name, item.stops[0].name]
+      ? [item.stops[item.stops.length - 1].name, item.stops[0].name].filter(Boolean)
       : [item.zh];
+  const uniqueDirs = [];
+  dirList.forEach((d) => {
+    if (d && !uniqueDirs.includes(d)) uniqueDirs.push(d);
+  });
+  if (!uniqueDirs.length) uniqueDirs.push(item.zh || '本線');
 
-  for (let i = 0; i < 4; i++) {
-    const depM = aligned <= lastMin ? aligned + i * hw : firstMin + i * hw;
-    const isNextDay = depM > lastMin;
-    const waitM = isNextDay ? null : depM - effNow;
-    const dirIdx = i % destList.length;
-    const svcCode =
-      mode === 'domestic_flights'
-        ? `${item.flightPrefixes?.[i % (item.flightPrefixes?.length || 1)] || 'NH'}${11 + i * 2}`
-        : mode === 'ferries'
-        ? `${i + 1}便`
-        : mode === 'highway_buses'
-        ? `${101 + i * 2}号`
-        : `#${i + 1}`;
-    rows.push({
-      svcCode,
-      dest: `${destList[dirIdx]}${isZh ? '行' : ''}`,
-      timeStr: fmtJstHm(isNextDay ? firstMin + i * hw : depM),
-      eta: isNextDay ? (isZh ? '明首班' : 'Next') : waitM <= 2 ? (isZh ? '即將開出' : 'Due') : `${waitM}分`,
-    });
-  }
+  const dirGroupsHtml = uniqueDirs
+    .map((destName, dirIdx) => {
+      const dirTitle = isZh ? `▸ 往 ${destName}` : `▸ For ${destName}`;
+      const stagger = dirIdx === 0 ? 0 : Math.round(hw * 0.45);
+      const dirStart = aligned + stagger;
+      const dRows = [];
+      for (let i = 0; i < 2; i++) {
+        const depM = dirStart <= lastMin ? dirStart + i * hw : firstMin + stagger + i * hw;
+        const isNextDay = depM > lastMin;
+        const waitM = isNextDay ? null : depM - effNow;
+        const seqNum = dirIdx + i * 2;
+        const svcCode =
+          mode === 'domestic_flights'
+            ? `${item.flightPrefixes?.[seqNum % (item.flightPrefixes?.length || 1)] || 'NH'}${11 + seqNum}`
+            : mode === 'ferries'
+            ? `${seqNum + 1}便`
+            : mode === 'highway_buses'
+            ? `${101 + seqNum}号`
+            : `#${seqNum + 1}`;
+        dRows.push({
+          svcCode,
+          dest: `${destName}${isZh ? '行' : ''}`,
+          timeStr: fmtJstHm(isNextDay ? firstMin + stagger + i * hw : depM),
+          eta: isNextDay ? (isZh ? '明首班' : 'Next') : waitM <= 2 ? (isZh ? '即將開出' : 'Due') : `${waitM}分`,
+        });
+      }
+      return `<div class="popup-tt-dir-hdr">${escHtml(dirTitle)}</div>${dRows
+        .map(
+          (r) => `<div class="popup-tt-row" style="grid-template-columns:auto minmax(0,1fr) auto auto;">
+            <span class="popup-tt-badge" style="background:${escHtml(color)};color:${escHtml(txtCol)};">${escHtml(r.svcCode)}</span>
+            <span class="popup-tt-dest">${escHtml(r.dest)}</span>
+            <span class="popup-tt-time num">${escHtml(r.timeStr)}</span>
+            <span class="popup-tt-eta num">${escHtml(r.eta)}</span>
+          </div>`
+        )
+        .join('')}`;
+    })
+    .join('');
 
   return `<div style="min-width:240px;max-width:295px;font-family:Inter,'Noto Sans TC',sans-serif;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px;flex-wrap:wrap;">
@@ -417,19 +439,10 @@ export function buildTransportRoutePopupHtml({ item, mode, isZh = true, nowDate 
     </div>
     <div class="popup-tt-box">
       <div class="popup-tt-hdr">
-        <span>🕐 ${isZh ? '最近班次預告' : 'Next Departures'}</span>
+        <span>🕐 ${isZh ? '最近班次預告（按方向）' : 'Next Departures (By Dir)'}</span>
         <span class="num">JST ${escHtml(jst.timeStr)}</span>
       </div>
-      ${rows
-        .map(
-          (r) => `<div class="popup-tt-row" style="grid-template-columns:auto minmax(0,1fr) auto auto;">
-            <span class="popup-tt-badge" style="background:${escHtml(color)};color:${escHtml(txtCol)};">${escHtml(r.svcCode)}</span>
-            <span class="popup-tt-dest">${escHtml(r.dest)}</span>
-            <span class="popup-tt-time num">${escHtml(r.timeStr)}</span>
-            <span class="popup-tt-eta num">${escHtml(r.eta)}</span>
-          </div>`
-        )
-        .join('')}
+      ${dirGroupsHtml}
     </div>
   </div>`;
 }
@@ -470,6 +483,8 @@ export function buildLiveTransitSpecs({
   const hasAnySubMode =
     overlays.shinkansen ||
     overlays.all_railways ||
+    overlays.lrt_tram ||
+    overlays.monorail_agt ||
     overlays.cable_lrt_other ||
     overlays.urban_rail ||
     overlays.limited_express ||
@@ -528,6 +543,7 @@ export function buildLiveTransitSpecs({
           slotIdx: t,
         });
         const label = `${svcShort}${trNo.replace('号', '')}`;
+        const realTripMin = Math.max(45, Math.round((totalKm / Math.max(160, (line.maxSpeedKmh || 270) * 0.72)) * 60));
         specs.push({
           id: `live_shk_${line.code}_${t}`,
           modeKey: 'shinkansen',
@@ -551,33 +567,68 @@ export function buildLiveTransitSpecs({
           track,
           stops: sts,
           dir,
-          speedCycle: 170 + lIdx * 11,
-          realTripMin: Math.max(45, Math.round((totalKm / Math.max(160, (line.maxSpeedKmh || 270) * 0.72)) * 60)),
+          speedCycle: Math.max(480, Math.round(realTripMin * 60)),
+          realTripMin,
           offset: t / count + lIdx * 0.13,
         });
       }
     });
   }
 
-  // 2. All-Japan OSM Railways + Cable/LRT/Monorail (viewport-culled for 60fps!)
-  if ((overlays.all_railways || overlays.cable_lrt_other) && allRailwaysData?.lines?.length) {
+  // 2. All-Japan OSM Railways + LRT/Tram + Monorail/AGT + Cableway (viewport-culled + quota diversity for 60fps!)
+  if (
+    (overlays.all_railways || overlays.lrt_tram || overlays.monorail_agt || overlays.cable_lrt_other) &&
+    allRailwaysData?.lines?.length
+  ) {
     const activeCatSet = new Set(selectedRailCats || []);
-    const specialSet = new Set(['lrt_tram', 'cable_ropeway', 'mono_other', 'tram_mono']);
+    const lrtSet = new Set(['lrt_tram', 'tram_mono']);
+    const monoSet = new Set(['mono_other']);
+    const cableSet = new Set(['cable_ropeway']);
     const cand = [];
     for (const ln of allRailwaysData.lines) {
       if (!ln?.s?.length) continue;
       const inAll = Boolean(overlays.all_railways && activeCatSet.has(ln.c) && !(overlays.shinkansen && ln.c === 'shinkansen'));
-      const inSpec = Boolean(overlays.cable_lrt_other && specialSet.has(ln.c));
-      if (!inAll && !inSpec) continue;
+      const inLrt = Boolean(overlays.lrt_tram && lrtSet.has(ln.c));
+      const inMono = Boolean(overlays.monorail_agt && monoSet.has(ln.c));
+      const inCable = Boolean(overlays.cable_lrt_other && cableSet.has(ln.c));
+      if (!inAll && !inLrt && !inMono && !inCable) continue;
       if (ln.c === 'shinkansen' && overlays.shinkansen) continue;
       if (!boxIntersects(ln.bb)) continue;
       cand.push(ln);
     }
 
-    // Prioritize higher station count & longer lines, cap cleanly by zoom
+    // Prioritize higher station count & longer lines, enforcing category quota diversity
     cand.sort((a, b) => (b.st || 0) - (a.st || 0) || (b.km || 0) - (a.km || 0));
-    const maxOsmVehicles = zoom < 9 ? 14 : zoom < 12 ? 22 : 28;
-    const picked = cand.slice(0, maxOsmVehicles);
+    const maxOsmVehicles = zoom < 9 ? 16 : zoom < 12 ? 24 : 32;
+    const picked = [];
+    const seenIds = new Set();
+    const quotas = [
+      ['lrt_tram', 8],
+      ['mono_other', 8],
+      ['cable_ropeway', 6],
+    ];
+    quotas.forEach(([catKey, qCap]) => {
+      let cCount = 0;
+      for (const ln of cand) {
+        if (picked.length >= maxOsmVehicles || cCount >= qCap) break;
+        if (ln.c === catKey || (catKey === 'lrt_tram' && ln.c === 'tram_mono')) {
+          const lid = ln.id || ln.n;
+          if (!seenIds.has(lid)) {
+            seenIds.add(lid);
+            picked.push(ln);
+            cCount += 1;
+          }
+        }
+      }
+    });
+    for (const ln of cand) {
+      if (picked.length >= maxOsmVehicles) break;
+      const lid = ln.id || ln.n;
+      if (!seenIds.has(lid)) {
+        seenIds.add(lid);
+        picked.push(ln);
+      }
+    }
 
     picked.forEach((ln, idx) => {
       let bestSeg = ln.s[0];
@@ -628,6 +679,7 @@ export function buildLiveTransitSpecs({
         ? 'delayed'
         : 'on_time';
 
+      const realTripMin = Math.max(12, Math.round((kmVal / Math.max(15, maxSpd * 0.55)) * 60));
       specs.push({
         id: `live_osm_${ln.id || idx}`,
         modeKey: ln.c,
@@ -651,16 +703,37 @@ export function buildLiveTransitSpecs({
         track: bestSeg,
         stops,
         dir,
-        speedCycle: isCable ? 120 : 145 + (idx % 7) * 10,
-        realTripMin: Math.max(12, Math.round((kmVal / Math.max(15, maxSpd * 0.55)) * 60)),
+        speedCycle: Math.max(480, Math.round(realTripMin * 60)),
+        realTripMin,
         offset: (idx * 0.19) % 1,
       });
     });
   }
 
-  // 3. Curated Urban Rail & Limited Express when their layers are enabled (avoid duplicate when OSM ON)
+  // 3. Curated Urban Rail & Limited Express when their layers are enabled (deduplicate against OSM specs)
+  const osmCoveredNames = new Set(
+    specs
+      .filter((s) => s.id.startsWith('live_osm_'))
+      .map((s) => String(s.lineName || '').replace(/\s+/g, ''))
+  );
+  const isUrbanCoveredByOsm = (line) => {
+    const zh = String(line.zh || '');
+    for (const nm of osmCoveredNames) {
+      if (line.code === 'YUI_RAIL' && (nm.includes('沖縄都市モノレール') || nm.includes('ゆいレール'))) return true;
+      if (line.code === 'YAMANOTE' && nm.includes('山手線')) return true;
+      if (line.code === 'OSAKA_LOOP' && nm.includes('大阪環状線')) return true;
+      if (line.code === 'NEX' && nm.includes('成田線')) return true;
+      if (line.code === 'SKYLINER' && nm.includes('成田空港線')) return true;
+      if (line.code === 'HARUKA' && nm.includes('関西空港線')) return true;
+      if (line.code === 'MEITETSU_MU' && nm.includes('常滑線')) return true;
+      if (nm && zh.includes(nm)) return true;
+    }
+    return false;
+  };
+
   if (overlays.urban_rail) {
     URBAN_RAIL_LINES.forEach((line, idx) => {
+      if (isUrbanCoveredByOsm(line)) return;
       const segs = railGeo?.urban?.[line.code]?.segments;
       const track = segs?.[0] || line.coords;
       if (!track?.length || track.length < 2) return;
@@ -668,6 +741,7 @@ export function buildLiveTransitSpecs({
       const profile = getRailLineProfile(line, 'urban_rail');
       const col = resolveOfficialLineColor(line.zh, line.color, profile.categoryKey);
       const dir = idx % 2 === 0 ? 1 : -1;
+      const realTripMin = 42;
       specs.push({
         id: `live_urb_${line.code}`,
         modeKey: profile.categoryKey,
@@ -694,8 +768,8 @@ export function buildLiveTransitSpecs({
           { name: `${line.zh.split(' ')[0]} 終點`, lat: track[track.length - 1][0], lng: track[track.length - 1][1] },
         ],
         dir,
-        speedCycle: 135 + idx * 8,
-        realTripMin: 42,
+        speedCycle: Math.max(480, Math.round(realTripMin * 60)),
+        realTripMin,
         offset: (idx * 0.23) % 1,
       });
     });
@@ -707,6 +781,7 @@ export function buildLiveTransitSpecs({
       const track = segs?.[0] || line.coords;
       if (!track?.length || track.length < 2) return;
       const dir = idx % 2 === 0 ? 1 : -1;
+      const realTripMin = 135;
       specs.push({
         id: `live_lex_${line.id}`,
         modeKey: 'jr',
@@ -733,8 +808,8 @@ export function buildLiveTransitSpecs({
           { name: `${line.zh.split(' ')[0]} 終點`, lat: track[track.length - 1][0], lng: track[track.length - 1][1] },
         ],
         dir,
-        speedCycle: 165 + idx * 9,
-        realTripMin: 135,
+        speedCycle: Math.max(480, Math.round(realTripMin * 60)),
+        realTripMin,
         offset: (idx * 0.17) % 1,
       });
     });
@@ -746,6 +821,7 @@ export function buildLiveTransitSpecs({
       const expSegs = expresswaysGeo?.[bus.expresswayId]?.segments;
       const track = expSegs?.[0]?.length >= 2 ? expSegs[0] : bus.coords;
       const dir = idx % 2 === 0 ? 1 : -1;
+      const realTripMin = bus.durationMin || 180;
       specs.push({
         id: `live_bus_${bus.id}`,
         modeKey: 'highway_bus',
@@ -761,7 +837,7 @@ export function buildLiveTransitSpecs({
         color: bus.color || '#059669',
         textColor: getContrastTextColor(bus.color || '#059669'),
         maxSpeedKmh: 92,
-        totalKm: Math.round((bus.durationMin / 60) * 76),
+        totalKm: Math.round((realTripMin / 60) * 76),
         fareJpy: bus.fareJpy,
         platformHint: '高速巴士總站',
         alerts: [],
@@ -769,8 +845,8 @@ export function buildLiveTransitSpecs({
         track,
         stops: bus.stops,
         dir,
-        speedCycle: 160 + idx * 7,
-        realTripMin: bus.durationMin,
+        speedCycle: Math.max(480, Math.round(realTripMin * 60)),
+        realTripMin,
         offset: (idx * 0.21) % 1,
       });
     });
@@ -780,6 +856,7 @@ export function buildLiveTransitSpecs({
   if (overlays.ferries) {
     JP_FERRIES.forEach((f, idx) => {
       const dir = idx % 2 === 0 ? 1 : -1;
+      const realTripMin = 60;
       specs.push({
         id: `live_ferry_${f.id}`,
         modeKey: 'ferry',
@@ -806,8 +883,8 @@ export function buildLiveTransitSpecs({
           { name: f.zh.match(/[–↔]([^)]+)\)/)?.[1]?.trim() || '對岸港', lat: f.coords[f.coords.length - 1][0], lng: f.coords[f.coords.length - 1][1] },
         ],
         dir,
-        speedCycle: 185 + idx * 11,
-        realTripMin: 60,
+        speedCycle: Math.max(480, Math.round(realTripMin * 60)),
+        realTripMin,
         offset: (idx * 0.27) % 1,
       });
     });
@@ -818,6 +895,7 @@ export function buildLiveTransitSpecs({
     JP_CITY_WATER_TRANSIT.forEach((cw, idx) => {
       const isWater = cw.subMode === 'water_bus';
       const dir = idx % 2 === 0 ? 1 : -1;
+      const realTripMin = cw.durationMin || 40;
       specs.push({
         id: `live_cw_${cw.id}`,
         modeKey: cw.subMode,
@@ -841,8 +919,8 @@ export function buildLiveTransitSpecs({
         track: cw.coords,
         stops: cw.stops,
         dir,
-        speedCycle: 135 + idx * 8,
-        realTripMin: cw.durationMin,
+        speedCycle: Math.max(480, Math.round(realTripMin * 60)),
+        realTripMin,
         offset: (idx * 0.19) % 1,
       });
     });
@@ -855,6 +933,7 @@ export function buildLiveTransitSpecs({
       const dir = idx % 2 === 0 ? 1 : -1;
       const prefix = fl.flightPrefixes?.[0] || 'NH';
       const flNum = `${prefix}${51 + idx * 2}`;
+      const realTripMin = fl.durationMin || 90;
       specs.push({
         id: `live_fl_${fl.id}`,
         modeKey: 'flight',
@@ -882,8 +961,8 @@ export function buildLiveTransitSpecs({
           { name: `${fl.toZh} (${fl.toIata})`, lat: fl.toCoords[0], lng: fl.toCoords[1] },
         ],
         dir,
-        speedCycle: 140 + (idx % 6) * 14,
-        realTripMin: fl.durationMin,
+        speedCycle: Math.max(480, Math.round(realTripMin * 60)),
+        realTripMin,
         offset: (idx * 0.24) % 1,
       });
     });
