@@ -529,8 +529,8 @@ export default function JPMapCanvas({
       const stationCoords = line.stationIds.map((id) => SHINKANSEN_STATIONS[id]).filter(Boolean).map((s) => [s.lat, s.lng]);
       const segs = railGeo?.shinkansen?.[line.code]?.segments || (stationCoords.length >= 2 ? [stationCoords] : []);
       if (!segs.length) return;
-      L.polyline(segs, { pane: 'railTrackPane', color: '#ffffff', weight: 6.5, opacity: 0.9, interactive: false }).addTo(grp);
-      const linePl = L.polyline(segs, { pane: 'railTrackPane', color: line.color, weight: 3.6, opacity: 0.95 });
+      L.polyline(segs, { pane: 'railTrackPane', color: '#ffffff', weight: 6.5, opacity: 0.9, smoothFactor: 0.35, interactive: false }).addTo(grp);
+      const linePl = L.polyline(segs, { pane: 'railTrackPane', color: line.color, weight: 3.6, opacity: 0.95, smoothFactor: 0.35 });
       linePl.bindTooltip(`${line.zh} (${line.operator})`, { sticky: true });
       linePl.bindPopup(
         `<div style="min-width:195px;font-family:Inter,'Noto Sans TC',sans-serif;">
@@ -593,7 +593,7 @@ export default function JPMapCanvas({
     });
   }, [overlays.shinkansen, selectedShinkansen, railGeo, isZh, onSelectShinkansenStation, onSelectPoi]);
 
-  // 5b. Live Animated Moving Shinkansen Trains (in-place setLatLng along real curved tracks)
+  // 5b. Live Animated Moving Shinkansen Trains (in-place setLatLng along real OSM curved tracks)
   useEffect(() => {
     const grp = layersRef.current.live_trains;
     if (!grp) return undefined;
@@ -618,7 +618,6 @@ export default function JPMapCanvas({
         let prog = (nowSec / speedCycle + offset) % 1;
         if (dir < 0) prog = 1 - prog;
         const [lat, lng] = samplePolylineAt(track, prog);
-        const fIdx = Math.min(sts.length - 2, Math.max(0, Math.floor(prog * (sts.length - 1))));
         const targetSt = dir > 0 ? sts[sts.length - 1] : sts[0];
 
         const m = L.marker([lat, lng], {
@@ -630,13 +629,27 @@ export default function JPMapCanvas({
             label: `${serviceName}${t + 1}`,
           }),
         });
-        m.bindPopup(
-          `<div style="min-width:190px;font-family:Inter,'Noto Sans TC',sans-serif;">
+        m.bindPopup(() => {
+          const pos = m.getLatLng();
+          let bestIdx = 0;
+          let minD = Infinity;
+          for (let i = 0; i < sts.length - 1; i++) {
+            const mx = (sts[i].lat + sts[i + 1].lat) / 2;
+            const my = (sts[i].lng + sts[i + 1].lng) / 2;
+            const d = Math.hypot(mx - pos.lat, my - pos.lng);
+            if (d < minD) {
+              minD = d;
+              bestIdx = i;
+            }
+          }
+          const stA = sts[bestIdx];
+          const stB = sts[bestIdx + 1];
+          return `<div style="min-width:190px;font-family:Inter,'Noto Sans TC',sans-serif;">
             <div style="font-size:13.5px;font-weight:800;color:${line.color};">${line.zh} · ${serviceName}</div>
             <div style="font-size:11.5px;color:#0f172a;margin-top:3px;">${isZh ? `往 ${targetSt.zh} 方向行駛中` : `Bound for ${targetSt.en}`}</div>
-            <div style="font-size:11px;color:#475569;margin-top:2px;">最高營運時速 ${line.maxSpeedKmh} km/h · ${sts[fIdx].zh} ↔ ${sts[fIdx + 1].zh}</div>
-          </div>`
-        );
+            <div style="font-size:11px;color:#475569;margin-top:2px;">最高營運時速 ${line.maxSpeedKmh} km/h · ${stA.zh} ↔ ${stB.zh}</div>
+          </div>`;
+        });
         m.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
           const pos = m.getLatLng();
@@ -671,7 +684,7 @@ export default function JPMapCanvas({
     };
   }, [overlays.live_trains, selectedShinkansen, railGeo, isZh, onSelectShinkansenStation]);
 
-  // 5c. All 607 Japanese Railways across 179 Operators (Official MLIT N02-24 Curved Polylines)
+  // 5c. All Japanese Railways Nationwide (Exact OpenStreetMap Curved Polylines)
   useEffect(() => {
     const grp = layersRef.current.all_railways;
     if (!grp) return;
@@ -698,6 +711,7 @@ export default function JPMapCanvas({
         color: col,
         weight: baseW,
         opacity: 0.88,
+        smoothFactor: 0.35,
         lineCap: 'round',
         lineJoin: 'round',
       });
@@ -739,7 +753,7 @@ export default function JPMapCanvas({
     });
   }, [overlays.all_railways, allRailwaysData, selectedRailCats, isZh, onSelectPoi]);
 
-  // 5d. All 9,048 Japanese Rail Stations (Zoom & Bounds Diff-Updated — Never Kills Open Popup)
+  // 5d. All Japanese Rail Stations (OSM Exact Coords, Zoom & Bounds Diff-Updated — Never Kills Open Popup)
   useEffect(() => {
     const map = mapRef.current;
     const grp = layersRef.current.all_rail_stations;
@@ -795,7 +809,7 @@ export default function JPMapCanvas({
       chosen.forEach(([idx, row]) => {
         const key = String(idx);
         if (activeMap.has(key)) return;
-        const [sname, lat, lng, lineIdxArr, opIdxArr, catIdx] = row;
+        const [sname, lat, lng, lineIdxArr, opIdxArr, catIdx, nameEn] = row;
         const lineNames = lineIdxArr.map((li) => linesArr[li]).filter(Boolean);
         const opNames = opIdxArr.map((oi) => opsArr[oi]).filter(Boolean);
         const catKey = catsArr[catIdx] || 'private';
@@ -805,7 +819,7 @@ export default function JPMapCanvas({
         const poiObj = {
           id: `allst_${idx}`,
           zh: `${sname}駅`,
-          en: `${sname} Station`,
+          en: nameEn ? `${nameEn} Station` : `${sname} Station`,
           lat,
           lng,
           lines: lineNames,
@@ -827,7 +841,7 @@ export default function JPMapCanvas({
           .join(' ');
         cm.bindPopup(
           `<div style="min-width:190px;font-family:Inter,'Noto Sans TC',sans-serif;">
-            <div style="font-size:13.5px;font-weight:800;color:#0f172a;">🚉 ${sname}駅</div>
+            <div style="font-size:13.5px;font-weight:800;color:#0f172a;">🚉 ${sname}駅${nameEn ? ` <span style="font-size:11px;font-weight:500;color:#64748b;">${nameEn}</span>` : ''}</div>
             <div style="display:flex;flex-wrap:wrap;gap:3px;margin:5px 0;">${pills}${lineNames.length > 6 ? `<span style="font-size:10px;color:#64748b;">+${lineNames.length - 6}線</span>` : ''}</div>
             <div style="font-size:11px;color:#475569;">${opNames.join(' · ')}</div>
           </div>`
@@ -857,7 +871,7 @@ export default function JPMapCanvas({
     };
   }, [overlays.all_rail_stations, allStationsData, selectedRailCats, isZh, onSelectPoi]);
 
-  // 6. Urban Rail & JR Limited Express Corridors (Curved MLIT N02-24 Tracks)
+  // 6. Urban Rail & JR Limited Express Corridors (Curved OSM Tracks)
   useEffect(() => {
     const grpU = layersRef.current.urban_rail;
     if (grpU) {
@@ -865,8 +879,8 @@ export default function JPMapCanvas({
       if (overlays.urban_rail) {
         URBAN_RAIL_LINES.forEach((line) => {
           const segs = railGeo?.urban?.[line.code]?.segments || [line.coords];
-          L.polyline(segs, { pane: 'railTrackPane', color: '#ffffff', weight: 5, opacity: 0.85, interactive: false }).addTo(grpU);
-          const pl = L.polyline(segs, { pane: 'railTrackPane', color: line.color, weight: 2.8, dashArray: '6 4', opacity: 0.95 });
+          L.polyline(segs, { pane: 'railTrackPane', color: '#ffffff', weight: 5, opacity: 0.85, smoothFactor: 0.35, interactive: false }).addTo(grpU);
+          const pl = L.polyline(segs, { pane: 'railTrackPane', color: line.color, weight: 2.8, dashArray: '6 4', opacity: 0.95, smoothFactor: 0.35 });
           pl.bindTooltip(isZh ? line.zh : line.en, { sticky: true });
           pl.bindPopup(`<div style="min-width:185px;font-family:Inter,'Noto Sans TC',sans-serif;"><strong style="color:${line.color};">🚆 ${isZh ? line.zh : line.en}</strong><div style="font-size:11px;color:#475569;margin-top:3px;">${line.en}</div></div>`);
           pl.on('click', (e) => {
@@ -893,8 +907,8 @@ export default function JPMapCanvas({
           const mid = line.coords[Math.floor(line.coords.length / 2)];
           const poiObj = { ...line, category: 'limited_express', lat: mid[0], lng: mid[1] };
           const segs = railGeo?.limited_express?.[line.id]?.segments || [line.coords];
-          L.polyline(segs, { pane: 'railTrackPane', color: '#ffffff', weight: 5, opacity: 0.85, interactive: false }).addTo(grpL);
-          const pl = L.polyline(segs, { pane: 'railTrackPane', color: line.color, weight: 3, dashArray: '8 4', opacity: 0.95 });
+          L.polyline(segs, { pane: 'railTrackPane', color: '#ffffff', weight: 5, opacity: 0.85, smoothFactor: 0.35, interactive: false }).addTo(grpL);
+          const pl = L.polyline(segs, { pane: 'railTrackPane', color: line.color, weight: 3, dashArray: '8 4', opacity: 0.95, smoothFactor: 0.35 });
           pl.bindTooltip(isZh ? line.zh : line.en, { sticky: true });
           pl.bindPopup(`<div style="min-width:190px;font-family:Inter,'Noto Sans TC',sans-serif;"><strong>${isZh ? line.zh : line.en}</strong><div style="font-size:11px;color:#475569;margin-top:3px;">${line.en}</div></div>`);
           pl.on('click', (e) => {
@@ -907,7 +921,7 @@ export default function JPMapCanvas({
     }
   }, [overlays.urban_rail, overlays.limited_express, railGeo, isZh, onSelectPoi]);
 
-  // 7. Expressways, Bridges & Tunnels (55 Corridors, Curved MLIT N06-23 Geometry)
+  // 7. Expressways, Bridges & Tunnels (55 Corridors, Curved OSM Geometry)
   useEffect(() => {
     const grp = layersRef.current.expressways;
     if (!grp) return;
@@ -918,9 +932,9 @@ export default function JPMapCanvas({
       const live = evaluateExpresswayLive(corridor, liveData?.warningsByPref, liveData?.quakes, cityLive?.liveNews);
       const isMinor = corridor.cat === 'bridge' || corridor.cat === 'tunnel';
       const segs = expresswaysGeo?.[corridor.id]?.segments || [corridor.coords];
-      L.polyline(segs, { pane: 'expresswayPane', color: '#ffffff', weight: isMinor ? 7.5 : 6, opacity: 0.9, interactive: false }).addTo(grp);
+      L.polyline(segs, { pane: 'expresswayPane', color: '#ffffff', weight: isMinor ? 7.5 : 6, opacity: 0.9, smoothFactor: 0.35, interactive: false }).addTo(grp);
 
-      const line = L.polyline(segs, { pane: 'expresswayPane', color: live.color, weight: isMinor ? 4.5 : 3.6, opacity: 0.95 });
+      const line = L.polyline(segs, { pane: 'expresswayPane', color: live.color, weight: isMinor ? 4.5 : 3.6, opacity: 0.95, smoothFactor: 0.35 });
       const poiObj = { ...corridor, category: 'expressways', live };
       const popupHtml = `<div style="min-width:205px;font-family:Inter,'Noto Sans TC',sans-serif;">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
@@ -1263,10 +1277,11 @@ export default function JPMapCanvas({
       if (legs.length === 1) geom = legs[0];
       else if (legs.length > 1) geom = legs;
     }
-    L.polyline(geom, { color: '#ffffff', weight: 8, opacity: 0.9, pane: 'railTrackPane', interactive: false }).addTo(grp);
+    L.polyline(geom, { color: '#ffffff', weight: 8, opacity: 0.9, pane: 'railTrackPane', smoothFactor: 0.35, interactive: false }).addTo(grp);
     L.polyline(geom, {
       color: activeRouteOverlay.color || '#0066cc',
       weight: 4.5,
+      smoothFactor: 0.35,
       dashArray: activeRouteOverlay.mode === 'flight' ? '8 6' : undefined,
       pane: 'railTrackPane',
     }).addTo(grp);
@@ -1291,8 +1306,8 @@ export default function JPMapCanvas({
     const flatPts = Array.isArray(geom[0]?.[0]) ? geom.flat() : geom;
     if (!flatPts.length) return;
     const grp = L.layerGroup().addTo(map);
-    L.polyline(geom, { color: '#ffffff', weight: 8.5, opacity: 0.92, pane: 'railTrackPane', interactive: false }).addTo(grp);
-    L.polyline(geom, { color: activeTrailOverlay.color || '#0284c7', weight: 5, pane: 'railTrackPane' }).addTo(grp);
+    L.polyline(geom, { color: '#ffffff', weight: 8.5, opacity: 0.92, pane: 'railTrackPane', smoothFactor: 0.35, interactive: false }).addTo(grp);
+    L.polyline(geom, { color: activeTrailOverlay.color || '#0284c7', weight: 5, smoothFactor: 0.35, pane: 'railTrackPane' }).addTo(grp);
     trailOverlayRef.current = grp;
     try {
       map.fitBounds(L.latLngBounds(flatPts), { padding: [70, 70] });

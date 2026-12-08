@@ -187,7 +187,7 @@ export default function RouteSearchDrawer({
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 7 }}>
           {[
             { id: 'all', zh: '全部', en: 'All' },
-            { id: 'all_rail', zh: `全部鐵路(${allRailwaysData?.lines?.length || 607})`, en: 'All Rail (607)' },
+            { id: 'all_rail', zh: `全部鐵路(${allRailwaysData?.lines?.length || '全線'})`, en: `All Rail (${allRailwaysData?.lines?.length || 'All'})` },
             { id: 'shinkansen', zh: '新幹線(10)', en: 'Shinkansen' },
             { id: 'rail', zh: '特急/環線(15)', en: 'Express/Metro' },
             { id: 'expressway', zh: '高速/橋隧(55)', en: 'Expressways' },

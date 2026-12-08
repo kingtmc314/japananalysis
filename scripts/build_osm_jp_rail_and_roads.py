@@ -1,0 +1,1195 @@
+#!/usr/bin/env python3
+"""
+Extract 100% authentic OpenStreetMap (OSM) curved geometries for ALL of Japan
+from regional OSM PBF exports (generated via osmium-tool in scratch/osm):
+- public/data/jp-all-railways.json    (All passenger railway lines nationwide, Polyline5)
+- public/data/jp-all-stations.json    (All grouped railway stations nationwide, 1e-5 deg)
+- public/data/jp-rail-geo.json        (10 Shinkansen + 7 Urban Rail + 8 Limited Express, Polyline5)
+- public/data/jp-expressways-geo.json (All 55 expressways, bridges & tunnels, Polyline5)
+"""
+
+import collections
+import gzip
+import json
+import math
+import os
+import re
+import time
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OSM_DIR = '/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/c766b532-5748-41e7-97d3-9f75f9f5d5f2/scratch/osm'
+
+OUT_RAIL = os.path.join(ROOT_DIR, 'public', 'data', 'jp-rail-geo.json')
+OUT_EXP = os.path.join(ROOT_DIR, 'public', 'data', 'jp-expressways-geo.json')
+OUT_ALL_RAIL = os.path.join(ROOT_DIR, 'public', 'data', 'jp-all-railways.json')
+OUT_ALL_STATIONS = os.path.join(ROOT_DIR, 'public', 'data', 'jp-all-stations.json')
+
+REGIONS = ['shikoku', 'hokkaido', 'chugoku', 'tohoku', 'kyushu', 'kansai', 'chubu', 'kanto']
+
+VALID_RAIL_TYPES = {'rail', 'subway', 'light_rail', 'tram', 'monorail', 'narrow_gauge', 'funicular'}
+VALID_STATION_TYPES = {'station', 'halt', 'tram_stop'}
+SKIP_USAGE = {'industrial', 'military', 'test', 'freight'}
+CAT_PRIORITY = ['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'tram_mono']
+
+THIRD_SECTOR_KEYWORDS = (
+    '青い森鉄道', 'IGRいわて銀河鉄道', '三陸鉄道', '秋田内陸縦貫鉄道', '由利高原鉄道',
+    '山形鉄道', '阿武隈急行', '会津鉄道', '野岩鉄道', 'わたらせ渓谷鐵道', '真岡鐵道',
+    '鹿島臨海鉄道', 'ひたちなか海浜鉄道', '首都圏新都市鉄道', '東京臨海高速鉄道', '東葉高速鉄道',
+    '埼玉高速鉄道', '埼玉新都市交通', '千葉都市モノレール', 'ゆりかもめ', '横浜シーサイドライン',
+    '横浜高速鉄道', 'いすみ鉄道', '小湊鉄道', 'えちごトキめき鉄道', '北越急行', 'しなの鉄道',
+    'あいの風とやま鉄道', 'IRいしかわ鉄道', 'ハピラインふくい', 'のと鉄道', '明知鉄道',
+    '長良川鉄道', '樽見鉄道', '天竜浜名湖鉄道', '愛知環状鉄道', '愛知高速交通',
+    '東海交通事業', '伊勢鉄道', '三岐鉄道', '四日市あすなろう鉄道', '信楽高原鐵道',
+    '京都丹後鉄道', 'WILLER TRAINS', '北条鉄道', '若桜鉄道', '智頭急行', '井原鉄道',
+    '水島臨海鉄道', '錦川鉄道', '阿佐海岸鉄道', '土佐くろしお鉄道', '平成筑豊鉄道',
+    '甘木鉄道', '松浦鉄道', '島原鉄道', '南阿蘇鉄道', 'くま川鉄道', '肥薩おれんじ鉄道',
+    '沖縄都市モノレール', '大阪モノレール', '北大阪急行電鉄', '神戸新交通', '泉北高速鉄道',
+    '道南いさりび鉄道',
+)
+
+SUBWAY_OPS = {
+    '東京地下鉄', '東京都', '大阪市高速電気軌道', '名古屋市', '札幌市', '横浜市',
+    '京都市', '神戸市', '福岡市', '仙台市', '埼玉高速鉄道', '横浜高速鉄道',
+    '東京臨海高速鉄道', '東葉高速鉄道', '北大阪急行電鉄',
+}
+
+FAMOUS_LINE_COLORS = [
+    ('東海道新幹線', '#0066cc'),
+    ('山陽新幹線', '#0284c7'),
+    ('九州新幹線', '#dc2626'),
+    ('西九州新幹線', '#e11d48'),
+    ('東北新幹線', '#16a34a'),
+    ('北海道新幹線', '#22c55e'),
+    ('上越新幹線', '#f15a22'),
+    ('北陸新幹線', '#008eb3'),
+    ('山形新幹線', '#f97316'),
+    ('秋田新幹線', '#ec4899'),
+    ('山手線', '#80c241'),
+    ('大阪環状線', '#e60012'),
+    ('中央線', '#f15a22'),
+    ('京浜東北', '#00b2e5'),
+    ('根岸線', '#00b2e5'),
+    ('総武線', '#eab308'),
+    ('京葉線', '#c9252f'),
+    ('埼京線', '#00ac9a'),
+    ('常磐線', '#00b261'),
+    ('関西空港', '#0072bc'),
+    ('銀座線', '#ff9500'),
+    ('丸ノ内線', '#f62e36'),
+    ('日比谷線', '#9ca3af'),
+    ('東西線', '#009bbf'),
+    ('千代田線', '#00bb85'),
+    ('有楽町線', '#c1a470'),
+    ('半蔵門線', '#8f76d6'),
+    ('南北線', '#00ac9b'),
+    ('副都心線', '#9c5e31'),
+    ('浅草線', '#e85298'),
+    ('三田線', '#0079c2'),
+    ('新宿線', '#6cbb5a'),
+    ('大江戸線', '#b6007a'),
+    ('御堂筋線', '#e5171f'),
+    ('谷町線', '#522886'),
+    ('四つ橋線', '#0078ba'),
+    ('千日前線', '#e44d93'),
+    ('堺筋線', '#814721'),
+    ('長堀鶴見緑地線', '#a9cc51'),
+    ('今里筋線', '#ee7b1a'),
+    ('南港ポートタウン線', '#00a0de'),
+]
+
+OPERATOR_COLORS = [
+    ('北海道旅客鉄道', '#03c13d'),
+    ('東日本旅客鉄道', '#008c45'),
+    ('東海旅客鉄道', '#f57f20'),
+    ('西日本旅客鉄道', '#0072bc'),
+    ('四国旅客鉄道', '#00a3e0'),
+    ('九州旅客鉄道', '#e60012'),
+    ('東急', '#da0442'),
+    ('小田急', '#1e78c8'),
+    ('京王', '#dd0077'),
+    ('西武', '#003399'),
+    ('東武', '#0f6cc3'),
+    ('京浜急行', '#e8334a'),
+    ('京成', '#005aaa'),
+    ('相模鉄道', '#00428e'),
+    ('名古屋鉄道', '#d12027'),
+    ('近畿日本鉄道', '#c41230'),
+    ('阪急', '#800000'),
+    ('阪神', '#004098'),
+    ('京阪', '#006837'),
+    ('南海', '#0070c0'),
+    ('西日本鉄道', '#005bac'),
+    ('首都圏新都市鉄道', '#003399'),
+]
+
+CAT_FALLBACK_COLORS = {
+    'shinkansen': '#0066cc',
+    'jr': '#15803d',
+    'metro': '#2563eb',
+    'private': '#ea580c',
+    'third_sector': '#7c3aed',
+    'tram_mono': '#db2777',
+}
+
+
+def decode_opl(s):
+    if '%' not in s:
+        return s
+    return re.sub(r'%([0-9a-fA-F]+)%', lambda m: chr(int(m.group(1), 16)), s)
+
+
+def normalize_op(op):
+    if not op:
+        return ''
+    op = op.replace('\u3000', ' ').split(';')[0].strip()
+    op = re.sub(r'\s*[（(][^()（）]*[)）]\s*$', '', op).strip()
+    op = re.sub(r'株式会社$', '', op).strip()
+    aliases = {
+        'JR東日本': '東日本旅客鉄道',
+        'JR East': '東日本旅客鉄道',
+        'JR西日本': '西日本旅客鉄道',
+        'JR West': '西日本旅客鉄道',
+        '西日本旅客鉄道山陽新幹線統括本部': '西日本旅客鉄道',
+        'JR東海': '東海旅客鉄道',
+        'JR Central': '東海旅客鉄道',
+        'JR九州': '九州旅客鉄道',
+        'JR Kyushu': '九州旅客鉄道',
+        'JR北海道': '北海道旅客鉄道',
+        'JR Hokkaido': '北海道旅客鉄道',
+        'JR四国': '四国旅客鉄道',
+        'JR Shikoku': '四国旅客鉄道',
+        '東京メトロ': '東京地下鉄',
+        'Tokyo Metro': '東京地下鉄',
+        '東京都交通局': '東京都',
+        '都営地下鉄': '東京都',
+        'Osaka Metro': '大阪市高速電気軌道',
+        '大阪メトロ': '大阪市高速電気軌道',
+        '大阪市交通局': '大阪市高速電気軌道',
+        '名古屋市交通局': '名古屋市',
+        '札幌市交通局': '札幌市',
+        '横浜市交通局': '横浜市',
+        '京都市交通局': '京都市',
+        '神戸市交通局': '神戸市',
+        '福岡市交通局': '福岡市',
+        '仙台市交通局': '仙台市',
+        '仙台市営地下鉄': '仙台市',
+    }
+    for k, v in aliases.items():
+        if op == k:
+            return v
+    return op
+
+
+def normalize_line_name(name):
+    if not name:
+        return ''
+    s = name.replace('\u3000', ' ').strip()
+    s = re.sub(r'\s*[（(](上り|下り|内回り|外回り|北行|南行|東行|西行|本線|支線?用?)[）)]\s*$', '', s).strip()
+    return s
+
+
+def valid_hex_color(c):
+    if not c:
+        return None
+    s = str(c).strip()
+    if re.fullmatch(r'#[0-9a-fA-F]{6}', s):
+        return s.lower()
+    if re.fullmatch(r'#[0-9a-fA-F]{3}', s):
+        return ('#' + ''.join(ch * 2 for ch in s[1:])).lower()
+    return None
+
+
+def pick_rail_color(op, name, cat, osm_col=None):
+    hx = valid_hex_color(osm_col)
+    if hx and hx not in ('#000000', '#ffffff'):
+        return hx
+    if cat == 'metro' and '大阪市高速電気軌道' in op and '中央線' in name:
+        return '#019a66'
+    if cat == 'jr' and '西日本' in op and ('東海道線' in name or '阪和線' in name or 'JR京都線' in name or 'JR神戸線' in name):
+        return '#0072bc'
+    for kw, col in FAMOUS_LINE_COLORS:
+        if kw in name:
+            return col
+    for kw, col in OPERATOR_COLORS:
+        if kw in op:
+            return col
+    return CAT_FALLBACK_COLORS.get(cat, '#334155')
+
+
+def classify_rail(op, name, railway_type, props):
+    if '新幹線' in name or props.get('highspeed') == 'yes':
+        return 'shinkansen'
+    if railway_type in ('tram', 'monorail', 'funicular', 'narrow_gauge'):
+        return 'tram_mono'
+    if railway_type == 'subway':
+        return 'metro'
+    if railway_type == 'light_rail' and op not in SUBWAY_OPS:
+        return 'tram_mono'
+    if '旅客鉄道' in op or op.startswith('JR') or name.startswith('JR'):
+        return 'jr'
+    if any(k in op for k in THIRD_SECTOR_KEYWORDS) or ((op in ('東京都', '北海道') or op.endswith(('市', '県', '交通局', '公社'))) and railway_type != 'subway'):
+        return 'third_sector'
+    return 'private'
+
+
+def haversine_km(a, b):
+    lat1, lon1 = math.radians(a[0]), math.radians(a[1])
+    lat2, lon2 = math.radians(b[0]), math.radians(b[1])
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+    h = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+    return 6371.0 * 2.0 * math.asin(min(1.0, math.sqrt(h)))
+
+
+def pt_dist(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def perp_dist(pt, a, b):
+    dx = b[0] - a[0]
+    dy = b[1] - a[1]
+    if dx == 0 and dy == 0:
+        return pt_dist(pt, a)
+    t = ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / (dx * dx + dy * dy)
+    t = max(0.0, min(1.0, t))
+    return math.hypot(pt[0] - (a[0] + t * dx), pt[1] - (a[1] + t * dy))
+
+
+def rdp(pts, eps):
+    """Iterative stack-based Ramer-Douglas-Peucker simplification."""
+    n = len(pts)
+    if n <= 2 or eps <= 0:
+        return pts
+    keep = [False] * n
+    keep[0] = True
+    keep[-1] = True
+    stack = [(0, n - 1)]
+    while stack:
+        s, e = stack.pop()
+        if e - s <= 1:
+            continue
+        dmax = 0.0
+        idx = s
+        a, b = pts[s], pts[e]
+        for i in range(s + 1, e):
+            d = perp_dist(pts[i], a, b)
+            if d > dmax:
+                dmax = d
+                idx = i
+        if dmax > eps:
+            keep[idx] = True
+            stack.append((s, idx))
+            stack.append((idx, e))
+    return [pts[i] for i in range(n) if keep[i]]
+
+
+def encode_polyline(pts, factor=1e5):
+    """Google Encoded Polyline5 encoder (1e5 = ~1.1 m precision)."""
+    out = []
+    prev_lat = 0
+    prev_lng = 0
+    for lat, lng in pts:
+        ilat = int(round(lat * factor))
+        ilng = int(round(lng * factor))
+        for val in (ilat - prev_lat, ilng - prev_lng):
+            v = ~(val << 1) if val < 0 else (val << 1)
+            while v >= 0x20:
+                out.append(chr((0x20 | (v & 0x1F)) + 63))
+                v >>= 5
+            out.append(chr(v + 63))
+        prev_lat, prev_lng = ilat, ilng
+    return ''.join(out)
+
+
+def fast_stitch(raw_segs, prec=6):
+    """Stitch only segments sharing exact endpoints (~0.1m at prec=6); never jumps across gaps."""
+    chains = [list(s) for s in raw_segs if len(s) >= 2]
+
+    def key_pt(p):
+        return (round(p[0], prec), round(p[1], prec))
+
+    active = {i: c for i, c in enumerate(chains)}
+    buckets = collections.defaultdict(set)
+    for i, c in active.items():
+        buckets[key_pt(c[0])].add(i)
+        buckets[key_pt(c[-1])].add(i)
+
+    for i in list(active.keys()):
+        if i not in active:
+            continue
+        while True:
+            cur = active[i]
+            merged = False
+            for end_idx in (-1, 0):
+                ep = key_pt(cur[end_idx])
+                cands = [j for j in buckets[ep] if j != i and j in active]
+                if not cands:
+                    continue
+                j = cands[0]
+                cand = active.pop(j)
+                buckets[key_pt(cand[0])].discard(j)
+                buckets[key_pt(cand[-1])].discard(j)
+                buckets[key_pt(cur[0])].discard(i)
+                buckets[key_pt(cur[-1])].discard(i)
+                if end_idx == -1:
+                    cur = cur + (cand[1:] if key_pt(cand[0]) == ep else list(reversed(cand[:-1])))
+                else:
+                    cur = (cand[:-1] if key_pt(cand[-1]) == ep else list(reversed(cand[1:]))) + cur
+                active[i] = cur
+                buckets[key_pt(cur[0])].add(i)
+                buckets[key_pt(cur[-1])].add(i)
+                merged = True
+                break
+            if not merged:
+                break
+    return list(active.values())
+
+
+def chain_span_along_route(chain, station_pts):
+    def proj(p):
+        best_pos = 0.0
+        best_d = 1e9
+        for i in range(len(station_pts) - 1):
+            a, b = station_pts[i], station_pts[i + 1]
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            den = dx * dx + dy * dy
+            t = 0.0 if den == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / den))
+            d = math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
+            if d < best_d:
+                best_d = d
+                best_pos = i + t
+        return best_pos, best_d
+
+    t0, d0 = proj(chain[0])
+    t1, d1 = proj(chain[-1])
+    return t0, t1, max(d0, d1)
+
+
+def order_continuous_along_stations(chains, station_pts):
+    """Build single non-backtracking continuous path from station 0 -> N-1 for smooth animation."""
+    if not chains or len(station_pts) < 2:
+        return []
+    start_pt, end_pt = station_pts[0], station_pts[-1]
+    longest = max(chains, key=len)
+    if (pt_dist(longest[0], start_pt) + pt_dist(longest[-1], end_pt) < 0.35 or
+            pt_dist(longest[-1], start_pt) + pt_dist(longest[0], end_pt) < 0.35):
+        out = list(longest)
+        if pt_dist(out[0], end_pt) + pt_dist(out[-1], start_pt) < pt_dist(out[0], start_pt) + pt_dist(out[-1], end_pt):
+            out.reverse()
+        return out
+
+    mapped = []
+    for c in chains:
+        t0, t1, max_d = chain_span_along_route(c, station_pts)
+        if max_d > 0.20:
+            continue
+        oriented = list(c)
+        if t1 < t0:
+            oriented.reverse()
+            t0, t1 = t1, t0
+        if t1 - t0 < 0.05 and len(c) < 5:
+            continue
+        mapped.append((t0, t1, oriented))
+
+    if not mapped:
+        return list(longest)
+
+    mapped.sort(key=lambda x: (x[0], -(x[1] - x[0])))
+    out = []
+    cur_t = -0.2
+    for t0, t1, c in mapped:
+        if t1 <= cur_t + 0.05:
+            continue
+        if not out:
+            out.extend(c)
+            cur_t = t1
+        else:
+            pts_to_add = c
+            if t0 < cur_t:
+                best_k = 0
+                best_d = 1e9
+                for k, p in enumerate(c):
+                    d = pt_dist(p, out[-1])
+                    if d < best_d:
+                        best_d = d
+                        best_k = k
+                pts_to_add = c[best_k:]
+            if pts_to_add:
+                if pt_dist(out[-1], pts_to_add[0]) < 0.005:
+                    out.extend(pts_to_add[1:])
+                else:
+                    out.extend(pts_to_add)
+                cur_t = max(cur_t, t1)
+    return out if len(out) >= 2 else list(longest)
+
+
+def parse_opl_relations(opl_paths, rail_mode=True):
+    """Map member w<id> and n<id> -> list of (prio, tags) from OSM OPL relation exports."""
+    way_rels = collections.defaultdict(list)
+    node_rels = collections.defaultdict(list)
+    seen_rels = set()
+
+    for path in opl_paths:
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding='utf-8') as fp:
+            for line in fp:
+                line = line.rstrip('\n')
+                if not line:
+                    continue
+                parts = line.split(' ')
+                rid = parts[0]
+                if rid in seen_rels:
+                    continue
+                seen_rels.add(rid)
+
+                t_str = ''
+                m_str = ''
+                for p in parts:
+                    if p.startswith('T'):
+                        t_str = p[1:]
+                    elif p.startswith('M'):
+                        m_str = p[1:]
+                if not t_str or not m_str:
+                    continue
+
+                tags = {}
+                for kv in t_str.split(','):
+                    if '=' not in kv:
+                        continue
+                    k, v = kv.split('=', 1)
+                    tags[decode_opl(k)] = decode_opl(v)
+
+                route = tags.get('route', '')
+                if rail_mode:
+                    if route == 'railway':
+                        prio = 0
+                    elif route in ('subway', 'light_rail', 'tram', 'monorail'):
+                        prio = 1
+                    elif route == 'train':
+                        prio = 2
+                    else:
+                        continue
+                else:
+                    if route != 'road':
+                        continue
+                    prio = 0 if tags.get('ref') else 1
+
+                entry = (prio, tags)
+                for mem in m_str.split(','):
+                    mid = mem.split('@', 1)[0]
+                    if mid.startswith('w'):
+                        way_rels[mid].append(entry)
+                    elif rail_mode and mid.startswith('n'):
+                        node_rels[mid].append(entry)
+
+    for rel_map in (way_rels, node_rels):
+        for k in rel_map:
+            rel_map[k].sort(key=lambda x: x[0])
+    return way_rels, node_rels
+
+
+def load_shinkansen_definitions():
+    path = os.path.join(ROOT_DIR, 'src', 'data', 'shinkansenData.js')
+    with open(path, encoding='utf-8') as f:
+        txt = f.read()
+    st_coords = {}
+    for m in re.finditer(r"S\('([A-Z0-9_]+)',\s*'[^']+',\s*'[^']+',\s*([0-9.]+),\s*([0-9.]+)", txt):
+        st_coords[m.group(1)] = [float(m.group(2)), float(m.group(3))]
+    line_stations = {}
+    for m in re.finditer(r"code:\s*'([A-Z]+)'[\s\S]*?stationIds:\s*\[([^\]]+)\]", txt):
+        code = m.group(1)
+        ids = re.findall(r"'([A-Z0-9_]+)'", m.group(2))
+        line_stations[code] = [st_coords[sid] for sid in ids if sid in st_coords]
+    return line_stations
+
+
+def load_all_expressways():
+    out = []
+    p1 = os.path.join(ROOT_DIR, 'src', 'data', 'expresswaysData.js')
+    with open(p1, encoding='utf-8') as f:
+        for m in re.finditer(
+            r"E\(\s*'([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'[^']+',\s*\[[^\]]+\],\s*'([^']+)',\s*'([^']+)',[^\[]+(\[\[[^\]]+\](?:\s*,\s*\[[^\]]+\])*\])",
+            f.read(),
+        ):
+            eid, rc, cat, zh, en, cs = m.groups()
+            pts = [[float(a), float(b)] for a, b in re.findall(r"\[([0-9.-]+),\s*([0-9.-]+)\]", cs)]
+            out.append({'id': eid, 'routeCode': rc, 'cat': cat, 'zh': zh, 'en': en, 'coords': pts})
+
+    p2 = os.path.join(ROOT_DIR, 'src', 'data', 'jpExtendedData.js')
+    with open(p2, encoding='utf-8') as f:
+        txt = f.read()
+        m_block = re.search(r"export const JP_EXTRA_EXPRESSWAYS = \[([\s\S]*?)\];", txt)
+        if m_block:
+            for m in re.finditer(
+                r"id:\s*'([^']+)',\s*routeCode:\s*'([^']+)',\s*cat:\s*'([^']+)'[\s\S]*?zh:\s*'([^']+)',\s*en:\s*'([^']+)'[\s\S]*?coords:\s*(\[\[[^\]]+\](?:\s*,\s*\[[^\]]+\])*\])",
+                m_block.group(1),
+            ):
+                eid, rc, cat, zh, en, cs = m.groups()
+                pts = [[float(a), float(b)] for a, b in re.findall(r"\[([0-9.-]+),\s*([0-9.-]+)\]", cs)]
+                out.append({'id': eid, 'routeCode': rc, 'cat': cat, 'zh': zh, 'en': en, 'coords': pts})
+    return out
+
+
+def point_near_polyline_bbox(lat, lng, pts, pad=0.25):
+    la0 = min(p[0] for p in pts) - pad
+    la1 = max(p[0] for p in pts) + pad
+    lo0 = min(p[1] for p in pts) - pad
+    lo1 = max(p[1] for p in pts) + pad
+    if not (la0 <= lat <= la1 and lo0 <= lng <= lo1):
+        return False
+    for p in pts:
+        if abs(p[0] - lat) <= pad * 1.4 and abs(p[1] - lng) <= pad * 1.4:
+            return True
+    for i in range(len(pts) - 1):
+        if perp_dist([lat, lng], pts[i], pts[i + 1]) <= pad:
+            return True
+    return False
+
+
+def main():
+    t_start = time.time()
+    print('=== 1. Parsing OSM Rail & Highway Relations (OPL) ===')
+    rail_opls = [os.path.join(OSM_DIR, f'{r}-rail-rels.opl') for r in REGIONS]
+    hw_opls = [os.path.join(OSM_DIR, f'{r}-hw-rels.opl') for r in REGIONS]
+    rail_way_rels, rail_node_rels = parse_opl_relations(rail_opls, rail_mode=True)
+    hw_way_rels, _ = parse_opl_relations(hw_opls, rail_mode=False)
+    print(f'  Rail rel-linked ways: {len(rail_way_rels):,}, nodes: {len(rail_node_rels):,}')
+    print(f'  HW rel-linked ways  : {len(hw_way_rels):,}')
+
+    print('\n=== 2. Reading OSM Railway Ways & Stations across 8 Regions ===')
+    seen_ways = set()
+    seen_nodes = set()
+    rail_ways = []       # list of dicts for curated + all-rail processing
+    raw_stations = []    # list of station dicts
+
+    for r in REGIONS:
+        gpath = os.path.join(OSM_DIR, f'{r}-rail.geojsonseq')
+        if not os.path.exists(gpath):
+            raise FileNotFoundError(f'Missing {gpath}')
+        with open(gpath, encoding='utf-8') as fp:
+            for line in fp:
+                s = line.lstrip('\x1e').strip()
+                if not s:
+                    continue
+                feat = json.loads(s)
+                fid = feat.get('id', '')
+                geom = feat.get('geometry') or {}
+                gtype = geom.get('type')
+                props = feat.get('properties') or {}
+
+                if gtype == 'Point':
+                    if not fid.startswith('n') or fid in seen_nodes:
+                        continue
+                    seen_nodes.add(fid)
+                    rtype = props.get('railway')
+                    if rtype not in VALID_STATION_TYPES:
+                        continue
+                    sname = normalize_line_name(props.get('name') or props.get('name:ja') or '')
+                    if not sname:
+                        continue
+                    lng, lat = geom['coordinates']
+                    r_entries = rail_node_rels.get(fid, [])
+                    rel_lines = []
+                    rel_ops = []
+                    for _prio, rtags in r_entries:
+                        rn = normalize_line_name(rtags.get('name') or rtags.get('name:ja') or '')
+                        if rn and rn not in rel_lines:
+                            rel_lines.append(rn)
+                        ro = normalize_op(rtags.get('operator') or '')
+                        if ro and ro not in rel_ops:
+                            rel_ops.append(ro)
+                    raw_stations.append({
+                        'id': fid,
+                        'name': sname,
+                        'en': (props.get('name:en') or '').strip(),
+                        'lat': lat,
+                        'lng': lng,
+                        'rtype': rtype,
+                        'op': normalize_op(props.get('operator') or ''),
+                        'lines': rel_lines,
+                        'ops': rel_ops,
+                        'props': props,
+                    })
+                elif gtype in ('LineString', 'MultiLineString'):
+                    if not fid.startswith('w') or fid in seen_ways:
+                        continue
+                    seen_ways.add(fid)
+                    rtype = props.get('railway')
+                    if rtype not in VALID_RAIL_TYPES:
+                        continue
+                    if props.get('service'):
+                        continue
+                    if props.get('usage') in SKIP_USAGE or props.get('passenger') == 'no':
+                        continue
+
+                    r_entries = rail_way_rels.get(fid, [])
+                    rel_names = [normalize_line_name(rt.get('name') or rt.get('name:ja') or '') for _p, rt in r_entries]
+                    rel_names = [rn for rn in rel_names if rn]
+
+                    wname = normalize_line_name(props.get('name') or props.get('name:ja') or '')
+                    # Prefer canonical route=railway name if way name is missing or route=railway exists
+                    canon_name = wname
+                    if not canon_name and rel_names:
+                        canon_name = rel_names[0]
+                    if not canon_name:
+                        continue
+
+                    wop = normalize_op(props.get('operator') or '')
+                    if not wop:
+                        for _p, rt in r_entries:
+                            ro = normalize_op(rt.get('operator') or '')
+                            if ro:
+                                wop = ro
+                                break
+                    if not wop:
+                        for jrc in ('JR',):
+                            if canon_name.startswith(jrc):
+                                wop = 'JR'
+                    if wop in ('JR Freight', '日本貨物鉄道', 'JR貨物', 'JR貨物は', 'operator'):
+                        continue
+
+                    wcol = props.get('colour')
+                    if not valid_hex_color(wcol):
+                        for _p, rt in r_entries:
+                            if valid_hex_color(rt.get('colour')):
+                                wcol = rt.get('colour')
+                                break
+
+                    seqs = [geom['coordinates']] if gtype == 'LineString' else geom['coordinates']
+                    segs_latlng = [[[pt[1], pt[0]] for pt in seq] for seq in seqs if len(seq) >= 2]
+                    if not segs_latlng:
+                        continue
+
+                    rail_ways.append({
+                        'id': fid,
+                        'name': canon_name,
+                        'relNames': rel_names,
+                        'op': wop,
+                        'rtype': rtype,
+                        'col': wcol,
+                        'props': props,
+                        'segs': segs_latlng,
+                    })
+
+    print(f'  Unique OSM passenger rail ways : {len(rail_ways):,}')
+    print(f'  Unique OSM rail station nodes  : {len(raw_stations):,}')
+
+    # Merge ways lacking operator into the dominant operator for the same line name if nearby
+    dominant_op_by_name = collections.defaultdict(collections.Counter)
+    for w in rail_ways:
+        if w['op']:
+            dominant_op_by_name[w['name']][w['op']] += 1
+    for w in rail_ways:
+        if not w['op'] and dominant_op_by_name[w['name']]:
+            w['op'] = dominant_op_by_name[w['name']].most_common(1)[0][0]
+        if not w['op']:
+            w['op'] = '日本鉄道'
+
+    # Group ways by (op, line_name, category)
+    by_line = collections.defaultdict(list)
+    line_cols = collections.defaultdict(collections.Counter)
+    line_meta_sample = {}
+
+    for w in rail_ways:
+        cat = classify_rail(w['op'], w['name'], w['rtype'], w['props'])
+        key = (w['op'], w['name'], cat)
+        for seg in w['segs']:
+            by_line[key].append(seg)
+        hx = valid_hex_color(w['col'])
+        if hx and hx not in ('#000000', '#ffffff'):
+            line_cols[key][hx] += 1
+        line_meta_sample[key] = True
+
+    # Build fast spatial grid index of railway points to match stations -> lines cleanly
+    print('\n=== 3. Grouping OSM Stations & Matching Serving Lines ===')
+    # Grid key: (int(lat * 50), int(lng * 50)) -> ~0.02 deg (~2 km)
+    line_grid = collections.defaultdict(list)
+    for (op, lname, cat), segs in by_line.items():
+        for seg in segs:
+            step = max(1, len(seg) // 20)
+            for idx in range(0, len(seg), step):
+                lat, lng = seg[idx]
+                line_grid[(int(math.floor(lat * 50)), int(math.floor(lng * 50)))].append((lat, lng, lname, op, cat))
+            lat, lng = seg[-1]
+            line_grid[(int(math.floor(lat * 50)), int(math.floor(lng * 50)))].append((lat, lng, lname, op, cat))
+
+    # Group same-name station nodes within ~0.0045 deg (~500m)
+    st_by_name = collections.defaultdict(list)
+    for st in raw_stations:
+        st_by_name[st['name']].append(st)
+
+    grouped_stations = []
+    for sname, nodes in st_by_name.items():
+        clusters = []
+        for nd in nodes:
+            placed = False
+            for cl in clusters:
+                if abs(cl['lat'] - nd['lat']) <= 0.0045 and abs(cl['lng'] - nd['lng']) <= 0.0045:
+                    cl['nodes'].append(nd)
+                    n_cnt = len(cl['nodes'])
+                    cl['lat'] = (cl['lat'] * (n_cnt - 1) + nd['lat']) / n_cnt
+                    cl['lng'] = (cl['lng'] * (n_cnt - 1) + nd['lng']) / n_cnt
+                    placed = True
+                    break
+            if not placed:
+                clusters.append({'lat': nd['lat'], 'lng': nd['lng'], 'nodes': [nd]})
+
+        for cl in clusters:
+            lat, lng = round(cl['lat'], 5), round(cl['lng'], 5)
+            lines_set = []
+            ops_set = []
+            cats_set = set()
+            en_name = ''
+            for nd in cl['nodes']:
+                if not en_name and nd['en']:
+                    en_name = nd['en']
+                if nd['op'] and nd['op'] not in ops_set:
+                    ops_set.append(nd['op'])
+                for ro in nd['ops']:
+                    if ro and ro not in ops_set:
+                        ops_set.append(ro)
+                for rl in nd['lines']:
+                    if rl and rl not in lines_set:
+                        lines_set.append(rl)
+                net = normalize_line_name(nd['props'].get('network') or '')
+                if net and ('線' in net or '鉄道' in net) and net not in lines_set:
+                    lines_set.append(net)
+                if nd['rtype'] == 'tram_stop':
+                    cats_set.add('tram_mono')
+
+            # Spatial match against all OSM track vertices within 0.0028 deg (~300m)
+            gx, gy = int(math.floor(lat * 50)), int(math.floor(lng * 50))
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for plat, plng, lname, op, cat in line_grid.get((gx + dx, gy + dy), ()):
+                        if abs(plat - lat) <= 0.0028 and abs(plng - lng) <= 0.0028:
+                            if lname not in lines_set:
+                                lines_set.append(lname)
+                            if op and op != '日本鉄道' and op not in ops_set:
+                                ops_set.append(op)
+                            cats_set.add(cat)
+
+            if not cats_set:
+                cats_set.add('jr' if any('旅客鉄道' in o for o in ops_set) else 'private')
+            best_cat = next((c for c in CAT_PRIORITY if c in cats_set), 'private')
+            grouped_stations.append({
+                'n': sname,
+                'en': en_name,
+                'lat': lat,
+                'lng': lng,
+                'lines': lines_set,
+                'ops': ops_set,
+                'cat': best_cat,
+            })
+
+    # Count unique grouped stations per line name
+    st_count_by_line = collections.Counter()
+    for gs in grouped_stations:
+        for ln in gs['lines']:
+            st_count_by_line[ln] += 1
+
+    print(f'  Grouped unique stations: {len(grouped_stations):,}')
+
+    print('\n=== 4. Stitching & Polyline5 Encoding ALL Japanese Railways ===')
+    cat_order = {c: i for i, c in enumerate(CAT_PRIORITY)}
+    sorted_keys = sorted(by_line.keys(), key=lambda k: (cat_order.get(k[2], 9), k[0], k[1]))
+
+    def build_all_rail_with_eps(eps):
+        lines_out = []
+        ops_seen = set()
+        total_pts = 0
+        fuku_pts = 0
+        for op, name, cat in sorted_keys:
+            raw_segs = by_line[(op, name, cat)]
+            chains = fast_stitch(raw_segs, prec=6)
+            enc_list = []
+            km_total = 0.0
+            min_lat, min_lng = 90.0, 180.0
+            max_lat, max_lng = -90.0, -180.0
+            pts_line = 0
+            for c in chains:
+                pts = rdp(c, eps)
+                if len(pts) < 2:
+                    continue
+                total_pts += len(pts)
+                pts_line += len(pts)
+                enc_list.append(encode_polyline(pts, 1e5))
+                for i, p in enumerate(pts):
+                    if p[0] < min_lat: min_lat = p[0]
+                    if p[0] > max_lat: max_lat = p[0]
+                    if p[1] < min_lng: min_lng = p[1]
+                    if p[1] > max_lng: max_lng = p[1]
+                    if i > 0:
+                        km_total += haversine_km(pts[i - 1], p)
+            if not enc_list:
+                continue
+            if '福知山線' in name:
+                fuku_pts += pts_line
+            ops_seen.add(op)
+            osm_col = line_cols[(op, name, cat)].most_common(1)[0][0] if line_cols[(op, name, cat)] else None
+            lines_out.append({
+                'id': f'r_{len(lines_out):04d}',
+                'n': name,
+                'o': op,
+                'c': cat,
+                'col': pick_rail_color(op, name, cat, osm_col),
+                'st': st_count_by_line.get(name, 0),
+                'km': round(km_total, 1),
+                'bb': [round(min_lat, 4), round(min_lng, 4), round(max_lat, 4), round(max_lng, 4)],
+                'p': enc_list,
+            })
+        payload = {
+            'meta': {
+                'source': 'OpenStreetMap (osm.fr/Geofabrik Japan)',
+                'lineCount': len(lines_out),
+                'operatorCount': len(ops_seen),
+                'stationCount': len(grouped_stations),
+            },
+            'operators': sorted(ops_seen),
+            'lines': lines_out,
+        }
+        return payload, total_pts, fuku_pts
+
+    all_rail_payload, tot_pts, fuku_pts = build_all_rail_with_eps(0.000025)
+    raw_rail_bytes = json.dumps(all_rail_payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    if len(raw_rail_bytes) > 2.8 * 1024 * 1024:
+        print(f'  Payload {len(raw_rail_bytes)/1024:.1f} KB > 2.8 MB; tightening eps to 0.000035 (~3.8m)...')
+        all_rail_payload, tot_pts, fuku_pts = build_all_rail_with_eps(0.000035)
+        raw_rail_bytes = json.dumps(all_rail_payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+    with open(OUT_ALL_RAIL, 'wb') as f:
+        f.write(raw_rail_bytes)
+    gz_rail = len(gzip.compress(raw_rail_bytes, 9))
+    cat_counts = collections.Counter(l['c'] for l in all_rail_payload['lines'])
+    print(f'  All OSM Rail Lines: {len(all_rail_payload["lines"]):,} lines, {len(all_rail_payload["operators"]):,} ops, {tot_pts:,} pts -> {dict(cat_counts)}')
+    print(f'  Fukuchiyama Line  : {fuku_pts:,} curve vertices')
+    print(f'  Wrote {OUT_ALL_RAIL}: {len(raw_rail_bytes)/1024:.1f} KB (gzip {gz_rail/1024:.1f} KB)')
+
+    # Build compact stations payload
+    st_ops_list, st_ops_idx = [], {}
+    st_lns_list, st_lns_idx = [], {}
+    st_compact = []
+    for gs in grouped_stations:
+        l_idx = []
+        for ln in gs['lines']:
+            if ln not in st_lns_idx:
+                st_lns_idx[ln] = len(st_lns_list)
+                st_lns_list.append(ln)
+            l_idx.append(st_lns_idx[ln])
+        o_idx = []
+        for op in gs['ops']:
+            if op not in st_ops_idx:
+                st_ops_idx[op] = len(st_ops_list)
+                st_ops_list.append(op)
+            o_idx.append(st_ops_idx[op])
+        row = [gs['n'], gs['lat'], gs['lng'], l_idx, o_idx, CAT_PRIORITY.index(gs['cat'])]
+        if gs['en']:
+            row.append(gs['en'])
+        st_compact.append(row)
+
+    all_st_payload = {'o': st_ops_list, 'l': st_lns_list, 'c': CAT_PRIORITY, 's': st_compact}
+    raw_st_bytes = json.dumps(all_st_payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    with open(OUT_ALL_STATIONS, 'wb') as f:
+        f.write(raw_st_bytes)
+    print(f'  Wrote {OUT_ALL_STATIONS}: {len(raw_st_bytes)/1024:.1f} KB (gzip {len(gzip.compress(raw_st_bytes, 9))/1024:.1f} KB)')
+
+    # Helper to extract ways matching (name_keywords, op_sub, bbox)
+    def match_rail_ways(specs):
+        out_segs = []
+        for name_kws, rel_kws, op_sub, bbox in specs:
+            for w in rail_ways:
+                if op_sub and op_sub not in w['op']:
+                    continue
+                name_ok = any(k in w['name'] for k in name_kws) if name_kws else False
+                rel_ok = any(any(k in rn for k in rel_kws) for rn in w['relNames']) if rel_kws else False
+                if (name_kws or rel_kws) and not (name_ok or rel_ok):
+                    continue
+                for seg in w['segs']:
+                    if bbox:
+                        la0, la1, lo0, lo1 = bbox
+                        run = []
+                        for lat, lng in seg:
+                            if la0 <= lat <= la1 and lo0 <= lng <= lo1:
+                                run.append([lat, lng])
+                            else:
+                                if len(run) >= 2:
+                                    out_segs.append(run)
+                                run = []
+                        if len(run) >= 2:
+                            out_segs.append(run)
+                    else:
+                        out_segs.append(seg)
+        return out_segs
+
+    print('\n=== 5. Building Curated OSM Shinkansen / Urban / Limited Express (jp-rail-geo.json) ===')
+    line_stations = load_shinkansen_definitions()
+
+    SHINKANSEN_SPECS = [
+        ('TOKAIDO', [(['東海道新幹線'], ['東海道新幹線'], None, None)]),
+        ('SANYO', [(['山陽新幹線'], ['山陽新幹線'], None, None)]),
+        ('KYUSHU', [(['九州新幹線'], ['九州新幹線'], '九州', (31.5, 33.7, 130.1, 131.0))]),
+        ('NISHIKYUSHU', [(['西九州新幹線'], ['西九州新幹線'], None, None)]),
+        ('TOHOKU', [(['東北新幹線'], ['東北新幹線'], None, None)]),
+        ('HOKKAIDO', [(['北海道新幹線'], ['北海道新幹線'], None, None)]),
+        ('JOETSU', [(['上越新幹線'], ['上越新幹線'], None, None)]),
+        ('HOKURIKU', [(['北陸新幹線'], ['北陸新幹線'], None, None)]),
+        ('YAMAGATA', [(['山形新幹線', '奥羽本線'], ['山形新幹線'], '東日本', (37.72, 38.80, 140.06, 140.50))]),
+        ('AKITA', [(['秋田新幹線', '田沢湖線'], ['秋田新幹線'], '東日本', (39.40, 39.75, 140.50, 141.20)), (['秋田新幹線', '奥羽本線'], ['秋田新幹線'], '東日本', (39.43, 39.75, 140.08, 140.55))]),
+    ]
+
+    URBAN_SPECS = {
+        'YAMANOTE': [(['山手線'], ['山手線'], '東日本', None)],
+        'OSAKA_LOOP': [(['大阪環状線'], ['大阪環状線'], '西日本', None)],
+        'NARITA_EXP': [
+            (['成田空港線', 'スカイアクセス'], ['成田スカイアクセス', '成田エクスプレス'], None, (35.60, 35.85, 139.75, 140.45)),
+            (['総武快速線', '総武本線', '成田線'], ['成田エクスプレス'], '東日本', (35.58, 35.80, 139.75, 140.42)),
+        ],
+        'HARUKA': [
+            (['関西空港線'], ['関西空港線', 'はるか'], '西日本', None),
+            (['阪和線', '梅田貨物線', '東海道本線', 'JR京都線'], ['はるか'], '西日本', (34.40, 35.02, 135.24, 135.78)),
+        ],
+        'SAPPORO_RAPID': [(['千歳線'], ['千歳線', 'エアポート'], '北海道', (42.75, 43.09, 141.32, 141.72))],
+        'MEITETSU_AIR': [(['常滑線', '空港線', '名鉄名古屋本線'], ['常滑線', '空港線'], '名古屋鉄道', (34.84, 35.19, 136.79, 136.93))],
+        'YUI_RAIL': [(['沖縄都市モノレール', 'ゆいレール'], ['ゆいレール', '沖縄都市モノレール'], None, None)],
+    }
+
+    LEX_SPECS = {
+        'lex_thunderbird': [
+            (['東海道本線', 'JR京都線', '湖西線', '北陸本線'], ['サンダーバード'], '西日本', (34.68, 35.67, 135.48, 136.20)),
+        ],
+        'lex_azusa': [
+            (['中央本線', '中央東線', '篠ノ井線'], ['あずさ'], '東日本', (35.58, 36.27, 137.90, 139.73)),
+        ],
+        'lex_odoriko': [
+            (['東海道本線', '東海道線', '伊東線'], ['踊り子'], '東日本', (34.95, 35.70, 139.06, 139.79)),
+            (['伊豆急行'], ['伊豆急行'], '伊豆急行', None),
+        ],
+        'lex_kuroshio': [
+            (['阪和線', '紀勢本線', 'きのくに線'], ['くろしお'], '西日本', (33.42, 34.75, 135.10, 136.02)),
+        ],
+        'lex_yakumo': [
+            (['山陽本線', '伯備線', '山陰本線'], ['やくも'], '西日本', (34.60, 35.50, 132.70, 133.95)),
+        ],
+        'lex_hokuto': [
+            (['函館本線', '室蘭本線', '千歳線'], ['北斗'], '北海道', (41.75, 43.09, 140.25, 141.75)),
+        ],
+        'lex_sonic': [
+            (['鹿児島本線', '日豊本線'], ['ソニック'], '九州', (33.20, 33.96, 130.40, 131.65)),
+        ],
+        'lex_yufuin': [
+            (['鹿児島本線', '久大本線'], ['ゆふいんの森', '久大本線'], '九州', (33.22, 33.62, 130.40, 131.55)),
+        ],
+    }
+
+    rail_geo = {'shinkansen': {}, 'urban': {}, 'limited_express': {}}
+
+    for code, specs in SHINKANSEN_SPECS:
+        raw = match_rail_ways(specs)
+        stitched = fast_stitch(raw, prec=6)
+        segs = [rdp(c, 0.000025) for c in stitched if len(c) >= 2]
+        segs = [s for s in segs if len(s) >= 2]
+        # For clean continuous animation path use slightly smoother 0.00015 (~16m)
+        cont = order_continuous_along_stations([rdp(c, 0.00015) for c in stitched if len(c) >= 2], line_stations.get(code, []))
+        rail_geo['shinkansen'][code] = {
+            'p': [encode_polyline(s, 1e5) for s in segs],
+            'cp': encode_polyline(cont, 1e5) if cont else '',
+        }
+        print(f'  Shinkansen {code:12s}: {len(segs):3d} chains, {sum(len(s) for s in segs):5d} pts | cont={len(cont):4d} pts')
+
+    for code, specs in URBAN_SPECS.items():
+        raw = match_rail_ways(specs)
+        stitched = fast_stitch(raw, prec=6)
+        segs = [rdp(c, 0.00002) for c in stitched if len(c) >= 2]
+        segs = [s for s in segs if len(s) >= 2]
+        rail_geo['urban'][code] = {'p': [encode_polyline(s, 1e5) for s in segs]}
+        print(f'  Urban      {code:13s}: {len(segs):3d} chains, {sum(len(s) for s in segs):5d} pts')
+
+    for code, specs in LEX_SPECS.items():
+        raw = match_rail_ways(specs)
+        stitched = fast_stitch(raw, prec=6)
+        segs = [rdp(c, 0.00003) for c in stitched if len(c) >= 2]
+        segs = [s for s in segs if len(s) >= 2]
+        rail_geo['limited_express'][code] = {'p': [encode_polyline(s, 1e5) for s in segs]}
+        print(f'  LimExp     {code:15s}: {len(segs):3d} chains, {sum(len(s) for s in segs):5d} pts')
+
+    raw_curated_rail = json.dumps(rail_geo, separators=(',', ':')).encode('utf-8')
+    with open(OUT_RAIL, 'wb') as f:
+        f.write(raw_curated_rail)
+    print(f'  Wrote {OUT_RAIL}: {len(raw_curated_rail)/1024:.1f} KB (gzip {len(gzip.compress(raw_curated_rail, 9))/1024:.1f} KB)')
+
+    print('\n=== 6. Reading OSM Highways & Building All 55 Expressways (jp-expressways-geo.json) ===')
+    seen_hw = set()
+    hw_ways = []
+    for r in REGIONS:
+        gpath = os.path.join(OSM_DIR, f'{r}-hw.geojsonseq')
+        if not os.path.exists(gpath):
+            continue
+        with open(gpath, encoding='utf-8') as fp:
+            for line in fp:
+                s = line.lstrip('\x1e').strip()
+                if not s:
+                    continue
+                feat = json.loads(s)
+                fid = feat.get('id', '')
+                if not fid.startswith('w') or fid in seen_hw:
+                    continue
+                geom = feat.get('geometry') or {}
+                gtype = geom.get('type')
+                if gtype not in ('LineString', 'MultiLineString'):
+                    continue
+                props = feat.get('properties') or {}
+                if props.get('highway') not in ('motorway', 'trunk'):
+                    continue
+                seen_hw.add(fid)
+
+                r_entries = hw_way_rels.get(fid, [])
+                refs = set()
+                for src_ref in (props.get('ref'), *(rt.get('ref') for _p, rt in r_entries)):
+                    if not src_ref:
+                        continue
+                    for tok in re.split(r'[;/,\s]+', str(src_ref).strip()):
+                        if tok:
+                            refs.add(tok.upper())
+                names = []
+                for nm in (
+                    props.get('name'),
+                    props.get('name:ja'),
+                    props.get('bridge:name'),
+                    props.get('bridge:name:ja'),
+                    props.get('tunnel:name'),
+                    props.get('tunnel:name:ja'),
+                    *(rt.get('name') for _p, rt in r_entries),
+                ):
+                    if nm and nm not in names:
+                        names.append(nm)
+                is_bridge = bool(props.get('bridge') and props.get('bridge') != 'no')
+                is_tunnel = bool(props.get('tunnel') and props.get('tunnel') != 'no')
+                seqs = [geom['coordinates']] if gtype == 'LineString' else geom['coordinates']
+                segs = [[[pt[1], pt[0]] for pt in seq] for seq in seqs if len(seq) >= 2]
+                if segs:
+                    hw_ways.append({'refs': refs, 'names': names, 'is_bridge': is_bridge, 'is_tunnel': is_tunnel, 'segs': segs})
+
+    print(f'  Unique OSM motorway/trunk ways: {len(hw_ways):,}')
+
+    EXP_KEYWORDS = {
+        'e1_tomei': (['E1'], ['東名高速'], 0.25),
+        'e1a_shintomei': (['E1A'], ['新東名'], 0.25),
+        'e1_meishin': (['E1'], ['名神'], 0.25),
+        'e1a_shinmeishin': (['E1A'], ['新名神'], 0.25),
+        'e2_sanyo': (['E2'], ['山陽自動車道'], 0.25),
+        'e2a_chugoku': (['E2A'], ['中国自動車道'], 0.25),
+        'e3_kyushu': (['E3'], ['九州自動車道'], 0.25),
+        'e4_tohoku': (['E4'], ['東北自動車道'], 0.28),
+        'e5_doo': (['E5'], ['道央自動車道'], 0.30),
+        'e6_joban': (['E6'], ['常磐自動車道'], 0.25),
+        'e8_hokuriku': (['E8'], ['北陸自動車道'], 0.25),
+        'e17_kanetsu': (['E17'], ['関越自動車道'], 0.25),
+        'e19_chuo': (['E19', 'E20'], ['中央自動車道'], 0.25),
+        'e27_maizuru': (['E27'], ['舞鶴若狭'], 0.25),
+        'e28_kobe_awaji': (['E28'], ['神戸淡路鳴門'], 0.25),
+        'e30_setochuo': (['E30'], ['瀬戸中央'], 0.20),
+        'e76_shimanami': (['E76'], ['西瀬戸自動車道', 'しまなみ'], 0.20),
+        'e32_takamatsu': (['E11', 'E32', 'E56'], ['高松自動車道', '徳島自動車道', '高知自動車道', '松山自動車道'], 0.35),
+        'e58_okinawa': (['E58'], ['沖縄自動車道'], 0.25),
+        'e34_oita': (['E34'], ['長崎自動車道', '大分自動車道'], 0.30),
+        'e51_higashikanto': (['E51'], ['東関東自動車道'], 0.25),
+        'e38_doto': (['E38'], ['道東自動車道'], 0.35),
+        'shuto_c1': (['C1'], ['首都高速都心環状線'], 0.12),
+        'shuto_b': (['B'], ['首都高速湾岸線', '東京湾岸道路'], 0.15),
+        'hanshin_1': (['1'], ['阪神高速1号環状線'], 0.10),
+        'nagoya_c1': (['R'], ['名古屋高速都心環状線'], 0.10),
+        'fukuoka_exp': (['C'], ['福岡高速環状線', '福岡高速'], 0.12),
+        'aqualine': (['CA'], ['東京湾アクアライン'], 0.12),
+        'akashi_bridge': (['E28'], ['明石海峡大橋'], 0.08),
+        'seto_ohashi': (['E30'], ['瀬戸大橋', '児島・坂出ルート'], 0.08),
+        'rainbow_bridge': (['11'], ['レインボーブリッジ'], 0.06),
+        'yokohama_bay': (['B'], ['横浜ベイブリッジ'], 0.06),
+        'kanmon_bridge': (['E2A'], ['関門橋'], 0.06),
+        'kansai_bridge': (['E71'], ['関西国際空港連絡橋', 'スカイゲートブリッジ'], 0.08),
+        'yamate_tunnel': (['C2'], ['山手トンネル'], 0.10),
+        'kanetsu_tunnel': (['E17'], ['関越トンネル'], 0.08),
+        'hida_tunnel': (['E41'], ['飛驒トンネル', '飛騨トンネル'], 0.08),
+        'ex_keno': (['C4'], ['首都圏中央連絡自動車道', '圏央道'], 0.25),
+        'ex_gaikan': (['C3'], ['東京外環自動車道'], 0.18),
+        'ex_joshinetsu': (['E18'], ['上信越自動車道'], 0.25),
+        'ex_tokaihokuriku': (['E41'], ['東海北陸自動車道'], 0.25),
+        'ex_isewangan': (['E1A'], ['伊勢湾岸'], 0.18),
+        'ex_banetsu': (['E49'], ['磐越自動車道'], 0.25),
+        'ex_sasson': (['E5A'], ['札樽自動車道', '後志自動車道'], 0.25),
+        'ex_hanwa': (['E42'], ['阪和自動車道', '紀勢自動車道', '湯浅御坊道路'], 0.30),
+        'ex_sanin_yonago': (['E73'], ['岡山自動車道', '米子自動車道'], 0.25),
+        'ex_higashikyushu': (['E10'], ['東九州自動車道'], 0.35),
+        'ex_kyushu_chuo': (['E77'], ['九州中央自動車道'], 0.25),
+        'br_shin_onomichi': (['E76'], ['多々羅大橋'], 0.06),
+        'br_kurushima': (['E76'], ['来島海峡大橋'], 0.06),
+        'tn_ena': (['E19'], ['恵那山トンネル'], 0.08),
+        'tn_tokyoport': (['357', 'R357'], ['東京港トンネル'], 0.08),
+    }
+
+    corridors = load_all_expressways()
+    exp_geo = {}
+    for cor in corridors:
+        eid = cor['id']
+        if eid == 'seikan_tunnel':
+            # Seikan Tunnel is railway in OSM!
+            raw = match_rail_ways([(['青函トンネル', '北海道新幹線'], ['北海道新幹線'], None, (41.15, 41.55, 140.30, 140.55))])
+            stitched = fast_stitch(raw, prec=6)
+            segs = [rdp(c, 0.00004) for c in stitched if len(c) >= 2]
+            exp_geo[eid] = {'p': [encode_polyline(s, 1e5) for s in segs]}
+            print(f'  {eid:18s}: {len(segs):3d} chains, {sum(len(s) for s in segs):5d} pts (rail tunnel)')
+            continue
+
+        refs_want, name_kws, pad = EXP_KEYWORDS.get(eid, ([cor['routeCode']], [], 0.15))
+        refs_set = set(r.upper() for r in refs_want if r)
+        matched_segs = []
+        pts = cor['coords']
+        for hw in hw_ways:
+            # Prefer name match if specific bridge/tunnel/highway name keyword matches
+            n_match = any(any(nk in hn for nk in name_kws) for hn in hw['names']) if name_kws else False
+            r_match = bool(hw['refs'] & refs_set) if refs_set else False
+            # For local bridges/tunnels with name keywords, require name match OR very tight bbox
+            if cor['cat'] in ('bridge', 'tunnel') and name_kws:
+                if not n_match:
+                    continue
+            elif not (n_match or r_match):
+                continue
+
+            for seg in hw['segs']:
+                mid = seg[len(seg) // 2]
+                if point_near_polyline_bbox(mid[0], mid[1], pts, pad=pad):
+                    matched_segs.append(seg)
+
+        if not matched_segs and cor['cat'] in ('bridge', 'tunnel'):
+            pad_fb = 0.025
+            for hw in hw_ways:
+                bt_ok = hw['is_bridge'] if cor['cat'] == 'bridge' else hw['is_tunnel']
+                if not bt_ok:
+                    continue
+                if refs_set and not (hw['refs'] & refs_set):
+                    continue
+                for seg in hw['segs']:
+                    mid = seg[len(seg) // 2]
+                    if point_near_polyline_bbox(mid[0], mid[1], pts, pad=pad_fb):
+                        matched_segs.append(seg)
+
+        if matched_segs:
+            stitched = fast_stitch(matched_segs, prec=6)
+            eps = 0.00002 if cor['cat'] in ('bridge', 'tunnel', 'urban_exp') else 0.00004
+            segs = [rdp(c, eps) for c in stitched if len(c) >= 2]
+            segs = [s for s in segs if len(s) >= 2]
+            if segs:
+                exp_geo[eid] = {'p': [encode_polyline(s, 1e5) for s in segs]}
+                print(f'  {eid:18s}: {len(segs):3d} chains, {sum(len(s) for s in segs):5d} pts')
+                continue
+        print(f'  {eid:18s}: (fallback to corridor coords)')
+
+    raw_exp = json.dumps(exp_geo, separators=(',', ':')).encode('utf-8')
+    with open(OUT_EXP, 'wb') as f:
+        f.write(raw_exp)
+    print(f'  Wrote {OUT_EXP}: {len(raw_exp)/1024:.1f} KB (gzip {len(gzip.compress(raw_exp, 9))/1024:.1f} KB)')
+    print(f'\nTotal elapsed: {time.time() - t_start:.1f}s')
+
+
+if __name__ == '__main__':
+    main()

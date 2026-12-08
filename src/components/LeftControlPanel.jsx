@@ -130,8 +130,8 @@ const HUB_LAYERS = {
     { key: 'marine_buoys', zh: '沿岸海峽 20 站實時浪高與海溫', en: '20 Coastal Marine Wave/SST Points', dot: '#0284c7', live: true },
   ],
   rail: [
-    { key: 'all_railways', zh: '全日本全部鐵路網 (607線・179社・官圖曲線)', en: 'All Japan Railways (607 Lines · 179 Ops)', dot: '#059669' },
-    { key: 'all_rail_stations', zh: '全日本全部鐵路車站 (9,048站・縮放顯示)', en: 'All 9,048 Japan Rail Stations (Zoom)', dot: '#0f766e' },
+    { key: 'all_railways', zh: '全日本全部鐵路網 (OSM 實測曲線)', en: 'All Japan Railways (OSM Exact Curves)', dot: '#059669' },
+    { key: 'all_rail_stations', zh: '全日本全部鐵路車站 (縮放顯示 · OSM)', en: 'All Japan Rail Stations (Zoom · OSM)', dot: '#0f766e' },
     { key: 'shinkansen', zh: '全國 10 線新幹線＋108 車站', en: 'All 10 Shinkansen Lines (108 Stns)', dot: '#0066cc' },
     { key: 'live_trains', zh: '新幹線動態模擬列車位置 (實時追蹤)', en: 'Live Moving Shinkansen Trains', dot: '#dc2626', live: true },
     { key: 'urban_rail', zh: '都市圈環狀・機場特急走廊 (山手/大阪/機場)', en: 'Metro Loops & Airport Express', dot: '#16a34a' },
@@ -249,18 +249,19 @@ export default function LeftControlPanel({
       for (let i = 0; i < stArr.length && stHits < 6; i++) {
         const row = stArr[i];
         const sname = row[0];
+        const nameEn = row[6] || '';
         const lineNames = (row[3] || []).map((li) => linesArr[li]).filter(Boolean);
         const opNames = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
-        if (`${sname} ${lineNames[0] || ''}`.toLowerCase().includes(q)) {
+        if (`${sname} ${nameEn} ${lineNames[0] || ''}`.toLowerCase().includes(q)) {
           push(
             'all_station',
             `allst_${i}`,
-            `${sname}駅`,
+            `${sname}駅${nameEn ? ` (${nameEn})` : ''}`,
             `${lineNames.slice(0, 2).join('・')} (${opNames[0] || ''})`,
             {
               id: `allst_${i}`,
               zh: `${sname}駅`,
-              en: `${sname} Station`,
+              en: nameEn ? `${nameEn} Station` : `${sname} Station`,
               lat: row[1],
               lng: row[2],
               lines: lineNames,
@@ -568,7 +569,9 @@ export default function LeftControlPanel({
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 4 }}>
               <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
-                {isZh ? '篩選日本全鐵路系統 (607線)' : 'Filter All Rail Categories (607)'}
+                {isZh
+                  ? `篩選日本全鐵路系統 (${allRailwaysData?.lines?.length || 'OSM全線'})`
+                  : `Filter All Rail Categories (${allRailwaysData?.lines?.length || 'OSM All'})`}
               </span>
               <div style={{ display: 'flex', gap: 3 }}>
                 <button
@@ -599,14 +602,16 @@ export default function LeftControlPanel({
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
               {[
-                { id: 'shinkansen', zh: '新幹線(9)', en: 'Shinkansen(9)', color: '#0066cc' },
-                { id: 'jr', zh: 'JR在來線(170)', en: 'JR Conv(170)', color: '#15803d' },
-                { id: 'metro', zh: '地鐵(42)', en: 'Metro(42)', color: '#2563eb' },
-                { id: 'private', zh: '私鐵(200)', en: 'Private(200)', color: '#ea580c' },
-                { id: 'third_sector', zh: '第三部門(67)', en: '3rd-Sec(67)', color: '#7c3aed' },
-                { id: 'tram_mono', zh: '路面/單軌/纜車(119)', en: 'Tram/Mono(119)', color: '#db2777' },
+                { id: 'shinkansen', zh: '新幹線', en: 'Shinkansen', color: '#0066cc' },
+                { id: 'jr', zh: 'JR在來線', en: 'JR Conv', color: '#15803d' },
+                { id: 'metro', zh: '地鐵', en: 'Metro', color: '#2563eb' },
+                { id: 'private', zh: '私鐵', en: 'Private', color: '#ea580c' },
+                { id: 'third_sector', zh: '第三部門', en: '3rd-Sec', color: '#7c3aed' },
+                { id: 'tram_mono', zh: '路面/單軌/纜車', en: 'Tram/Mono', color: '#db2777' },
               ].map((cat) => {
                 const on = (selectedRailCats || []).includes(cat.id);
+                const cnt = allRailwaysData?.lines ? allRailwaysData.lines.filter((l) => l.c === cat.id).length : null;
+                const labelTxt = `${isZh ? cat.zh : cat.en}${cnt != null ? `(${cnt})` : ''}`;
                 return (
                   <button
                     key={cat.id}
@@ -626,7 +631,7 @@ export default function LeftControlPanel({
                       )
                     }
                   >
-                    {isZh ? cat.zh : cat.en}
+                    {labelTxt}
                   </button>
                 );
               })}
@@ -634,11 +639,11 @@ export default function LeftControlPanel({
             <div style={{ fontSize: 10, color: '#64748b', marginTop: 4 }}>
               {loadingAllRail
                 ? isZh
-                  ? '⏳ 正在載入國土交通省 N02-24 鐵路與車站幾何…'
-                  : '⏳ Loading MLIT N02-24 rail geometries…'
+                  ? '⏳ 正在載入 OpenStreetMap 日本全鐵路與車站幾何…'
+                  : '⏳ Loading OpenStreetMap Japan rail geometries…'
                 : isZh
-                ? '💡 縮放至市區自動顯示全國 9,048 車站，點按路線或車站可查詳情'
-                : '💡 Zoom in to reveal all 9,048 stations; click any track or station'}
+                ? `💡 縮放至市區自動顯示全國 ${(allStationsData?.s?.length || 9000).toLocaleString()} 車站，完全貼合 OSM 曲線`
+                : `💡 Zoom in to reveal all ${(allStationsData?.s?.length || 9000).toLocaleString()} stations along exact OSM curves`}
             </div>
           </div>
         )}

@@ -19,8 +19,8 @@ const CAT_LABELS = {
   rail_alerts: { zh: 'Yahoo! 鐵路運行警報', en: 'Rail Operation Alert', color: '#dc2626' },
   shinkansen_line: { zh: '日本新幹線幹線', en: 'Shinkansen Line', color: '#0066cc' },
   urban_rail: { zh: '都市環狀・機場鐵道線', en: 'Metro / Airport Line', color: '#16a34a' },
-  all_railways: { zh: '日本鐵路路線 (國土交通省 N02-24)', en: 'Japan Railway Line (MLIT)', color: '#059669' },
-  all_rail_stations: { zh: '日本鐵路車站 (國土交通省 N02-24)', en: 'Japan Rail Station (MLIT)', color: '#0f766e' },
+  all_railways: { zh: '日本鐵路路線 (OSM 實測曲線)', en: 'Japan Railway Line (OSM)', color: '#059669' },
+  all_rail_stations: { zh: '日本鐵路車站 (OSM 實測點)', en: 'Japan Rail Station (OSM)', color: '#0f766e' },
   limited_express: { zh: 'JR 特急・觀光列車走廊', en: 'JR Limited Express', color: '#7c3aed' },
   expressways: { zh: '高速道路 / 大橋 / 隧道', en: 'Expressway / Crossing', color: '#0d9488' },
   sa_pa: { zh: '高速公路服務區 SA / PA', en: 'Expressway SA / PA', color: '#0f766e' },
@@ -250,7 +250,7 @@ export default function PoiDetailDrawer({
               🚉 {poi.st || 0} {isZh ? '站' : 'stns'} · 📏 {poi.km || 0} km
             </div>
             <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-              {isZh ? '國土交通省 國土數值情報 N02-24 實測曲線軌道' : 'MLIT National Land Numerical Information N02-24'}
+              {isZh ? 'OpenStreetMap (OSM) 高精度實測曲線軌道' : 'OpenStreetMap (OSM) High-Precision Curved Track Geometry'}
             </div>
           </div>
         )}
