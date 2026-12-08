@@ -149,26 +149,26 @@ export default function ComparisonView({
         </div>
 
         <div className="charts-two-col">
-          <div className="panel chart-box">
+          <div className="panel">
             <div className="panel-header">
               <div className="panel-title">{isZh ? '六維宜居與基建雷達圖' : '6-Axis Composite Radar'}</div>
             </div>
-            <div style={{ height: 300 }}>
+            <div className="chart-box">
               <Radar data={radarData} options={{ responsive: true, maintainAspectRatio: false, scales: { r: { min: 0, max: 100 } } }} />
             </div>
           </div>
 
-          <div className="panel chart-box">
+          <div className="panel">
             <div className="panel-header">
               <div className="panel-title">{isZh ? '年收・租金・地震警戒對比' : 'Income, Rent & Seismic Risk'}</div>
             </div>
-            <div style={{ height: 300 }}>
+            <div className="chart-box">
               <Bar data={barData} options={{ responsive: true, maintainAspectRatio: false }} />
             </div>
           </div>
         </div>
 
-        <div className="panel" style={{ marginTop: 14 }}>
+        <div className="panel">
           <div className="table-wrap">
             <table className="data-table">
               <thead>

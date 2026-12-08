@@ -46,7 +46,7 @@ import {
 import { buildVectorPinHtml } from '../utils/mapPinIcons';
 import {
   METRIC_BY_KEY,
-  getAqiBadgeStyle,
+  METRICS,
   getColorForValue,
   getShindoMeta,
   getVolcanoLevelStyle,
@@ -61,8 +61,8 @@ function getBasemapConfig(basemap) {
       return { url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', attr: '© 国土地理院 GSI Aerial', maxZoom: 18 };
     case 'gsi_relief':
       return { url: 'https://cyberjapandata.gsi.go.jp/xyz/relief/{z}/{x}/{y}.png', attr: '© 国土地理院 GSI Relief', maxZoom: 15 };
-    case 'carto_light':
-      return { url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', attr: '© OpenStreetMap · © CARTO', maxZoom: 19 };
+    case 'osm':
+      return { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '© OpenStreetMap contributors', maxZoom: 19 };
     case 'dark':
       return { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', attr: '© OpenStreetMap · © CARTO', maxZoom: 19 };
     case 'gsi_pale':
@@ -75,6 +75,7 @@ export default function JPMapCanvas({
   lang,
   basemap,
   activeMetric,
+  setActiveMetric,
   prefectures,
   prefGeoJson,
   selectedPrefId,
@@ -133,6 +134,8 @@ export default function JPMapCanvas({
   const [radarPlaying, setRadarPlaying] = useState(false);
   const [trainTick, setTrainTick] = useState(0);
   const [measurePts, setMeasurePts] = useState([]);
+  const [fallbackBasemap, setFallbackBasemap] = useState(null);
+  const tileFallbackActive = fallbackBasemap === basemap;
 
   const metricDef = METRIC_BY_KEY[activeMetric] || null;
   const { minVal, maxVal } = useMemo(() => {
@@ -301,7 +304,7 @@ export default function JPMapCanvas({
     };
   }, []);
 
-  // 2. Basemap Tile Layer
+  // 2. Basemap Tile Layer (only falls back to OSM if primary GSI tiles genuinely fail to load)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -310,14 +313,22 @@ export default function JPMapCanvas({
       tileRef.current = null;
     }
     const cfg = getBasemapConfig(basemap);
+    let loadedCount = 0;
     let errCount = 0;
+    let switched = false;
     const tl = L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: cfg.maxZoom });
+    tl.on('tileload', () => {
+      loadedCount += 1;
+      if (!switched) setFallbackBasemap((prev) => (prev === basemap ? null : prev));
+    });
     tl.on('tileerror', () => {
       errCount += 1;
-      if (errCount === 6 && basemap.startsWith('gsi_')) {
+      if (!switched && loadedCount === 0 && errCount >= 6 && basemap !== 'osm') {
+        switched = true;
         map.removeLayer(tl);
-        tileRef.current = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-          attribution: '© OpenStreetMap · © CARTO',
+        setFallbackBasemap(basemap);
+        tileRef.current = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '© OpenStreetMap contributors (Auto Fallback)',
           maxZoom: 19,
         }).addTo(map);
       }
@@ -1034,53 +1045,53 @@ export default function JPMapCanvas({
     <div className="map-stage" style={{ cursor: measureMode ? 'crosshair' : undefined }}>
       <div ref={mapElRef} style={{ width: '100%', height: '100%' }} />
 
-      {/* Top-Right Floating Toolbar: mobile keeps 定位 / 車程 / 全日本; extras use .desktop-only-tool */}
+      {/* Top-Left Floating Toolbar: mobile keeps 定位 / 車程 / 全日本; extras use .desktop-only-tool */}
       <div className="map-toolbar-top">
-        <button type="button" className="btn btn-sm" onClick={onLocateMe} title={isZh ? '定位 / 模擬日本位置' : 'Locate Me'}>
-          <Crosshair size={14} />
+        <button type="button" className="btn btn-sm hud-card" onClick={onLocateMe} title={isZh ? '定位 / 模擬日本位置' : 'Locate Me'}>
+          <Crosshair size={14} color="#2563eb" />
           <span>{isZh ? '定位' : 'Locate'}</span>
         </button>
 
-        <button type="button" className="btn btn-sm" onClick={onOpenJourneyPlanner} title={isZh ? '車程車資計算' : 'Journey Planner'}>
-          <Compass size={14} />
+        <button type="button" className="btn btn-sm hud-card" onClick={onOpenJourneyPlanner} title={isZh ? '車程車資計算' : 'Journey Planner'}>
+          <Compass size={14} color="#059669" />
           <span>{isZh ? '車程' : 'Route'}</span>
         </button>
 
-        <button type="button" className="btn btn-sm" onClick={handleResetJapan} title={isZh ? '縮放至全日本視角' : 'Reset Japan View'}>
-          <Maximize2 size={14} />
+        <button type="button" className="btn btn-sm hud-card" onClick={handleResetJapan} title={isZh ? '縮放至全日本視角' : 'Reset Japan View'}>
+          <Maximize2 size={14} color="#0f172a" />
           <span>{isZh ? '全日本' : 'Japan'}</span>
         </button>
 
         <button
           type="button"
-          className={`btn btn-sm desktop-only-tool ${overlays.rain_radar ? 'btn-active' : ''}`}
+          className={`btn btn-sm hud-card desktop-only-tool ${overlays.rain_radar ? 'btn-active' : ''}`}
           onClick={() => setOverlays((p) => ({ ...p, rain_radar: !p.rain_radar }))}
         >
-          <CloudRain size={14} />
+          <CloudRain size={14} color="#0284c7" />
           <span>{isZh ? '雷達' : 'Radar'}</span>
         </button>
 
         <button
           type="button"
-          className={`btn btn-sm desktop-only-tool ${overlays.earthquakes ? 'btn-active' : ''}`}
+          className={`btn btn-sm hud-card desktop-only-tool ${overlays.earthquakes ? 'btn-active' : ''}`}
           onClick={() => setOverlays((p) => ({ ...p, earthquakes: !p.earthquakes }))}
         >
-          <Activity size={14} />
+          <Activity size={14} color="#dc2626" />
           <span>{isZh ? '地震' : 'Quake'}</span>
         </button>
 
         <button
           type="button"
-          className={`btn btn-sm desktop-only-tool ${overlays.shinkansen ? 'btn-active' : ''}`}
+          className={`btn btn-sm hud-card desktop-only-tool ${overlays.shinkansen ? 'btn-active' : ''}`}
           onClick={() => setOverlays((p) => ({ ...p, shinkansen: !p.shinkansen }))}
         >
-          <TrainFront size={14} />
+          <TrainFront size={14} color="#0b5cab" />
           <span>{isZh ? '新幹線' : 'Rail'}</span>
         </button>
 
         <button
           type="button"
-          className={`btn btn-sm desktop-only-tool ${measureMode ? 'btn-active' : ''}`}
+          className={`btn btn-sm hud-card desktop-only-tool ${measureMode ? 'btn-active' : ''}`}
           onClick={() => {
             if (measureMode) {
               setMeasureMode(false);
@@ -1090,33 +1101,39 @@ export default function JPMapCanvas({
             }
           }}
         >
-          <Ruler size={14} />
+          <Ruler size={14} color="#7c3aed" />
           <span>{isZh ? '測距' : 'Measure'}</span>
         </button>
 
         {activeMetric !== 'none' && (
-          <button type="button" className="btn btn-sm desktop-only-tool" onClick={onResetMetric}>
-            <RotateCcw size={13} />
+          <button type="button" className="btn btn-sm hud-card desktop-only-tool" onClick={onResetMetric}>
+            <RotateCcw size={13} color="#475569" />
             <span>{isZh ? '熱圖清零' : 'Clean Map'}</span>
           </button>
         )}
 
         {activeRouteOverlay && (
-          <button type="button" className="btn btn-sm btn-active" onClick={onClearRouteOverlay}>
+          <button type="button" className="btn btn-sm hud-card btn-active" onClick={onClearRouteOverlay}>
             ✕ {isZh ? '清除車程' : 'Clear Route'}
           </button>
         )}
 
         {activeTrailOverlay && (
-          <button type="button" className="btn btn-sm btn-active" onClick={onClearTrailOverlay}>
+          <button type="button" className="btn btn-sm hud-card btn-active" onClick={onClearTrailOverlay}>
             ✕ {isZh ? '清除路線' : 'Clear Trail'}
           </button>
+        )}
+
+        {tileFallbackActive && (
+          <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.5, color: 'var(--warn-amber)', whiteSpace: 'nowrap' }}>
+            {isZh ? '已自動切換 OSM 備用圖磚' : 'Auto OSM fallback'}
+          </div>
         )}
       </div>
 
       {/* Measure Tool Banner */}
       {measureMode && (
-        <div className="measure-banner">
+        <div className="hud-card measure-banner">
           <span>
             📏 {isZh ? `測距模式（點選地圖節點）：累計 ${totalMeasureKm.toFixed(1)} km` : `Measure Mode: ${totalMeasureKm.toFixed(1)} km`}
           </span>
@@ -1154,13 +1171,14 @@ export default function JPMapCanvas({
           </div>
           {metricDef && (
             <div className="hover-hud-metric">
-              {isZh ? metricDef.label_zh : metricDef.label_en}: {metricDef.format(hoveredPref[activeMetric])}
+              <span style={{ color: 'var(--text-muted)' }}>{isZh ? metricDef.label_zh : metricDef.label_en}</span>
+              <strong className="num">{metricDef.format(hoveredPref[activeMetric])}</strong>
             </div>
           )}
         </div>
       )}
 
-      {/* Bottom-Left Choropleth Legend + Interactive JMA Radar +60m Forecast Slider */}
+      {/* Bottom-Left Choropleth Legend & Layer Switcher + Interactive JMA Radar +60m Forecast Slider */}
       <div
         className={`hud-card map-legend ${
           activeMetric === 'none' && !overlays.rain_radar && !overlays.himawari && !overlays.hazard_flood && !overlays.hazard_tsunami && !overlays.hazard_landslide
@@ -1168,13 +1186,43 @@ export default function JPMapCanvas({
             : ''
         }`}
       >
-        {activeMetric === 'none' || !metricDef ? (
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
-            {isZh ? '淨空日本底圖 · 點擊 47 縣市或啟用上方圖層' : 'Clean Japan Basemap · Tap any prefecture'}
-          </div>
-        ) : (
+        <div className="legend-title" style={{ alignItems: 'center', gap: 6, marginBottom: activeMetric === 'none' ? 0 : 6 }}>
+          {setActiveMetric ? (
+            <select
+              aria-label={isZh ? '選擇顏色圖層' : 'Select Color Layer'}
+              value={activeMetric}
+              onChange={(e) => setActiveMetric(e.target.value)}
+              style={{
+                fontSize: 11,
+                fontWeight: 800,
+                color: '#0f172a',
+                background: '#f8fafc',
+                border: '1px solid var(--border-med)',
+                borderRadius: 6,
+                padding: '2px 5px',
+                maxWidth: 175,
+                cursor: 'pointer',
+              }}
+            >
+              <option value="none">{isZh ? '🚫 無顏色填滿 (清晰地圖)' : '🚫 No Fill (Clean Map)'}</option>
+              {METRICS.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {isZh ? m.label_zh : m.label_en}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span>{activeMetric === 'none' || !metricDef ? (isZh ? '淨空日本底圖' : 'Clean Basemap') : (isZh ? metricDef.label_zh : metricDef.label_en)}</span>
+          )}
+          {metricDef && (
+            <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 10 }}>
+              {isZh ? metricDef.unit_zh : metricDef.unit_en}
+            </span>
+          )}
+        </div>
+
+        {metricDef && (
           <>
-            <div className="legend-title">{isZh ? metricDef.label_zh : metricDef.label_en}</div>
             <div className="legend-ramp">
               {metricDef.palette.map((c) => (
                 <span key={c} style={{ background: c }} />

@@ -88,7 +88,7 @@ export default function InspectorDrawer({
 
       <div className="inspector-body">
         {/* Live Weather & Warnings */}
-        <div className="live-strip" style={{ marginBottom: 10 }}>
+        <div className="live-strip">
           <div className="live-card">
             <div className="live-card-label">{isZh ? '實時氣溫' : 'Temp'}</div>
             <div className="live-card-value num">
@@ -114,7 +114,7 @@ export default function InspectorDrawer({
 
         {/* Active JMA Warnings for this Prefecture */}
         {warnings && ((warnings.special?.length || 0) + (warnings.warnings?.length || 0) > 0) && (
-          <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: 8, marginBottom: 10 }}>
+          <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: 8 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: '#dc2626', marginBottom: 4 }}>
               ⚠️ {isZh ? '氣象廳生效警報' : 'Active JMA Warnings'}
             </div>
@@ -171,9 +171,10 @@ export default function InspectorDrawer({
 
         {/* Recent Earthquakes affecting this prefecture */}
         {recentQuakes.length > 0 && (
-          <div style={{ marginTop: 12 }}>
-            <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <Activity size={12} color="#dc2626" /> {isZh ? '近期波及此縣市地震' : 'Recent Quakes in Prefecture'}
+          <div>
+            <div className="section-title" style={{ justifyContent: 'flex-start', gap: 5 }}>
+              <Activity size={12} color="#dc2626" />
+              <span>{isZh ? '近期波及此縣市地震' : 'Recent Quakes in Prefecture'}</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               {recentQuakes.map((q) => {
@@ -193,9 +194,10 @@ export default function InspectorDrawer({
 
         {/* Shinkansen Stations in Prefecture */}
         {stations.length > 0 && (
-          <div style={{ marginTop: 12 }}>
-            <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <TrainFront size={12} color="#0066cc" /> {isZh ? `縣內新幹線車站 (${stations.length})` : `Shinkansen Stations (${stations.length})`}
+          <div>
+            <div className="section-title" style={{ justifyContent: 'flex-start', gap: 5 }}>
+              <TrainFront size={12} color="#0066cc" />
+              <span>{isZh ? `縣內新幹線車站 (${stations.length})` : `Shinkansen Stations (${stations.length})`}</span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
               {stations.map((s) => (
@@ -213,7 +215,7 @@ export default function InspectorDrawer({
           </div>
         )}
 
-        <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <button type="button" className="btn btn-sm" onClick={() => onOpenWeatherForPref?.(prefId)}>
             {isZh ? '查看 7 天預報' : '7-Day Forecast'}
           </button>

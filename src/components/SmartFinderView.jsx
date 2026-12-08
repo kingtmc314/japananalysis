@@ -91,7 +91,7 @@ export default function SmartFinderView({
               {isZh ? '依據日圓租金預算、核心工作圈距離、耐震安全與個人偏好權重，即時為全 47 都道府縣評分。' : 'Score all 47 prefectures by JPY rent budget, hub proximity, seismic risk & custom weights.'}
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             <button type="button" className={`btn btn-sm ${mode === 'calc' ? 'btn-primary' : ''}`} onClick={() => setMode('calc')}>
               <Calculator size={13} /> {isZh ? '預算與距離配對' : 'Budget Calc'}
             </button>
@@ -104,7 +104,7 @@ export default function SmartFinderView({
           </div>
         </div>
 
-        <div className="panel" style={{ padding: 14, marginBottom: 14 }}>
+        <div className="panel" style={{ padding: 14 }}>
           {mode === 'calc' ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
               <div>
@@ -165,7 +165,7 @@ export default function SmartFinderView({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
           {ranked.slice(0, 12).map((p, idx) => (
-            <div key={p.id} className="panel" style={{ padding: 12 }}>
+            <div key={p.id} className="panel" style={{ padding: 12, display: 'flex', flexDirection: 'column', height: '100%' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="num" style={{ fontSize: 11, fontWeight: 800, color: idx < 3 ? '#0b5cab' : '#64748b' }}>
                   #{idx + 1} · {REGION_BY_ID[p.regionId]?.name_zh}
@@ -179,7 +179,7 @@ export default function SmartFinderView({
               <div className="num" style={{ fontSize: 11, color: '#334155', marginTop: 6 }}>
                 1LDK {formatJpy(p.rent1LDK)} · 鐵路 {p.railScore} · 震災 {p.seismicRisk}
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 'auto', paddingTop: 10 }}>
                 <button type="button" className="btn btn-sm" onClick={() => onInspectOnMap(p.id)}>
                   <MapPin size={11} /> {isZh ? '在地圖檢視' : 'Inspect on Map'}
                 </button>

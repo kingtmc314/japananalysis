@@ -91,8 +91,6 @@ export default function WeatherForecastDrawer({
               marginLeft: 'auto',
               fontSize: 10.5,
               padding: '2px 8px',
-              borderColor: overlays?.rain_radar ? '#0284c7' : undefined,
-              color: overlays?.rain_radar ? '#0284c7' : undefined,
             }}
           >
             <CloudRain size={10} /> {overlays?.rain_radar ? (isZh ? '雷達 ON' : 'Radar ON') : (isZh ? '開降水雷達' : 'Rain Radar')}

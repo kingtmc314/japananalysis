@@ -376,6 +376,7 @@ export default function App() {
         onToggleLang={() => setLang((l) => (l === 'zh' ? 'en' : 'zh'))}
         activeView={activeView}
         setActiveView={setActiveView}
+        compareCount={compareIds.length}
         activeDrawer={activeDrawerName}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
@@ -459,12 +460,17 @@ export default function App() {
             onSelectPoi={handleSelectPoi}
             onSelectShinkansenStation={(id) => handleSelectShinkansenStation(id, true)}
             liveData={liveData}
+            onCloseSidebar={() => setSidebarOpen(false)}
+            onOpenChangelog={handleOpenChangelog}
+            measureMode={measureMode}
+            setMeasureMode={setMeasureMode}
           />
 
           <JPMapCanvas
             lang={lang}
             basemap={basemap}
             activeMetric={activeMetric}
+            setActiveMetric={setActiveMetric}
             prefectures={enrichedPrefectures}
             prefGeoJson={prefGeoJson}
             selectedPrefId={selectedPrefId}

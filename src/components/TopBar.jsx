@@ -3,14 +3,14 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
-  BookOpen,
   ChevronDown,
   CloudRain,
   CloudSun,
   Coins,
   Compass,
   GitCompareArrows,
-  Languages,
+  Globe,
+  History,
   Map as MapIcon,
   Menu,
   Newspaper,
@@ -30,6 +30,7 @@ export default function TopBar({
   onToggleLang,
   activeView,
   setActiveView,
+  compareCount,
   activeDrawer,
   sidebarOpen,
   onToggleSidebar,
@@ -124,12 +125,38 @@ export default function TopBar({
   const transitActive = ['journey', 'route_search', 'expressways', 'airport', 'nearby', 'shinkansen'].includes(activeDrawer);
   const exploreActive = ['events', 'toolkit', 'outdoor', 'ski_marine'].includes(activeDrawer);
 
-  const showAlertBanner =
-    specialPrefCount > 0 ||
-    warningPrefCount > 0 ||
-    maxRecentScale >= 30 ||
-    typhoons.length > 0 ||
-    elevatedVolcanoes.some((v) => v.alertLevel >= 3);
+  const bannerPills = [];
+  if (specialPrefCount > 0) {
+    bannerPills.push({
+      key: 'special',
+      text: `🚨 ${isZh ? `氣象廳特別警報生效中（${specialPrefCount} 都道府縣）` : `JMA Emergency Warning (${specialPrefCount} Prefs)`}`,
+    });
+  }
+  if (warningPrefCount > 0) {
+    bannerPills.push({
+      key: 'warning',
+      text: `🌩️ ${isZh ? `JMA 氣象警報發布中（${warningPrefCount} 縣）` : `JMA Active Warnings (${warningPrefCount} Prefs)`}`,
+    });
+  }
+  if (maxRecentScale >= 40 && latestQuake) {
+    bannerPills.push({
+      key: 'quake',
+      text: `🌋 ${latestQuake.hypocenter} M${latestQuake.magnitude?.toFixed(1)} · ${shindoMeta.zh}`,
+    });
+  }
+  if (typhoons.length > 0) {
+    bannerPills.push({
+      key: 'typhoon',
+      text: `🌀 ${isZh ? `台風情報監測中 (${typhoons.length})` : `Typhoon Watch (${typhoons.length})`}`,
+    });
+  }
+  const volcanoLv4 = elevatedVolcanoes.filter((v) => v.alertLevel >= 4);
+  if (volcanoLv4.length > 0) {
+    bannerPills.push({
+      key: 'volcano',
+      text: `⛰️ ${isZh ? `火山警戒 Lv4+ (${volcanoLv4.length})` : `Volcano Alert Lv4+ (${volcanoLv4.length})`}`,
+    });
+  }
 
   return (
     <>
@@ -320,6 +347,7 @@ export default function TopBar({
           >
             <GitCompareArrows size={14} />
             <span>{isZh ? '縣市比較' : 'Compare'}</span>
+            {compareCount > 0 && <span className="tab-badge">{compareCount}</span>}
           </button>
 
           <button
@@ -356,37 +384,38 @@ export default function TopBar({
           </div>
 
           <button
+            id="btn-version-history"
             type="button"
-            className="ver-badge-btn"
+            className="btn btn-sm ver-badge-btn"
             onClick={() => onOpenChangelog('changelog')}
-            title={isZh ? '查看更新日誌與使用說明書' : 'View Changelog & Guide'}
+            title={isZh ? `查看版本歷程 (${APP_VERSION}) 及使用說明書` : `Changelog (${APP_VERSION}) & User Guide`}
           >
+            <History size={13} />
             <span className="num">{APP_VERSION}</span>
             {hasUnreadVersion && <span className="ver-unread-dot" />}
           </button>
 
           <button
-            type="button"
-            className="btn btn-sm desktop-only-tool"
-            onClick={() => onOpenChangelog('guide')}
-            title={isZh ? '操作說明書' : 'User Manual'}
-          >
-            <BookOpen size={14} />
-          </button>
-
-          <button
+            id="btn-refresh-live"
             type="button"
             className="btn btn-sm"
             onClick={onRefreshLive}
             disabled={loadingLive}
             title={isZh ? '立即刷新實時數據' : 'Refresh Live Data'}
+            style={{ padding: '4px 7px' }}
           >
-            <RefreshCw size={14} className={loadingLive ? 'spin' : ''} />
+            <RefreshCw size={13} className={loadingLive ? 'spin' : ''} />
           </button>
 
-          <button type="button" className="btn btn-sm" onClick={onToggleLang} title="Switch Language">
-            <Languages size={14} />
-            <span>{isZh ? 'EN' : '繁'}</span>
+          <button
+            id="btn-lang-toggle"
+            type="button"
+            className="btn btn-sm"
+            onClick={onToggleLang}
+            title="Switch Language"
+          >
+            <Globe size={13} />
+            <span>{isZh ? 'EN' : '繁中'}</span>
           </button>
         </div>
       </header>
@@ -496,7 +525,7 @@ export default function TopBar({
       </div>
 
       {/* High-Visibility Active Japan Disaster / Weather Banner */}
-      {showAlertBanner && (
+      {bannerPills.length > 0 && (
         <div
           role="button"
           tabIndex={0}
@@ -504,7 +533,7 @@ export default function TopBar({
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              runNavAction(onOpenQuakeDrawer);
+              runNavAction(maxRecentScale >= 40 ? onOpenQuakeDrawer : () => onOpenAlertsDrawer('warnings'));
             }
           }}
           className="weather-alert-banner"
@@ -517,26 +546,11 @@ export default function TopBar({
         >
           <span className="weather-alert-pulse">⚠️</span>
           <div className="weather-alert-items">
-            {specialPrefCount > 0 && (
-              <span className="weather-alert-pill">
-                🚨 {isZh ? `氣象廳特別警報生效中（${specialPrefCount} 都道府縣）` : `JMA Emergency Warning (${specialPrefCount} Prefs)`}
+            {bannerPills.map((pill) => (
+              <span key={pill.key} className="weather-alert-pill">
+                {pill.text}
               </span>
-            )}
-            {warningPrefCount > 0 && (
-              <span className="weather-alert-pill">
-                🌩️ {isZh ? `JMA 氣象警報發布中（${warningPrefCount} 縣）` : `JMA Active Warnings (${warningPrefCount} Prefs)`}
-              </span>
-            )}
-            {maxRecentScale >= 30 && latestQuake && (
-              <span className="weather-alert-pill">
-                🌋 {latestQuake.hypocenter} M{latestQuake.magnitude?.toFixed(1)} · {shindoMeta.zh}
-              </span>
-            )}
-            {typhoons.length > 0 && (
-              <span className="weather-alert-pill">
-                🌀 {isZh ? `台風情報監測中 (${typhoons.length})` : `Typhoon Watch (${typhoons.length})`}
-              </span>
-            )}
+            ))}
           </div>
           <span className="weather-alert-cta">{isZh ? '詳情 ›' : 'Details ›'}</span>
         </div>

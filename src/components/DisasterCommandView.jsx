@@ -1,5 +1,5 @@
-import { Activity, AlertTriangle, CloudRain, Flame, MapPin, Plane, Satellite, ShieldAlert, Waves, Zap } from 'lucide-react';
-import { JP_AIRPORTS, JP_NUCLEAR_PLANTS } from '../data/jpPoisData';
+import { Activity, AlertTriangle, CloudRain, Flame, Plane, Satellite, ShieldAlert, Waves, Zap } from 'lucide-react';
+import { JP_NUCLEAR_PLANTS } from '../data/jpPoisData';
 import { getShindoMeta, getVolcanoLevelStyle } from '../utils/metrics';
 
 export default function DisasterCommandView({
@@ -47,34 +47,42 @@ export default function DisasterCommandView({
         </div>
 
         {/* Top Live KPI Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10, marginBottom: 14 }}>
-          <div className="panel" style={{ padding: 12 }}>
-            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}><Activity size={12} color="#dc2626" /> {isZh ? '最新最大震度' : 'Latest Quake'}</div>
-            <div className="num" style={{ fontSize: 20, fontWeight: 800, color: '#dc2626', marginTop: 4 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
+          <div className="panel" style={{ padding: 12, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Activity size={12} color="#dc2626" /> <span>{isZh ? '最新最大震度' : 'Latest Quake'}</span>
+            </div>
+            <div className="num" style={{ fontSize: 20, fontWeight: 800, color: '#dc2626' }}>
               {latestQuake ? `${getShindoMeta(latestQuake.maxScale).zh} (M${latestQuake.magnitude?.toFixed(1)})` : '—'}
             </div>
             <div style={{ fontSize: 11, color: '#475569' }}>{latestQuake?.hypocenter || '待機中'}</div>
           </div>
 
-          <div className="panel" style={{ padding: 12 }}>
-            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}><Flame size={12} color="#ea580c" /> {isZh ? '火山噴火警戒 Lv2+' : 'Volcanoes Lv2+'}</div>
-            <div className="num" style={{ fontSize: 20, fontWeight: 800, color: '#ea580c', marginTop: 4 }}>
+          <div className="panel" style={{ padding: 12, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Flame size={12} color="#ea580c" /> <span>{isZh ? '火山噴火警戒 Lv2+' : 'Volcanoes Lv2+'}</span>
+            </div>
+            <div className="num" style={{ fontSize: 20, fontWeight: 800, color: '#ea580c' }}>
               {elevatedVolcanoes.length} / {liveData?.volcanoes?.length || 117}
             </div>
             <div style={{ fontSize: 11, color: '#475569' }}>{elevatedVolcanoes.slice(0, 2).map((v) => v.zh).join('・') || '監測正常'}</div>
           </div>
 
-          <div className="panel" style={{ padding: 12 }}>
-            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}><AlertTriangle size={12} color="#d97706" /> {isZh ? '氣象廳警報縣市' : 'JMA Alert Prefs'}</div>
-            <div className="num" style={{ fontSize: 20, fontWeight: 800, color: warnPrefs.length > 0 ? '#d97706' : '#15803d', marginTop: 4 }}>
+          <div className="panel" style={{ padding: 12, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <AlertTriangle size={12} color="#d97706" /> <span>{isZh ? '氣象廳警報縣市' : 'JMA Alert Prefs'}</span>
+            </div>
+            <div className="num" style={{ fontSize: 20, fontWeight: 800, color: warnPrefs.length > 0 ? '#d97706' : '#15803d' }}>
               {warnPrefs.length} / 47 縣
             </div>
             <div style={{ fontSize: 11, color: '#475569' }}>{railAlerts.length} 條鐵路延誤回報</div>
           </div>
 
-          <div className="panel" style={{ padding: 12 }}>
-            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}><Zap size={12} color="#eab308" /> {isZh ? '東京電力供電使用率' : 'TEPCO Grid Usage'}</div>
-            <div className="num" style={{ fontSize: 20, fontWeight: 800, color: (tepco?.usagePct || 0) >= 92 ? '#dc2626' : '#0f766e', marginTop: 4 }}>
+          <div className="panel" style={{ padding: 12, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Zap size={12} color="#eab308" /> <span>{isZh ? '東京電力供電使用率' : 'TEPCO Grid Usage'}</span>
+            </div>
+            <div className="num" style={{ fontSize: 20, fontWeight: 800, color: (tepco?.usagePct || 0) >= 92 ? '#dc2626' : '#0f766e' }}>
               {tepco ? `${tepco.usagePct}%` : '—'}
             </div>
             <div style={{ fontSize: 11, color: '#475569' }}>
@@ -82,9 +90,11 @@ export default function DisasterCommandView({
             </div>
           </div>
 
-          <div className="panel" style={{ padding: 12 }}>
-            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}><Plane size={12} color="#0369a1" /> {isZh ? '全國 22 機場天氣' : '22 Airport METAR'}</div>
-            <div className="num" style={{ fontSize: 20, fontWeight: 800, color: ifrCount > 0 ? '#dc2626' : '#0369a1', marginTop: 4 }}>
+          <div className="panel" style={{ padding: 12, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4 }}>
+            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Plane size={12} color="#0369a1" /> <span>{isZh ? '全國 22 機場天氣' : '22 Airport METAR'}</span>
+            </div>
+            <div className="num" style={{ fontSize: 20, fontWeight: 800, color: ifrCount > 0 ? '#dc2626' : '#0369a1' }}>
               {ifrCount > 0 ? `${ifrCount} IFR` : '全數 VFR/MVFR'}
             </div>
             <div style={{ fontSize: 11, color: '#475569' }}>AviationWeather 實時觀測</div>
@@ -92,7 +102,7 @@ export default function DisasterCommandView({
         </div>
 
         {/* 47-Prefecture Live Status Tile Matrix */}
-        <div className="panel" style={{ padding: 14, marginBottom: 14 }}>
+        <div className="panel" style={{ padding: 14 }}>
           <div className="panel-header" style={{ padding: '0 0 10px' }}>
             <div className="panel-title">{isZh ? '47 都道府縣實時氣象・警報・AQI 戰情總覽（點擊跳轉地圖）' : '47-Prefecture Live Status Matrix'}</div>
           </div>
@@ -133,8 +143,8 @@ export default function DisasterCommandView({
         {/* Two-column Bottom Detail: Nuclear Plants & Quake/Volcano Watchlist */}
         <div className="charts-two-col">
           <div className="panel" style={{ padding: 14 }}>
-            <div className="panel-title" style={{ marginBottom: 8 }}>
-              <ShieldAlert size={14} color="#ca8a04" style={{ verticalAlign: 'middle' }} /> {isZh ? '全國 17 座核電廠安全監測態勢' : '17 Nuclear Power Plants Status'}
+            <div className="panel-title" style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <ShieldAlert size={14} color="#ca8a04" /> <span>{isZh ? '全國 17 座核電廠安全監測態勢' : '17 Nuclear Power Plants Status'}</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 280, overflowY: 'auto' }}>
               {JP_NUCLEAR_PLANTS.map((np) => (
@@ -149,8 +159,8 @@ export default function DisasterCommandView({
           </div>
 
           <div className="panel" style={{ padding: 14 }}>
-            <div className="panel-title" style={{ marginBottom: 8 }}>
-              <Flame size={14} color="#ea580c" style={{ verticalAlign: 'middle' }} /> {isZh ? '重點活火山與最近 6 次地震速報' : 'Elevated Volcanoes & Recent Quakes'}
+            <div className="panel-title" style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Flame size={14} color="#ea580c" /> <span>{isZh ? '重點活火山與最近 6 次地震速報' : 'Elevated Volcanoes & Recent Quakes'}</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 280, overflowY: 'auto' }}>
               {elevatedVolcanoes.map((v) => {

@@ -72,26 +72,26 @@ export default function AnalyticsView({
           </div>
         </div>
 
-        <div className="panel" style={{ padding: 14, marginBottom: 14 }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 10 }}>
-            <label style={{ fontSize: 12, fontWeight: 600 }}>
-              X軸：
-              <select className="slot-select" value={xMetric} onChange={(e) => setXMetric(e.target.value)} style={{ marginLeft: 6 }}>
+        <div className="panel" style={{ padding: 14 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginBottom: 12 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
+              <span>X軸：</span>
+              <select className="slot-select" value={xMetric} onChange={(e) => setXMetric(e.target.value)} style={{ width: 'auto', minWidth: 168 }}>
                 {METRICS.map((m) => (
                   <option key={m.key} value={m.key}>{isZh ? m.label_zh : m.label_en}</option>
                 ))}
               </select>
             </label>
-            <label style={{ fontSize: 12, fontWeight: 600 }}>
-              Y軸：
-              <select className="slot-select" value={yMetric} onChange={(e) => setYMetric(e.target.value)} style={{ marginLeft: 6 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
+              <span>Y軸：</span>
+              <select className="slot-select" value={yMetric} onChange={(e) => setYMetric(e.target.value)} style={{ width: 'auto', minWidth: 168 }}>
                 {METRICS.map((m) => (
                   <option key={m.key} value={m.key}>{isZh ? m.label_zh : m.label_en}</option>
                 ))}
               </select>
             </label>
           </div>
-          <div style={{ height: 310 }}>
+          <div className="chart-box">
             <Scatter
               data={scatterData}
               options={{
@@ -119,14 +119,14 @@ export default function AnalyticsView({
               <thead>
                 <tr>
                   <th>{isZh ? '都道府縣' : 'Prefecture'}</th>
-                  <th onClick={() => handleSort('liveTemp')}>{isZh ? '實時氣溫' : 'Temp'} <ArrowUpDown size={11} /></th>
-                  <th onClick={() => handleSort('liveAqi')}>AQI <ArrowUpDown size={11} /></th>
-                  <th onClick={() => handleSort('population')}>{isZh ? '人口' : 'Pop'} <ArrowUpDown size={11} /></th>
-                  <th onClick={() => handleSort('medianIncome')}>{isZh ? '年收(萬¥)' : 'Income'} <ArrowUpDown size={11} /></th>
-                  <th onClick={() => handleSort('rent1LDK')}>{isZh ? '1LDK租金' : 'Rent'} <ArrowUpDown size={11} /></th>
-                  <th onClick={() => handleSort('agingRate')}>{isZh ? '高齡%' : 'Aging%'} <ArrowUpDown size={11} /></th>
-                  <th onClick={() => handleSort('seismicRisk')}>{isZh ? '震災分' : 'Seismic'} <ArrowUpDown size={11} /></th>
-                  <th onClick={() => handleSort('livabilityScore')}>{isZh ? '宜居分' : 'Livability'} <ArrowUpDown size={11} /></th>
+                  <th onClick={() => handleSort('liveTemp')}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{isZh ? '實時氣溫' : 'Temp'} <ArrowUpDown size={11} /></span></th>
+                  <th onClick={() => handleSort('liveAqi')}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>AQI <ArrowUpDown size={11} /></span></th>
+                  <th onClick={() => handleSort('population')}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{isZh ? '人口' : 'Pop'} <ArrowUpDown size={11} /></span></th>
+                  <th onClick={() => handleSort('medianIncome')}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{isZh ? '年收(萬¥)' : 'Income'} <ArrowUpDown size={11} /></span></th>
+                  <th onClick={() => handleSort('rent1LDK')}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{isZh ? '1LDK租金' : 'Rent'} <ArrowUpDown size={11} /></span></th>
+                  <th onClick={() => handleSort('agingRate')}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{isZh ? '高齡%' : 'Aging%'} <ArrowUpDown size={11} /></span></th>
+                  <th onClick={() => handleSort('seismicRisk')}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{isZh ? '震災分' : 'Seismic'} <ArrowUpDown size={11} /></span></th>
+                  <th onClick={() => handleSort('livabilityScore')}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{isZh ? '宜居分' : 'Livability'} <ArrowUpDown size={11} /></span></th>
                   <th>{isZh ? '操作' : 'Action'}</th>
                 </tr>
               </thead>

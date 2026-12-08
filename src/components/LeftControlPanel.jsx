@@ -1,15 +1,23 @@
 import { useMemo, useState } from 'react';
 import {
   Activity,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
   CloudSun,
   Compass,
   Flame,
+  History,
+  Layers,
+  Map as MapIcon,
   Newspaper,
+  Ruler,
   Search,
   Sparkles,
   TrainFront,
   Trash2,
 } from 'lucide-react';
+import { APP_VERSION } from '../data/changelogData';
 import { ALL_JP_EXPRESSWAYS } from '../data/expresswaysData';
 import { JP_MAJOR_CITIES, JP_PREFECTURES, JP_REGIONS, REGION_BY_ID } from '../data/jpData';
 import {
@@ -33,21 +41,21 @@ import { METRICS } from '../utils/metrics';
 const BASEMAP_OPTIONS = [
   { id: 'gsi_pale', zh: '地理院淡色 (預設)', en: 'GSI Pale' },
   { id: 'gsi_std', zh: '地理院標準', en: 'GSI Std' },
-  { id: 'carto_light', zh: 'Carto 簡潔', en: 'Carto Light' },
+  { id: 'osm', zh: 'OSM 街道', en: 'OpenStreetMap' },
   { id: 'gsi_aerial', zh: '衛星影像', en: 'GSI Aerial' },
   { id: 'gsi_relief', zh: '陰影地形', en: 'GSI Relief' },
   { id: 'dark', zh: '暗黑模式', en: 'Dark' },
 ];
 
 const SCENARIOS = [
-  { id: 'clean', zh: '淨空底圖', en: 'Clean Map', metric: 'none', overlays: {} },
-  { id: 'disaster', zh: '地震・火山・防災', en: 'Quakes & Volcanoes', metric: 'none', overlays: { earthquakes: true, volcanoes: true, jma_warnings: true, nuclear: true, evacuation_shelters: true } },
-  { id: 'hazard_map', zh: '海嘯・洪水風險圖', en: 'Tsunami & Flood', metric: 'seismicRisk', overlays: { hazard_tsunami: true, hazard_flood: true, earthquakes: true } },
-  { id: 'weather_radar', zh: '降水雷達・衛星・氣溫', en: 'Radar & Sat', metric: 'liveTemp', overlays: { rain_radar: true, himawari: true, amedas: true } },
-  { id: 'shinkansen_rail', zh: '新幹線・動態列車・延誤', en: 'Shinkansen Live', metric: 'none', overlays: { shinkansen: true, live_trains: true, limited_express: true, rail_alerts: true } },
-  { id: 'roads_air', zh: '高速路況・SA・45機場', en: 'Highways & Air', metric: 'none', overlays: { expressways: true, sa_pa: true, airports: true } },
-  { id: 'tourism', zh: '世界遺產・12天守・美食', en: 'UNESCO & Gourmet', metric: 'none', overlays: { attractions: true, gourmet_markets: true, shopping_districts: true, events: true } },
-  { id: 'ski_marine', zh: '粉雪溫泉・海洋・追櫻', en: 'Ski, Marine & Sakura', metric: 'none', overlays: { onsen_ski: true, marine_buoys: true, sakura_koyo: true, outdoor_trails: true } },
+  { id: 'clean', zh: '🗺️ 淨空底圖', en: '🗺️ Clean', metric: 'none', overlays: {} },
+  { id: 'disaster', zh: '🌋 地震火山', en: '🌋 Quakes', metric: 'none', overlays: { earthquakes: true, volcanoes: true, jma_warnings: true, nuclear: true, evacuation_shelters: true } },
+  { id: 'hazard_map', zh: '🌊 海嘯洪水', en: '🌊 Hazard', metric: 'seismicRisk', overlays: { hazard_tsunami: true, hazard_flood: true, earthquakes: true } },
+  { id: 'weather_radar', zh: '🌧️ 雷達衛星', en: '🌧️ Radar', metric: 'liveTemp', overlays: { rain_radar: true, himawari: true, amedas: true } },
+  { id: 'shinkansen_rail', zh: '🚄 新幹線', en: '🚄 Shinkansen', metric: 'none', overlays: { shinkansen: true, live_trains: true, limited_express: true, rail_alerts: true } },
+  { id: 'roads_air', zh: '🛣️ 高速機場', en: '🛣️ Roads/Air', metric: 'none', overlays: { expressways: true, sa_pa: true, airports: true } },
+  { id: 'tourism', zh: '🏯 世界遺產', en: '🏯 Heritage', metric: 'none', overlays: { attractions: true, gourmet_markets: true, shopping_districts: true, events: true } },
+  { id: 'ski_marine', zh: '🎿 滑雪追櫻', en: '🎿 Ski/Sakura', metric: 'none', overlays: { onsen_ski: true, marine_buoys: true, sakura_koyo: true, outdoor_trails: true } },
 ];
 
 const HUB_TABS = [
@@ -172,12 +180,18 @@ export default function LeftControlPanel({
   onSelectPoi,
   onSelectShinkansenStation,
   liveData,
+  onCloseSidebar,
+  onOpenChangelog,
+  measureMode,
+  setMeasureMode,
 }) {
   const isZh = lang === 'zh';
   const [query, setQuery] = useState('');
   const [hubTab, setHubTab] = useState('disaster');
   const [metricGroup, setMetricGroup] = useState('realtime');
+  const [openSec, setOpenSec] = useState({ metrics: true, basemap: false });
 
+  const toggleSec = (k) => setOpenSec((p) => ({ ...p, [k]: !p[k] }));
   const activeLayerCount = Object.values(overlays).filter(Boolean).length;
 
   const searchResults = useMemo(() => {
@@ -289,6 +303,7 @@ export default function LeftControlPanel({
       onSelectPoi({ ...res.item, category: res.layerKey }, true);
       onFlyTo({ lat: res.item.lat, lng: res.item.lng, zoom: res.zoom });
     }
+    onCloseSidebar?.();
   };
 
   const toggleLayer = (key) => {
@@ -301,6 +316,9 @@ export default function LeftControlPanel({
     <aside className={`sidebar ${isOpen ? 'open' : ''}`} aria-label="Japan Map Controls">
       {/* Unified Search */}
       <div className="sidebar-section">
+        <div className="section-title">
+          {isZh ? '全日本萬能搜尋 (縣市 / 車站 / 機場 / 景點)' : 'Universal Japan Search'}
+        </div>
         <div className="search-wrap">
           <Search size={14} className="search-icon" />
           <input
@@ -308,7 +326,7 @@ export default function LeftControlPanel({
             className="search-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isZh ? '搜尋 47 縣市、世界遺產、機場、Outlets、火山…' : 'Search 47 prefs, UNESCO, airports, outlets…'}
+            placeholder={isZh ? '搜尋縣市、新幹線、機場、火山、景點…' : 'Search prefs, Shinkansen, airports, sights…'}
           />
         </div>
         {searchResults.length > 0 && (
@@ -330,20 +348,28 @@ export default function LeftControlPanel({
             <Sparkles size={12} color="#0b5cab" />
             <span>{isZh ? '快速監察場景 (8選)' : 'Quick Scenarios (8)'}</span>
           </div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={onClearAllLayers}
-            style={{
-              padding: '2px 7px',
-              fontSize: 10.5,
-              color: activeLayerCount > 0 || activeMetric !== 'none' ? '#dc2626' : '#64748b',
-              borderColor: activeLayerCount > 0 || activeMetric !== 'none' ? '#fecaca' : undefined,
-            }}
-          >
-            <Trash2 size={11} />
-            <span>{isZh ? `清空圖層${activeLayerCount ? ` (${activeLayerCount})` : ''}` : 'Clear All'}</span>
-          </button>
+          {(activeLayerCount > 0 || activeMetric !== 'none') && (
+            <button
+              type="button"
+              onClick={onClearAllLayers}
+              style={{
+                border: '1px solid #fecaca',
+                background: '#fef2f2',
+                color: '#b91c1c',
+                borderRadius: 999,
+                padding: '2px 8px',
+                fontSize: 10.5,
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 3,
+              }}
+            >
+              <Trash2 size={10.5} />
+              <span>{isZh ? `清空圖層 (${activeLayerCount})` : `Clear (${activeLayerCount})`}</span>
+            </button>
+          )}
         </div>
         <div className="scenario-strip">
           {SCENARIOS.map((sc) => (
@@ -359,29 +385,42 @@ export default function LeftControlPanel({
         </div>
       </div>
 
-      {/* 8 Regions Quick Jump */}
+      {/* 8 Regions Quick Jump (4x2 Symmetrical Grid) */}
       <div className="sidebar-section">
         <div className="section-title">{isZh ? '八大地區快速聚焦' : '8 Japan Regions'}</div>
-        <div className="region-pills">
-          {JP_REGIONS.map((reg) => (
-            <button
-              key={reg.id}
-              type="button"
-              className="pill-btn"
-              onClick={() => onFlyTo({ lat: reg.lat, lng: reg.lng, zoom: reg.zoom })}
-              style={{ fontSize: 11 }}
-            >
-              <span className="region-swatch" style={{ background: reg.color }} />
-              {isZh ? reg.name_zh : reg.name_en}
-            </button>
-          ))}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
+          {JP_REGIONS.map((reg) => {
+            const label = isZh
+              ? reg.name_zh.replace('(關西)', '').replace('・', '')
+              : reg.name_en.split('/')[0].trim();
+            return (
+              <button
+                key={reg.id}
+                type="button"
+                className="pill-btn"
+                onClick={() => {
+                  onFlyTo({ lat: reg.lat, lng: reg.lng, zoom: reg.zoom });
+                  onCloseSidebar?.();
+                }}
+                style={{ justifyContent: 'center', padding: '5px 3px', fontSize: 10.8, whiteSpace: 'nowrap', minWidth: 0 }}
+              >
+                <span className="region-swatch" style={{ background: reg.color, flexShrink: 0 }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* Layer Hub (6 Thematic Tabs -> 35 Total Layers) */}
       <div className="sidebar-section">
-        <div className="section-title">
-          {isZh ? `實時專題圖層 (35 層 · ${activeLayerCount} 啟用)` : `Live Map Layers (35 · ${activeLayerCount} On)`}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+          <div className="section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Activity size={13} color="#0b5cab" />
+            <span>
+              {isZh ? `實時專題圖層 (35 層 · ${activeLayerCount} 啟用)` : `Live Map Layers (35 · ${activeLayerCount} On)`}
+            </span>
+          </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, marginBottom: 8 }}>
           {HUB_TABS.map((t) => {
@@ -392,21 +431,43 @@ export default function LeftControlPanel({
               <button
                 key={t.id}
                 type="button"
-                className={`pill-btn ${active ? 'active' : ''}`}
                 onClick={() => setHubTab(t.id)}
                 style={{
+                  position: 'relative',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: 10.5,
-                  padding: '5px 4px',
-                  gap: 4,
-                  borderColor: active ? t.color : undefined,
-                  color: active ? t.color : undefined,
+                  gap: 3,
+                  padding: '7px 2px',
+                  borderRadius: 8,
+                  border: active ? `1.5px solid ${t.color}` : '1px solid var(--border-light)',
+                  background: active ? `${t.color}14` : 'var(--bg-subtle)',
+                  color: active ? t.color : 'var(--text-secondary)',
+                  fontWeight: active ? 700 : 600,
+                  fontSize: 11,
+                  cursor: 'pointer',
                 }}
               >
-                <Icon size={12} />
+                <Icon size={15} />
                 <span>{isZh ? t.zh : t.en}</span>
                 {countOn > 0 && (
-                  <span className="num" style={{ background: t.color, color: '#fff', borderRadius: 999, padding: '0 4px', fontSize: 9.5 }}>
+                  <span
+                    className="num"
+                    style={{
+                      position: 'absolute',
+                      top: 2,
+                      right: 3,
+                      minWidth: 14,
+                      lineHeight: '14px',
+                      padding: '0 3px',
+                      fontSize: 9.5,
+                      borderRadius: 999,
+                      background: t.color,
+                      color: '#fff',
+                      fontWeight: 700,
+                    }}
+                  >
                     {countOn}
                   </span>
                 )}
@@ -417,13 +478,22 @@ export default function LeftControlPanel({
 
         <div className="toggle-list">
           {(HUB_LAYERS[hubTab] || []).map((layer) => (
-            <label key={layer.key} className="toggle-row">
+            <label
+              key={layer.key}
+              className="toggle-row"
+              style={{ padding: '6px 8px', background: 'var(--bg-subtle)', borderRadius: 7, fontSize: 11.8 }}
+            >
               <div className="toggle-left">
                 <span style={{ width: 8, height: 8, borderRadius: 999, background: layer.dot, flexShrink: 0 }} />
-                <span style={{ fontSize: 11.6 }}>{isZh ? layer.zh : layer.en}</span>
-                {layer.live && <span className="live-tag">LIVE</span>}
+                <span>{isZh ? layer.zh : layer.en}</span>
+                {layer.live && <span className="live-tag" style={{ flexShrink: 0 }}>LIVE</span>}
               </div>
-              <input type="checkbox" checked={Boolean(overlays[layer.key])} onChange={() => toggleLayer(layer.key)} />
+              <input
+                type="checkbox"
+                checked={Boolean(overlays[layer.key])}
+                onChange={() => toggleLayer(layer.key)}
+                style={{ flexShrink: 0 }}
+              />
             </label>
           ))}
         </div>
@@ -450,13 +520,14 @@ export default function LeftControlPanel({
                   <button
                     key={line.code}
                     type="button"
-                    className={`pill-btn ${on ? 'active' : ''}`}
+                    className="pill-btn"
                     style={{
                       fontSize: 10,
                       padding: '2px 6px',
                       borderColor: on ? line.color : undefined,
                       background: on ? `${line.color}18` : undefined,
                       color: on ? line.color : undefined,
+                      fontWeight: on ? 700 : 500,
                     }}
                     onClick={() =>
                       setSelectedShinkansen((prev) =>
@@ -473,71 +544,156 @@ export default function LeftControlPanel({
         )}
       </div>
 
-      {/* Choropleth Metric Selector (24 Metrics, defaults to 'none') */}
+      {/* Collapsible Choropleth Metric Selector (24 Metrics, defaults to 'none') */}
       <div className="sidebar-section">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <div className="section-title" style={{ margin: 0 }}>
+        <button
+          type="button"
+          className="section-title"
+          onClick={() => toggleSec('metrics')}
+          style={{ width: '100%', border: 'none', background: 'transparent', padding: 0, margin: 0, cursor: 'pointer' }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Layers size={13} />
             {isZh ? '47 縣市分色指標 (24項)' : '47-Pref Choropleth (24)'}
+          </span>
+          {openSec.metrics ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </button>
+
+        {openSec.metrics && (
+          <div style={{ marginTop: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
+              <button
+                type="button"
+                className={`pill-btn ${activeMetric === 'none' ? 'active' : ''}`}
+                onClick={() => setActiveMetric('none')}
+                style={{ fontSize: 10.5, padding: '2px 8px' }}
+              >
+                {isZh ? '🚫 無填色 (淨空底圖)' : '🚫 None (Clean Map)'}
+              </button>
+            </div>
+            <div className="segmented-control" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: 8 }}>
+              {[
+                { id: 'realtime', zh: '實時', en: 'Live' },
+                { id: 'demographics', zh: '人口/櫻', en: 'Pop' },
+                { id: 'economy', zh: '經濟', en: 'Econ' },
+                { id: 'environment', zh: '氣候/防災', en: 'Infra' },
+              ].map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={`seg-btn ${metricGroup === g.id ? 'active' : ''}`}
+                  onClick={() => setMetricGroup(g.id)}
+                  style={{ fontSize: 10.3 }}
+                >
+                  {isZh ? g.zh : g.en}
+                </button>
+              ))}
+            </div>
+            <div className="metric-list">
+              {groupedMetrics.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  className={`metric-btn ${activeMetric === m.key ? 'active' : ''}`}
+                  onClick={() => setActiveMetric(activeMetric === m.key ? 'none' : m.key)}
+                >
+                  <span>{isZh ? m.label_zh : m.label_en}</span>
+                  {m.isLive && <span className="live-tag">LIVE</span>}
+                </button>
+              ))}
+            </div>
           </div>
-          <button
-            type="button"
-            className={`pill-btn ${activeMetric === 'none' ? 'active' : ''}`}
-            onClick={() => setActiveMetric('none')}
-            style={{ fontSize: 10, padding: '2px 7px' }}
-          >
-            {isZh ? '無填色 (淨空)' : 'None (Clean)'}
-          </button>
-        </div>
-        <div className="segmented-control" style={{ marginBottom: 8 }}>
-          {[
-            { id: 'realtime', zh: '實時', en: 'Live' },
-            { id: 'demographics', zh: '人口/櫻', en: 'Pop' },
-            { id: 'economy', zh: '經濟', en: 'Econ' },
-            { id: 'environment', zh: '氣候/防災', en: 'Infra' },
-          ].map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              className={`seg-btn ${metricGroup === g.id ? 'active' : ''}`}
-              onClick={() => setMetricGroup(g.id)}
-              style={{ fontSize: 10.3 }}
-            >
-              {isZh ? g.zh : g.en}
-            </button>
-          ))}
-        </div>
-        <div className="metric-list">
-          {groupedMetrics.map((m) => (
-            <button
-              key={m.key}
-              type="button"
-              className={`metric-btn ${activeMetric === m.key ? 'active' : ''}`}
-              onClick={() => setActiveMetric(activeMetric === m.key ? 'none' : m.key)}
-            >
-              <span>{isZh ? m.label_zh : m.label_en}</span>
-              {m.isLive && <span className="live-tag">LIVE</span>}
-            </button>
-          ))}
-        </div>
+        )}
       </div>
 
-      {/* Basemap Selector */}
+      {/* Collapsible Basemap & Distance Measure Tool */}
       <div className="sidebar-section">
-        <div className="section-title">{isZh ? '日本地圖底圖樣式' : 'Japan Basemap Style'}</div>
-        <div className="basemap-grid">
-          {BASEMAP_OPTIONS.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              className={`pill-btn ${basemap === b.id ? 'active' : ''}`}
-              onClick={() => setBasemap(b.id)}
-              style={{ justifyContent: 'center', fontSize: 10.8 }}
-            >
-              {isZh ? b.zh : b.en}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          className="section-title"
+          onClick={() => toggleSec('basemap')}
+          style={{ width: '100%', border: 'none', background: 'transparent', padding: 0, margin: 0, cursor: 'pointer' }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <MapIcon size={13} />
+            {isZh ? '日本地圖底圖與測距工具' : 'Japan Basemap & Measure Tool'}
+          </span>
+          {openSec.basemap ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </button>
+
+        {openSec.basemap && (
+          <div style={{ marginTop: 8 }}>
+            <div className="basemap-grid">
+              {BASEMAP_OPTIONS.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`btn btn-sm ${basemap === b.id ? 'btn-active' : ''}`}
+                  onClick={() => setBasemap(b.id)}
+                  style={{ justifyContent: 'center', fontSize: 11.2 }}
+                >
+                  {isZh ? b.zh : b.en}
+                </button>
+              ))}
+            </div>
+            {setMeasureMode && (
+              <button
+                type="button"
+                className={`btn btn-sm ${measureMode ? 'btn-active' : ''}`}
+                onClick={() => {
+                  setMeasureMode((v) => !v);
+                  onCloseSidebar?.();
+                }}
+                style={{ width: '100%', marginTop: 10, justifyContent: 'center' }}
+              >
+                <Ruler size={14} />
+                <span>
+                  {measureMode
+                    ? isZh
+                      ? '退出距離測量模式'
+                      : 'Exit Distance Ruler'
+                    : isZh
+                    ? '地圖距離測量工具 (Geo)'
+                    : 'Measure Distance on Map'}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Sidebar Footer: Version History & User Guide */}
+      {onOpenChangelog && (
+        <div
+          className="sidebar-section"
+          style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, background: 'var(--bg-subtle)' }}
+        >
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ justifyContent: 'center', fontSize: 11.5 }}
+            onClick={() => {
+              onOpenChangelog('changelog');
+              onCloseSidebar?.();
+            }}
+          >
+            <History size={13} color="#0b5cab" />
+            <span>{isZh ? `版本歷程 (${APP_VERSION})` : `Changelog (${APP_VERSION})`}</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ justifyContent: 'center', fontSize: 11.5 }}
+            onClick={() => {
+              onOpenChangelog('guide');
+              onCloseSidebar?.();
+            }}
+          >
+            <BookOpen size={13} color="#0284c7" />
+            <span>{isZh ? '使用說明書' : 'User Guide'}</span>
+          </button>
+        </div>
+      )}
     </aside>
   );
 }
