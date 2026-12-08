@@ -62,6 +62,8 @@ import {
   buildStationPopupHtml,
   buildStationTimetable,
   findNearestStationOnLine,
+  formatIsoToJst,
+  formatJmaValidTimeJst,
   getOrderedStationsForLine,
   getRailLineProfile,
   matchRailAlertsForLine,
@@ -91,14 +93,15 @@ import {
   computeVehicleTelemetry,
 } from '../utils/jpLiveTransit';
 import { computeParallelLineOffsets, createParallelPolyline } from '../utils/parallelLines';
+import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 
 const BASEMAP_QUICK_OPTIONS = [
-  { id: 'gsi_pale', zh: '地理院淡色', en: 'GSI Pale' },
-  { id: 'osm', zh: 'OSM 街道', en: 'OpenStreetMap' },
-  { id: 'gsi_std', zh: '地理院標準', en: 'GSI Std' },
-  { id: 'gsi_aerial', zh: '衛星影像', en: 'Satellite' },
-  { id: 'gsi_relief', zh: '陰影地形', en: 'Relief' },
-  { id: 'dark', zh: '暗黑模式', en: 'Dark' },
+  { id: 'gsi_pale', zh: '地理院淡色', ja: '地理院淡色', en: 'GSI Pale' },
+  { id: 'osm', zh: 'OSM 街道', ja: 'OSM 地図', en: 'OpenStreetMap' },
+  { id: 'gsi_std', zh: '地理院標準', ja: '地理院標準', en: 'GSI Std' },
+  { id: 'gsi_aerial', zh: '衛星影像', ja: '航空写真', en: 'Satellite' },
+  { id: 'gsi_relief', zh: '陰影地形', ja: '陰影起伏', en: 'Relief' },
+  { id: 'dark', zh: '暗黑模式', ja: 'ダーク', en: 'Dark' },
 ];
 
 function getBasemapConfig(basemap) {
@@ -184,7 +187,7 @@ export default function JPMapCanvas({
   onToggleFollowVehicle,
   onStopTrackingVehicle,
 }) {
-  const isZh = lang === 'zh';
+  const L = normalizeLang(lang);
   const mapElRef = useRef(null);
   const mapRef = useRef(null);
   const tileRef = useRef(null);
@@ -205,7 +208,7 @@ export default function JPMapCanvas({
   const measureLayerRef = useRef(null);
   const basemapRef = useRef(null);
 
-  const isZhRef = useRef(isZh);
+  const langRef = useRef(L);
   const onExpandPoiRef = useRef(onExpandPoi);
   const onSelectPrefRef = useRef(onSelectPrefecture);
   const measureModeRef = useRef(measureMode);
@@ -214,7 +217,7 @@ export default function JPMapCanvas({
   const onTrackVehicleRef = useRef(onTrackVehicle);
   const onSelectPoiRef = useRef(onSelectPoi);
   useEffect(() => {
-    isZhRef.current = isZh;
+    langRef.current = L;
     onExpandPoiRef.current = onExpandPoi;
     onSelectPrefRef.current = onSelectPrefecture;
     measureModeRef.current = measureMode;
@@ -222,7 +225,7 @@ export default function JPMapCanvas({
     followVehicleRef.current = followVehicle;
     onTrackVehicleRef.current = onTrackVehicle;
     onSelectPoiRef.current = onSelectPoi;
-  }, [isZh, onExpandPoi, onSelectPrefecture, measureMode, trackedVehicleId, followVehicle, onTrackVehicle, onSelectPoi]);
+  }, [L, onExpandPoi, onSelectPrefecture, measureMode, trackedVehicleId, followVehicle, onTrackVehicle, onSelectPoi]);
 
   const [hoveredPref, setHoveredPref] = useState(null);
   const [mapZoom, setMapZoom] = useState(5.5);
@@ -259,14 +262,14 @@ export default function JPMapCanvas({
   const prefMap = useMemo(() => Object.fromEntries(prefectures.map((p) => [p.id, p])), [prefectures]);
 
   const radarFrames = useMemo(() => {
-    const nowFrame = cityLive?.radarTimes?.[0] ? [{ ...cityLive.radarTimes[0], label: isZh ? '實況' : 'Now' }] : [];
+    const nowFrame = cityLive?.radarTimes?.[0] ? [{ ...cityLive.radarTimes[0], label: tr(L, '實況', '実況', 'Now') }] : [];
     const fc = (liveData?.radarForecastTimes || cityLive?.radarForecastTimes || []).slice(0, 12).map((f, idx) => ({
       ...f,
       label: `+${(idx + 1) * 5}m`,
     }));
     const combined = [...nowFrame, ...fc];
     return combined.length ? combined : [];
-  }, [cityLive, liveData, isZh]);
+  }, [cityLive, liveData, L]);
 
   // Radar forecast animation timer
   useEffect(() => {
@@ -323,7 +326,7 @@ export default function JPMapCanvas({
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'jp-popup-detail-btn';
-      btn.textContent = isZhRef.current ? '詳情 ›' : 'Details ›';
+      btn.textContent = tr(langRef.current, '詳情 ›', '詳細 ›', 'Details ›');
       btn.addEventListener('click', (ev) => {
         L.DomEvent.stop(ev);
         map.closePopup();
@@ -633,9 +636,9 @@ export default function JPMapCanvas({
           limitPerDir: 3,
         });
         return buildLinePopupHtml({
-          name: isZh ? line.zh : line.en,
+          name: pickName(line, L),
           operator: line.operator,
-          categoryLabel: isZh ? '新幹線' : 'Shinkansen',
+          categoryLabel: tr(L, '新幹線', '新幹線', 'Shinkansen'),
           color: line.color,
           stationCount: line.stationIds.length,
           km: line.lengthKm || 0,
@@ -644,7 +647,7 @@ export default function JPMapCanvas({
           alerts,
           timetable,
           nearestStation: near?.station,
-          isZh,
+          lang: L,
         });
       });
       linePl.on('click', (e) => {
@@ -700,8 +703,8 @@ export default function JPMapCanvas({
           nameEn: st.en,
           operators: ops,
           timetable,
-          xfer: st.xfer || (isZh ? '新幹線停靠站' : 'Shinkansen Station'),
-          isZh,
+          xfer: st.xfer || tr(L, '新幹線停靠站', '新幹線停車駅', 'Shinkansen Station'),
+          lang: L,
         });
       });
       marker.on('click', (e) => {
@@ -710,7 +713,7 @@ export default function JPMapCanvas({
       });
       marker.addTo(grp);
     });
-  }, [overlays.shinkansen, selectedShinkansen, railGeo, allRailwaysData, allStationsData, cityLive, isZh, onSelectShinkansenStation, onSelectPoi]);
+  }, [overlays.shinkansen, selectedShinkansen, railGeo, allRailwaysData, allStationsData, cityLive, L, onSelectShinkansenStation, onSelectPoi]);
 
   // 5b. All-System Real-Time Moving Vehicles (Shinkansen, Rail, Cable/LRT, Bus, Flight, Ferry, Water Bus)
   // 5b. Live Animated Vehicles (All-Japan Shinkansen + Railways + LRT/Monorail + Expressways + Bus + Flights + Ferries)
@@ -720,8 +723,9 @@ export default function JPMapCanvas({
     if (!map || !grp) return undefined;
     const vMap = liveVehicleMapRef.current;
 
-    const toTrackHudSnap = (snap, zh) => {
+    const toTrackHudSnap = (snap, langVal = L) => {
       if (!snap) return null;
+      const tL = normalizeLang(langVal);
       const speed = Math.round(snap.liveSpeedKmh || 0);
       const modeIcon =
         snap.modeKey === 'flight'
@@ -741,23 +745,23 @@ export default function JPMapCanvas({
           : '🚆';
       const nextStopName =
         (typeof snap.nextStop === 'object'
-          ? (zh ? snap.nextStop?.name : (snap.nextStop?.nameEn || snap.nextStop?.name))
+          ? (tL === 'en' ? (snap.nextStop?.nameEn || snap.nextStop?.name) : snap.nextStop?.name)
           : snap.nextStop) ||
         snap.destName ||
         '--';
       const fromStopName =
         (typeof snap.fromStop === 'object'
-          ? (zh ? snap.fromStop?.name : (snap.fromStop?.nameEn || snap.fromStop?.name))
+          ? (tL === 'en' ? (snap.fromStop?.nameEn || snap.fromStop?.name) : snap.fromStop?.name)
           : snap.fromStop) || '';
       return {
         id: snap.id,
         lineName: snap.serviceLabel || snap.lineName || snap.id,
-        badge: (zh ? snap.modeBadgeZh : snap.modeBadgeEn) || snap.shortLabel || 'LIVE',
+        badge: tr(tL, snap.modeBadgeZh, snap.modeBadgeJa || zhToJaText(snap.modeBadgeZh), snap.modeBadgeEn) || snap.shortLabel || 'LIVE',
         color: snap.color || '#0284c7',
         modeIcon,
         kmh: speed,
         nextStop: nextStopName,
-        dirLabel: snap.destName ? (zh ? `往 ${snap.destName}` : `to ${snap.destName}`) : '',
+        dirLabel: snap.destName ? tr(tL, `往 ${snap.destName}`, `${snap.destName}方面`, `to ${snap.destName}`) : '',
         isStopped: speed < 3 && Boolean(fromStopName),
         stopLabel: fromStopName || nextStopName || '',
       };
@@ -823,7 +827,7 @@ export default function JPMapCanvas({
           const snap = computeVehicleTelemetry(updatedSpec, nowMs);
           entry.marker.setLatLng([snap.lat, snap.lng]);
           if (entry.marker.isPopupOpen?.()) {
-            entry.marker.setPopupContent(buildLiveVehiclePopupHtml(snap, isZhRef.current));
+            entry.marker.setPopupContent(buildLiveVehiclePopupHtml(snap, langRef.current));
           }
           nextById.delete(id);
         } else if (id !== activeTrackId && !entry.marker.isPopupOpen?.()) {
@@ -857,14 +861,14 @@ export default function JPMapCanvas({
 
         const entry = { marker: m, spec };
         m.bindPopup(
-          () => buildLiveVehiclePopupHtml(computeVehicleTelemetry(entry.spec, Date.now()), isZhRef.current),
+          () => buildLiveVehiclePopupHtml(computeVehicleTelemetry(entry.spec, Date.now()), langRef.current),
           { maxWidth: 330 }
         );
         m.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
           const liveSnap = computeVehicleTelemetry(entry.spec, Date.now());
           onTrackVehicleRef.current?.(entry.spec.id, true);
-          setTrackedHudSnap(toTrackHudSnap(liveSnap, isZhRef.current));
+          setTrackedHudSnap(toTrackHudSnap(liveSnap, langRef.current));
           const routePathLabel =
             liveSnap.originName && liveSnap.destName
               ? `${liveSnap.originName} → ${liveSnap.destName}`
@@ -912,7 +916,7 @@ export default function JPMapCanvas({
         entry.marker.setLatLng([snap.lat, snap.lng]);
         if (entry.marker.isPopupOpen?.()) {
           entry.marker.setPopupContent(
-            buildLiveVehiclePopupHtml(snap, isZhRef.current)
+            buildLiveVehiclePopupHtml(snap, langRef.current)
           );
         }
         if (activeTrackId && id === activeTrackId) {
@@ -921,7 +925,7 @@ export default function JPMapCanvas({
         }
       });
       if (trackedSnap) {
-        setTrackedHudSnap(toTrackHudSnap(trackedSnap, isZhRef.current));
+        setTrackedHudSnap(toTrackHudSnap(trackedSnap, langRef.current));
         if (followVehicleRef.current) {
           let panLatLng = [trackedSnap.lat, trackedSnap.lng];
           if (trackedEntry?.marker?.isPopupOpen?.()) {
@@ -968,7 +972,7 @@ export default function JPMapCanvas({
     allRailwaysData,
     allStationsData,
     cityLive,
-    isZh,
+    L,
   ]);
 
   // Immediate smooth re-center when lock-on tracking or followVehicle activates
@@ -1135,7 +1139,7 @@ export default function JPMapCanvas({
         return buildLinePopupHtml({
           name: line.n,
           operator: line.o,
-          categoryLabel: isZh ? profile.categoryLabelZh : profile.categoryLabelEn,
+          categoryLabel: tr(L, profile.categoryLabelZh, zhToJaText(profile.categoryLabelZh), profile.categoryLabelEn),
           color,
           stationCount: line.st || ordSt.length,
           km: line.km || 0,
@@ -1144,7 +1148,7 @@ export default function JPMapCanvas({
           alerts,
           timetable,
           nearestStation: near?.station,
-          isZh,
+          lang: L,
         });
       });
       pl.on('click', (e) => {
@@ -1175,7 +1179,7 @@ export default function JPMapCanvas({
     allStationsData,
     selectedRailCats,
     cityLive,
-    isZh,
+    L,
     onSelectPoi,
   ]);
 
@@ -1385,7 +1389,7 @@ export default function JPMapCanvas({
             nameEn,
             operators: opNames,
             timetable,
-            isZh,
+            lang: L,
           });
         });
         cm.on('click', (e) => {
@@ -1424,7 +1428,7 @@ export default function JPMapCanvas({
     allStationsData,
     selectedRailCats,
     cityLive,
-    isZh,
+    L,
     onSelectPoi,
   ]);
 
@@ -1438,7 +1442,9 @@ export default function JPMapCanvas({
     const urbanItems =
       grpU && overlays.urban_rail
         ? URBAN_RAIL_LINES.map((line, idx) => {
-            const rawSegs = railGeo?.urban?.[line.code]?.segments || [line.coords];
+            const cont = railGeo?.urban?.[line.code]?.continuous;
+            const rawSegs =
+              cont?.length >= 2 ? [cont] : railGeo?.urban?.[line.code]?.segments || [line.coords];
             const segs = rawSegs.filter((s) => Array.isArray(s) && s.length >= 2);
             return segs.length ? { id: `urb_${line.code}`, line, segs, priority: idx } : null;
           }).filter(Boolean)
@@ -1446,7 +1452,9 @@ export default function JPMapCanvas({
     const limExpItems =
       grpL && overlays.limited_express
         ? JP_LIMITED_EXPRESS.map((line, idx) => {
-            const rawSegs = railGeo?.limited_express?.[line.id]?.segments || [line.coords];
+            const cont = railGeo?.limited_express?.[line.id]?.continuous;
+            const rawSegs =
+              cont?.length >= 2 ? [cont] : railGeo?.limited_express?.[line.id]?.segments || [line.coords];
             const segs = rawSegs.filter((s) => Array.isArray(s) && s.length >= 2);
             return segs.length ? { id: `lex_${line.id}`, line, segs, priority: 20 + idx } : null;
           }).filter(Boolean)
@@ -1479,7 +1487,7 @@ export default function JPMapCanvas({
         smoothFactor: 0.35,
         parallelOffsets: pOff,
       });
-      pl.bindTooltip(isZh ? line.zh : line.en, { sticky: true });
+      pl.bindTooltip(pickName(line, L), { sticky: true });
       pl.bindPopup((layer) => {
         const profile = getRailLineProfile(line, 'urban_rail');
         const matchedOsm =
@@ -1510,9 +1518,9 @@ export default function JPMapCanvas({
         });
         const alerts = matchRailAlertsForLine(line.zh, cityLive?.railAlerts || []);
         return buildLinePopupHtml({
-          name: isZh ? line.zh : line.en,
+          name: pickName(line, L),
           operator: profile.operator,
-          categoryLabel: isZh ? profile.categoryLabelZh : profile.categoryLabelEn,
+          categoryLabel: tr(L, profile.categoryLabelZh, zhToJaText(profile.categoryLabelZh), profile.categoryLabelEn),
           color: line.color,
           stationCount: ordSt.length || 0,
           km: matchedOsm?.km || 0,
@@ -1521,7 +1529,7 @@ export default function JPMapCanvas({
           alerts,
           timetable,
           nearestStation: near?.station,
-          isZh,
+          lang: L,
         });
       });
       pl.on('click', (e) => {
@@ -1561,7 +1569,7 @@ export default function JPMapCanvas({
         smoothFactor: 0.35,
         parallelOffsets: pOff,
       });
-      pl.bindTooltip(isZh ? line.zh : line.en, { sticky: true });
+      pl.bindTooltip(pickName(line, L), { sticky: true });
       pl.bindPopup((layer) => {
         const profile = getRailLineProfile(line, 'limited_express');
         const alerts = matchRailAlertsForLine(line.zh, cityLive?.railAlerts || []);
@@ -1580,9 +1588,9 @@ export default function JPMapCanvas({
           includeTransfers: false,
         });
         return buildLinePopupHtml({
-          name: isZh ? line.zh : line.en,
+          name: pickName(line, L),
           operator: profile.operator,
-          categoryLabel: isZh ? profile.categoryLabelZh : profile.categoryLabelEn,
+          categoryLabel: tr(L, profile.categoryLabelZh, zhToJaText(profile.categoryLabelZh), profile.categoryLabelEn),
           color: line.color,
           stationCount: ordSt.length || 0,
           km: 0,
@@ -1591,7 +1599,7 @@ export default function JPMapCanvas({
           alerts,
           timetable,
           nearestStation: near?.station,
-          isZh,
+          lang: L,
         });
       });
       pl.on('click', (e) => {
@@ -1600,7 +1608,7 @@ export default function JPMapCanvas({
       });
       pl.addTo(grpL);
     });
-  }, [overlays.urban_rail, overlays.limited_express, railGeo, allRailwaysData, allStationsData, cityLive, isZh, onSelectPoi]);
+  }, [overlays.urban_rail, overlays.limited_express, railGeo, allRailwaysData, allStationsData, cityLive, L, onSelectPoi]);
 
   // 7. Expressways, Bridges & Tunnels (55 Corridors, Curved OSM Geometry)
   useEffect(() => {
@@ -1642,13 +1650,13 @@ export default function JPMapCanvas({
         parallelOffsets: pOff,
       });
       const poiObj = { ...corridor, category: 'expressways', live };
-      const popupHtml = `<div style="min-width:205px;font-family:Inter,'Noto Sans TC',sans-serif;">
+      const popupHtml = `<div style="min-width:205px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
             <span style="background:#0f172a;color:#fff;font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:4px;">${corridor.routeCode}</span>
-            <span style="background:${live.bg};color:${live.color};font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;">${isZh ? live.zh : live.en}</span>
+            <span style="background:${live.bg};color:${live.color};font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;">${tr(L, live.zh, zhToJaText(live.zh), live.en)}</span>
           </div>
-          <div style="font-size:13.5px;font-weight:800;color:#0f172a;">${isZh ? corridor.zh : corridor.en}</div>
-          <div style="font-size:11.5px;color:#475569;margin-top:2px;">${isZh ? corridor.connectsZh : corridor.connectsEn}</div>
+          <div style="font-size:13.5px;font-weight:800;color:#0f172a;">${pickName(corridor, L)}</div>
+          <div style="font-size:11.5px;color:#475569;margin-top:2px;">${tr(L, corridor.connectsZh, zhToJaText(corridor.connectsZh), corridor.connectsEn)}</div>
           <div style="font-size:11px;color:#334155;margin-top:4px;">${corridor.lengthKm} km · ETC ¥${corridor.tollEtcJpy?.toLocaleString() || 0}</div>
         </div>`;
       line.bindPopup(popupHtml);
@@ -1670,7 +1678,7 @@ export default function JPMapCanvas({
       });
       badge.addTo(grp);
     });
-  }, [overlays.expressways, expresswaysGeo, liveData, cityLive, isZh, onSelectPoi]);
+  }, [overlays.expressways, expresswaysGeo, liveData, cityLive, L, onSelectPoi]);
 
   // 8. Live Earthquakes
   useEffect(() => {
@@ -1694,13 +1702,13 @@ export default function JPMapCanvas({
         }),
       });
       m.bindPopup(
-        `<div style="min-width:200px;font-family:Inter,'Noto Sans TC',sans-serif;">
+        `<div style="min-width:200px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <span style="background:${sm.bg};color:${sm.color};font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;">${isZh ? sm.zh : sm.en}</span>
-            <span style="font-size:10.5px;color:#64748b;">${q.time}</span>
+            <span style="background:${sm.bg};color:${sm.color};font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;">${tr(L, sm.zh, sm.ja || sm.zh, sm.en)}</span>
+            <span style="font-size:10.5px;color:#64748b;">${formatIsoToJst(q.time, { withDate: true })}</span>
           </div>
           <div style="font-size:13.5px;font-weight:800;color:#0f172a;">${q.hypocenter} · M${q.magnitude?.toFixed(1)}</div>
-          <div style="font-size:11px;color:#475569;margin-top:2px;">深度 ${q.depthKm} km · 海嘯: ${q.tsunami === 'None' ? '無' : q.tsunami}</div>
+          <div style="font-size:11px;color:#475569;margin-top:2px;">${tr(L, `深度 ${q.depthKm} km · 海嘯: ${q.tsunami === 'None' ? '無' : q.tsunami}`, `深さ ${q.depthKm} km · 津波: ${q.tsunami === 'None' ? 'なし' : q.tsunami}`, `Depth ${q.depthKm} km · Tsunami: ${q.tsunami}`)}</div>
         </div>`
       );
       m.on('click', (e) => {
@@ -1709,7 +1717,7 @@ export default function JPMapCanvas({
       });
       m.addTo(grp);
     });
-  }, [overlays.earthquakes, liveData?.quakes, isZh, onSelectPoi]);
+  }, [overlays.earthquakes, liveData?.quakes, L, onSelectPoi]);
 
   // 9. Volcanoes (117 JMA Volcanoes)
   useEffect(() => {
@@ -1733,8 +1741,8 @@ export default function JPMapCanvas({
         }),
       });
       m.bindPopup(
-        `<div style="min-width:190px;font-family:Inter,'Noto Sans TC',sans-serif;">
-          <span style="background:${vs.bg};color:${vs.color};font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;">${isZh ? vs.zh : vs.en}</span>
+        `<div style="min-width:190px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
+          <span style="background:${vs.bg};color:${vs.color};font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;">${tr(L, vs.zh, vs.ja || vs.zh, vs.en)}</span>
           <div style="font-size:14px;font-weight:800;color:#0f172a;margin-top:4px;">${v.zh} <span style="font-size:11px;font-weight:500;color:#64748b;">${v.en}</span></div>
           <div style="font-size:11.5px;color:#475569;margin-top:2px;">${v.statusName} (${v.condition})</div>
         </div>`
@@ -1745,7 +1753,7 @@ export default function JPMapCanvas({
       });
       m.addTo(grp);
     });
-  }, [overlays.volcanoes, liveData?.volcanoes, isZh, onSelectPoi]);
+  }, [overlays.volcanoes, liveData?.volcanoes, L, onSelectPoi]);
 
   // 10. JMA Prefectural Active Warnings
   useEffect(() => {
@@ -1760,7 +1768,7 @@ export default function JPMapCanvas({
       if (!pref) return;
       const bg = w.maxSev >= 3 ? '#7f1d1d' : '#dc2626';
       const labels = [...w.special, ...w.warnings].map((x) => x.label).slice(0, 3).join(' · ');
-      const poiObj = { id: `jma_w_${pref.id}`, category: 'jma_warnings', prefId: pref.id, zh: `${pref.name_zh} 氣象警報`, en: `${pref.name_en} JMA Warnings`, lat: pref.lat, lng: pref.lng, noteZh: labels };
+      const poiObj = { id: `jma_w_${pref.id}`, category: 'jma_warnings', prefId: pref.id, zh: `${pref.name_zh} 氣象警報`, ja: `${pref.name_ja} 警報・注意報`, en: `${pref.name_en} JMA Warnings`, lat: pref.lat, lng: pref.lng, noteZh: labels };
       const m = L.marker([pref.lat, pref.lng], {
         pane: 'poiBadgePane',
         icon: makePinIcon({
@@ -1768,17 +1776,17 @@ export default function JPMapCanvas({
           bg,
           size: 24,
           pulse: w.maxSev >= 3,
-          label: `${pref.name_zh.replace(/[都府県縣]$/, '')} ${w.special[0]?.label || w.warnings[0]?.label || ''}`,
+          label: `${(L === 'ja' ? pref.name_ja : pref.name_zh).replace(/[都府県縣]$/, '')} ${w.special[0]?.label || w.warnings[0]?.label || ''}`,
         }),
       });
-      m.bindPopup(`<div style="min-width:190px;font-family:Inter,'Noto Sans TC',sans-serif;"><strong>${pref.name_zh} JMA 氣象警報</strong><div style="font-size:11.5px;color:#dc2626;font-weight:700;margin-top:4px;">${labels}</div></div>`);
+      m.bindPopup(`<div style="min-width:190px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;"><strong>${tr(L, `${pref.name_zh} JMA 氣象警報`, `${pref.name_ja} 気象庁警報`, `${pref.name_en} JMA Warnings`)}</strong><div style="font-size:11.5px;color:#dc2626;font-weight:700;margin-top:4px;">${labels}</div></div>`);
       m.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
         onSelectPoi(poiObj, false);
       });
       m.addTo(grp);
     });
-  }, [overlays.jma_warnings, liveData?.warningsByPref, onSelectPoi]);
+  }, [overlays.jma_warnings, liveData?.warningsByPref, L, onSelectPoi]);
 
   // 11. AMeDAS Live Weather Stations (250+ nationwide)
   useEffect(() => {
@@ -1788,7 +1796,7 @@ export default function JPMapCanvas({
     if (!overlays.amedas) return;
 
     (liveData?.amedas?.mapStations || []).forEach((st) => {
-      const poiObj = { ...st, category: 'amedas', zh: `${st.kjName} AMeDAS` };
+      const poiObj = { ...st, category: 'amedas', zh: `${st.kjName} AMeDAS`, ja: `${st.kjName} アメダス` };
       const tColor = st.temp == null ? '#64748b' : st.temp >= 28 ? '#dc2626' : st.temp >= 18 ? '#ea580c' : st.temp >= 5 ? '#0284c7' : '#2563eb';
       const lbl = st.temp != null ? `${st.temp.toFixed(1)}°` : '—';
       const m = L.marker([st.lat, st.lng], {
@@ -1796,9 +1804,9 @@ export default function JPMapCanvas({
         icon: makePinIcon({ type: 'temp', bg: tColor, size: 22, label: lbl }),
       });
       m.bindPopup(
-        `<div style="min-width:185px;font-family:Inter,'Noto Sans TC',sans-serif;">
+        `<div style="min-width:185px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
           <div style="font-size:13.5px;font-weight:800;color:#0f172a;">${st.kjName} <span style="font-size:11px;color:#64748b;">${st.enName}</span></div>
-          <div style="font-size:12px;color:#334155;margin-top:4px;">氣溫 <strong>${st.temp != null ? `${st.temp.toFixed(1)}°C` : '—'}</strong> · 1h雨 ${st.rain1h ?? 0}mm · 風 ${st.wind ?? '—'}m/s</div>
+          <div style="font-size:12px;color:#334155;margin-top:4px;">${tr(L, `氣溫 <strong>${st.temp != null ? `${st.temp.toFixed(1)}°C` : '—'}</strong> · 1h雨 ${st.rain1h ?? 0}mm · 風 ${st.wind ?? '—'}m/s`, `気温 <strong>${st.temp != null ? `${st.temp.toFixed(1)}°C` : '—'}</strong> · 1h降水 ${st.rain1h ?? 0}mm · 風速 ${st.wind ?? '—'}m/s`, `Temp <strong>${st.temp != null ? `${st.temp.toFixed(1)}°C` : '—'}</strong> · 1h ${st.rain1h ?? 0}mm · Wind ${st.wind ?? '—'}m/s`)}</div>
         </div>`
       );
       m.on('click', (e) => {
@@ -1807,7 +1815,7 @@ export default function JPMapCanvas({
       });
       m.addTo(grp);
     });
-  }, [overlays.amedas, liveData?.amedas, onSelectPoi]);
+  }, [overlays.amedas, liveData?.amedas, L, onSelectPoi]);
 
   // 12. All Other Vector Pin & Polyline Layers
   useEffect(() => {
@@ -1845,28 +1853,30 @@ export default function JPMapCanvas({
       noteEn: `Sakura ${p.sakuraDate} · Koyo ${p.koyoDate}`,
     }));
 
+    const pickNote = (zh, en, ja) => tr(L, zh, ja || zhToJaText(zh), en);
+
     const simpleLayers = [
-      { key: 'nuclear', data: JP_NUCLEAR_PLANTS, type: 'nuclear', getBg: (x) => (x.status === 'operating' ? '#0d9488' : x.status === 'decommissioning' ? '#dc2626' : '#ca8a04'), sub: (x) => `${x.operator} · ${x.units}機組 · ${x.ambientUSv} μSv/h` },
-      { key: 'hospitals', data: JP_DISASTER_HOSPITALS, type: 'hospital', getBg: () => '#b91c1c', sub: (x) => `DMAT 基幹災害醫院 · ${x.beds} 病床` },
-      { key: 'evacuation_shelters', data: JP_EVACUATION_HUBS_47, type: 'shelter', getBg: () => '#dc2626', sub: (x) => (isZh ? x.noteZh : x.noteEn) },
-      { key: 'power_grid', data: JP_POWER_GRIDS, type: 'power', getBg: (x) => (x.freq === '50 Hz' ? '#0b5cab' : '#ea580c'), getLabel: (x) => x.freq, sub: (x) => `${x.capGw} GW · ${isZh ? x.noteZh : x.noteEn}` },
+      { key: 'nuclear', data: JP_NUCLEAR_PLANTS, type: 'nuclear', getBg: (x) => (x.status === 'operating' ? '#0d9488' : x.status === 'decommissioning' ? '#dc2626' : '#ca8a04'), sub: (x) => `${x.operator} · ${x.units}${tr(L, '機組', '基', ' units')} · ${x.ambientUSv} μSv/h` },
+      { key: 'hospitals', data: JP_DISASTER_HOSPITALS, type: 'hospital', getBg: () => '#b91c1c', sub: (x) => tr(L, `DMAT 基幹災害醫院 · ${x.beds} 病床`, `DMAT基幹災害拠点病院 · ${x.beds}床`, `DMAT Trauma Center · ${x.beds} beds`) },
+      { key: 'evacuation_shelters', data: JP_EVACUATION_HUBS_47, type: 'shelter', getBg: () => '#dc2626', sub: (x) => pickNote(x.noteZh, x.noteEn, x.noteJa) },
+      { key: 'power_grid', data: JP_POWER_GRIDS, type: 'power', getBg: (x) => (x.freq === '50 Hz' ? '#0b5cab' : '#ea580c'), getLabel: (x) => x.freq, sub: (x) => `${x.capGw} GW · ${pickNote(x.noteZh, x.noteEn, x.noteJa)}` },
       { key: 'aqi_stations', data: aqiStations, type: 'wind', getBg: (x) => ((x.usAqi || 0) > 100 ? '#ea580c' : '#16a34a'), getLabel: (x) => (x.usAqi != null ? `AQI ${Math.round(x.usAqi)}` : 'AQI'), sub: (x) => `PM2.5: ${x.pm25 ?? '—'} µg/m³ · UV: ${x.uvIndex ?? '—'}` },
-      { key: 'marine_buoys', data: marineData, type: 'wave', getBg: (x) => ((x.waveHeightM || 0) >= 2.5 ? '#dc2626' : '#0284c7'), getLabel: (x) => (x.waveHeightM != null ? `${x.waveHeightM.toFixed(1)}m` : ''), sub: (x) => `浪高 ${x.waveHeightM ?? '—'}m · 週期 ${x.wavePeriodS ?? '—'}s · 海溫 ${x.seaTempC ?? '—'}°C` },
+      { key: 'marine_buoys', data: marineData, type: 'wave', getBg: (x) => ((x.waveHeightM || 0) >= 2.5 ? '#dc2626' : '#0284c7'), getLabel: (x) => (x.waveHeightM != null ? `${x.waveHeightM.toFixed(1)}m` : ''), sub: (x) => tr(L, `浪高 ${x.waveHeightM ?? '—'}m · 週期 ${x.wavePeriodS ?? '—'}s · 海溫 ${x.seaTempC ?? '—'}°C`, `波高 ${x.waveHeightM ?? '—'}m · 周期 ${x.wavePeriodS ?? '—'}s · 水温 ${x.seaTempC ?? '—'}°C`, `Wave ${x.waveHeightM ?? '—'}m · ${x.wavePeriodS ?? '—'}s · SST ${x.seaTempC ?? '—'}°C`) },
       { key: 'rail_alerts', data: cityLive?.railAlerts || [], type: 'rail_alert', getBg: (x) => (x.severity === 'suspended' ? '#dc2626' : '#ea580c'), pulse: true, sub: (x) => `${x.status} · ${x.area} · ${x.detail || ''}` },
-      { key: 'sa_pa', data: JP_SA_PA, type: 'sapa', getBg: () => '#0f766e', sub: (x) => `${x.route} · ${isZh ? x.noteZh : x.noteEn}` },
-      { key: 'airports', data: ALL_JP_AIRPORTS.map((a) => ({ ...a, metar: cityLive?.airportsMetar?.[a.icao] })), type: 'airport', getBg: (x) => (x.metar?.fltCat === 'IFR' ? '#dc2626' : '#0369a1'), getLabel: (x) => x.iata, sub: (x) => `${x.iata}/${x.icao} · ${x.metar ? `${x.metar.fltCat || ''} ${x.metar.temp ?? ''}°C ${x.metar.wspd ?? ''}kt` : x.railZh}` },
-      { key: 'cruise_ports', data: JP_CRUISE_PORTS, type: 'cruise', getBg: () => '#1d4ed8', sub: (x) => (isZh ? x.noteZh : x.noteEn) },
-      { key: 'ev_energy', data: evFuelData, type: 'ev', getBg: () => '#10b981', sub: (x) => (isZh ? x.noteZh : x.noteEn) },
-      { key: 'live_news', data: (cityLive?.liveNews || []).filter((n) => n.hasLocation && Number.isFinite(n.lat)), type: 'news', getBg: (x) => (x.cat === 'disaster' ? '#dc2626' : x.cat === 'weather' ? '#0284c7' : '#4f46e5'), pulse: (x) => x.cat === 'disaster', sub: (x) => `${x.source} · ${x.locationZh || ''}` },
-      { key: 'live_webcams', data: JP_LIVE_WEBCAMS, type: 'camera', getBg: () => '#7c3aed', sub: (x) => (isZh ? x.noteZh : x.noteEn) },
-      { key: 'universities', data: JP_UNIVERSITIES_47, type: 'university', getBg: () => '#1e3a8a', sub: (x) => (isZh ? x.noteZh : x.noteEn) },
-      { key: 'shopping_districts', data: JP_SHOPPING_OUTLETS, type: 'shopping', getBg: () => '#db2777', sub: (x) => (isZh ? x.noteZh : x.noteEn) },
-      { key: 'gourmet_markets', data: JP_GOURMET_MARKETS_47, type: 'gourmet', getBg: () => '#ea580c', sub: (x) => (isZh ? x.noteZh : x.noteEn) },
-      { key: 'attractions', data: ALL_JP_ATTRACTIONS, type: (x) => (x.cat === 'castle' ? 'castle' : 'attraction'), getBg: (x) => (x.unesco ? '#7c3aed' : x.cat === 'castle' ? '#b45309' : '#2563eb'), sub: (x) => (isZh ? x.noteZh : x.noteEn) },
-      { key: 'onsen_ski', data: ALL_JP_ONSEN_SKI.map((o) => ({ ...o, snow: skiSnowLive?.[o.id] })), type: (x) => (x.cat === 'ski' ? 'ski' : 'onsen'), getBg: (x) => (x.cat === 'ski' ? '#0284c7' : '#db2777'), getLabel: (x) => (x.cat === 'ski' && x.snow?.snow72h >= 10 ? `${Math.round(x.snow.snow72h)}cm` : ''), sub: (x) => `${isZh ? x.noteZh : x.noteEn}${x.snow ? ` (72h新雪 ${x.snow.snow72h}cm)` : ''}` },
-      { key: 'mountains', data: ALL_JP_PARKS_MOUNTAINS, type: (x) => (x.cat === 'national_park' ? 'park' : 'mountain'), getBg: (x) => (x.cat === 'national_park' ? '#059669' : '#15803d'), sub: (x) => `${x.elevM > 0 ? `標高 ${x.elevM}m · ` : ''}${isZh ? x.diffZh : x.diffEn}` },
-      { key: 'events', data: ALL_JP_EVENTS, type: 'event', getBg: () => '#e11d48', sub: (x) => (isZh ? x.seasonZh : x.seasonEn) },
-      { key: 'sakura_koyo', data: sakuraData, type: 'sakura', getBg: () => '#db2777', getLabel: (x) => `🌸${x.sakuraDate}`, sub: (x) => (isZh ? x.noteZh : x.noteEn) },
+      { key: 'sa_pa', data: JP_SA_PA, type: 'sapa', getBg: () => '#0f766e', sub: (x) => `${x.route} · ${pickNote(x.noteZh, x.noteEn, x.noteJa)}` },
+      { key: 'airports', data: ALL_JP_AIRPORTS.map((a) => ({ ...a, metar: cityLive?.airportsMetar?.[a.icao] })), type: 'airport', getBg: (x) => (x.metar?.fltCat === 'IFR' ? '#dc2626' : '#0369a1'), getLabel: (x) => x.iata, sub: (x) => `${x.iata}/${x.icao} · ${x.metar ? `${x.metar.fltCat || ''} ${x.metar.temp ?? ''}°C ${x.metar.wspd ?? ''}kt` : pickNote(x.railZh, x.railEn, x.railJa)}` },
+      { key: 'cruise_ports', data: JP_CRUISE_PORTS, type: 'cruise', getBg: () => '#1d4ed8', sub: (x) => pickNote(x.noteZh, x.noteEn, x.noteJa) },
+      { key: 'ev_energy', data: evFuelData, type: 'ev', getBg: () => '#10b981', sub: (x) => pickNote(x.noteZh, x.noteEn, x.noteJa) },
+      { key: 'live_news', data: (cityLive?.liveNews || []).filter((n) => n.hasLocation && Number.isFinite(n.lat)), type: 'news', getBg: (x) => (x.cat === 'disaster' ? '#dc2626' : x.cat === 'weather' ? '#0284c7' : '#4f46e5'), pulse: (x) => x.cat === 'disaster', sub: (x) => `${x.source} · ${x.locationZh || ''}${x.pubDate ? ` · ${formatIsoToJst(x.pubDate, { withDate: true })}` : ''}` },
+      { key: 'live_webcams', data: JP_LIVE_WEBCAMS, type: 'camera', getBg: () => '#7c3aed', sub: (x) => pickNote(x.noteZh, x.noteEn, x.noteJa) },
+      { key: 'universities', data: JP_UNIVERSITIES_47, type: 'university', getBg: () => '#1e3a8a', sub: (x) => pickNote(x.noteZh, x.noteEn, x.noteJa) },
+      { key: 'shopping_districts', data: JP_SHOPPING_OUTLETS, type: 'shopping', getBg: () => '#db2777', sub: (x) => pickNote(x.noteZh, x.noteEn, x.noteJa) },
+      { key: 'gourmet_markets', data: JP_GOURMET_MARKETS_47, type: 'gourmet', getBg: () => '#ea580c', sub: (x) => pickNote(x.noteZh, x.noteEn, x.noteJa) },
+      { key: 'attractions', data: ALL_JP_ATTRACTIONS, type: (x) => (x.cat === 'castle' ? 'castle' : 'attraction'), getBg: (x) => (x.unesco ? '#7c3aed' : x.cat === 'castle' ? '#b45309' : '#2563eb'), sub: (x) => pickNote(x.noteZh, x.noteEn, x.noteJa) },
+      { key: 'onsen_ski', data: ALL_JP_ONSEN_SKI.map((o) => ({ ...o, snow: skiSnowLive?.[o.id] })), type: (x) => (x.cat === 'ski' ? 'ski' : 'onsen'), getBg: (x) => (x.cat === 'ski' ? '#0284c7' : '#db2777'), getLabel: (x) => (x.cat === 'ski' && x.snow?.snow72h >= 10 ? `${Math.round(x.snow.snow72h)}cm` : ''), sub: (x) => `${pickNote(x.noteZh, x.noteEn, x.noteJa)}${x.snow ? ` (${tr(L, '72h新雪', '72時間降雪', '72h Snow')} ${x.snow.snow72h}cm)` : ''}` },
+      { key: 'mountains', data: ALL_JP_PARKS_MOUNTAINS, type: (x) => (x.cat === 'national_park' ? 'park' : 'mountain'), getBg: (x) => (x.cat === 'national_park' ? '#059669' : '#15803d'), sub: (x) => `${x.elevM > 0 ? `${tr(L, '標高', '標高', 'Elev')} ${x.elevM}m · ` : ''}${pickNote(x.diffZh, x.diffEn, x.diffJa)}` },
+      { key: 'events', data: ALL_JP_EVENTS, type: 'event', getBg: () => '#e11d48', sub: (x) => pickNote(x.seasonZh, x.seasonEn, x.seasonJa) },
+      { key: 'sakura_koyo', data: sakuraData, type: 'sakura', getBg: () => '#db2777', getLabel: (x) => `🌸${x.sakuraDate}`, sub: (x) => pickNote(x.noteZh, x.noteEn, x.noteJa) },
     ];
 
     simpleLayers.forEach((cfg) => {
@@ -1887,9 +1897,9 @@ export default function JPMapCanvas({
           pane: pulse ? 'poiBadgePane' : 'poiPane',
           icon: makePinIcon({ type: iconType, bg, size: 25, pulse, label }),
         });
-        const title = isZh ? item.zh || item.title || item.line : item.en || item.zh || item.title || item.line;
+        const title = pickName({ zh: item.zh || item.title || item.line, ja: item.ja, en: item.en }, L);
         m.bindPopup(
-          `<div style="min-width:195px;font-family:Inter,'Noto Sans TC',sans-serif;">
+          `<div style="min-width:195px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
             <div style="font-size:13.5px;font-weight:800;color:#0f172a;line-height:1.3;">${title}</div>
             <div style="font-size:11.2px;color:#475569;margin-top:4px;line-height:1.4;">${cfg.sub(item)}</div>
           </div>`
@@ -1922,7 +1932,7 @@ export default function JPMapCanvas({
             opacity: 0.85,
             parallelOffsets: ferOffsets.get(f.id || f.zh),
           });
-          pl.bindPopup(() => buildTransportRoutePopupHtml({ item: f, mode: 'ferries', isZh: isZhRef.current }), { maxWidth: 320 });
+          pl.bindPopup(() => buildTransportRoutePopupHtml({ item: f, mode: 'ferries', lang: langRef.current }), { maxWidth: 320 });
           pl.on('click', (e) => {
             L.DomEvent.stopPropagation(e);
             onSelectPoi(poiObj, false);
@@ -1938,7 +1948,8 @@ export default function JPMapCanvas({
       busGrp.clearLayers();
       if (overlays.highway_buses) {
         const busEntries = JP_HIGHWAY_BUSES.map((b, bIdx) => {
-          const pts = expresswaysGeo?.[b.expresswayId]?.coords?.length >= 2 ? expresswaysGeo[b.expresswayId].coords : b.coords;
+          const cont = railGeo?.highway_buses?.[b.id]?.continuous;
+          const pts = cont?.length >= 2 ? cont : b.coords;
           return pts?.length >= 2 ? { b, pts, bIdx } : null;
         }).filter(Boolean);
         const busOffsets = computeParallelLineOffsets(
@@ -1957,7 +1968,7 @@ export default function JPMapCanvas({
             dashArray: b.id.includes('night') ? '8 5' : undefined,
             parallelOffsets: busOffsets.get(b.id),
           });
-          const popupFn = () => buildTransportRoutePopupHtml({ item: b, mode: 'highway_buses', isZh: isZhRef.current });
+          const popupFn = () => buildTransportRoutePopupHtml({ item: b, mode: 'highway_buses', lang: langRef.current });
           pl.bindPopup(popupFn, { maxWidth: 320 });
           pl.on('click', (e) => {
             L.DomEvent.stopPropagation(e);
@@ -2006,7 +2017,7 @@ export default function JPMapCanvas({
             opacity: 0.78,
             parallelOffsets: fltOffsets.get(fl.id),
           });
-          pl.bindPopup(() => buildTransportRoutePopupHtml({ item: fl, mode: 'domestic_flights', isZh: isZhRef.current }), { maxWidth: 320 });
+          pl.bindPopup(() => buildTransportRoutePopupHtml({ item: fl, mode: 'domestic_flights', lang: langRef.current }), { maxWidth: 320 });
           pl.on('click', (e) => {
             L.DomEvent.stopPropagation(e);
             onSelectPoi(poiObj, false);
@@ -2039,7 +2050,7 @@ export default function JPMapCanvas({
             opacity: 0.9,
             parallelOffsets: cwOffsets.get(item.id),
           });
-          const popupFn = () => buildTransportRoutePopupHtml({ item, mode: 'city_water_transit', isZh: isZhRef.current });
+          const popupFn = () => buildTransportRoutePopupHtml({ item, mode: 'city_water_transit', lang: langRef.current });
           pl.bindPopup(popupFn, { maxWidth: 320 });
           pl.on('click', (e) => {
             L.DomEvent.stopPropagation(e);
@@ -2067,12 +2078,12 @@ export default function JPMapCanvas({
     if (trGrp) {
       trGrp.clearLayers();
       if (overlays.outdoor_trails) {
-        JP_OUTDOOR_TRAILS.forEach((tr) => {
-          const mid = tr.coords[Math.floor(tr.coords.length / 2)];
-          const poiObj = { ...tr, category: 'outdoor_trails', lat: mid[0], lng: mid[1] };
-          const col = tr.cat === 'cycling' ? '#0284c7' : tr.cat === 'running' ? '#ea580c' : '#15803d';
-          const popupHtml = `<div style="min-width:195px;font-family:Inter,'Noto Sans TC',sans-serif;"><strong>${isZh ? tr.zh : tr.en}</strong><div style="font-size:11.5px;color:#475569;margin-top:3px;">${tr.distKm}km · ↑${tr.elevGainM}m · ${tr.diff}</div></div>`;
-          const pl = L.polyline(tr.coords, { pane: 'railTrackPane', color: col, weight: 3.8, opacity: 0.9 });
+        JP_OUTDOOR_TRAILS.forEach((trail) => {
+          const mid = trail.coords[Math.floor(trail.coords.length / 2)];
+          const poiObj = { ...trail, category: 'outdoor_trails', lat: mid[0], lng: mid[1] };
+          const col = trail.cat === 'cycling' ? '#0284c7' : trail.cat === 'running' ? '#ea580c' : '#15803d';
+          const popupHtml = `<div style="min-width:195px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;"><strong>${pickName(trail, L)}</strong><div style="font-size:11.5px;color:#475569;margin-top:3px;">${trail.distKm}km · ↑${trail.elevGainM}m · ${trail.diff}</div></div>`;
+          const pl = L.polyline(trail.coords, { pane: 'railTrackPane', color: col, weight: 3.8, opacity: 0.9 });
           pl.bindPopup(popupHtml);
           pl.on('click', (e) => {
             L.DomEvent.stopPropagation(e);
@@ -2080,7 +2091,7 @@ export default function JPMapCanvas({
           });
           pl.addTo(trGrp);
 
-          const startPin = L.marker(tr.coords[0], {
+          const startPin = L.marker(trail.coords[0], {
             pane: 'poiBadgePane',
             icon: makePinIcon({ type: 'trail', bg: col, size: 22 }),
           });
@@ -2093,7 +2104,7 @@ export default function JPMapCanvas({
         });
       }
     }
-  }, [overlays, expresswaysGeo, liveData, cityLive, marineLive, skiSnowLive, isZh, onSelectPoi]);
+  }, [overlays, railGeo, expresswaysGeo, liveData, cityLive, marineLive, skiSnowLive, L, onSelectPoi]);
 
   // 12b. Viewport-Culled Dense OSM POIs (Michi-no-Eki, Fuel Stations, EV Chargers, Public Toilets, Water Stations)
   useEffect(() => {
@@ -2316,7 +2327,7 @@ export default function JPMapCanvas({
           pane: 'poiPane',
           icon: makePinIcon({ type: cfg.pinType, bg, size: cfg.size }),
         });
-        m.bindPopup(() => buildAmenityPopupHtml(poi, isZh));
+        m.bindPopup(() => buildAmenityPopupHtml(poi, L));
         m.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
           onSelectPoi(poi, false);
@@ -2360,7 +2371,7 @@ export default function JPMapCanvas({
     overlays.cafes_sweets,
     overlays.supermarkets_drugs,
     amenityData,
-    isZh,
+    L,
     onSelectPoi,
   ]);
 
@@ -2592,7 +2603,7 @@ export default function JPMapCanvas({
         return buildLinePopupHtml({
           name: lName,
           operator: lOp || profile.operator,
-          categoryLabel: isZh ? profile.categoryLabelZh : profile.categoryLabelEn,
+          categoryLabel: tr(L, profile.categoryLabelZh, zhToJaText(profile.categoryLabelZh), profile.categoryLabelEn),
           color: activeTrailOverlay.color || profile.color,
           stationCount: lineObj.st || ordSt.length || lineObj.stationIds?.length || 0,
           km: lineObj.km || lineObj.lengthKm || 0,
@@ -2601,7 +2612,7 @@ export default function JPMapCanvas({
           alerts,
           timetable,
           nearestStation: near?.station,
-          isZh,
+          lang: L,
         });
       });
       pl.on('click', (e) => {
@@ -2649,14 +2660,20 @@ export default function JPMapCanvas({
             isPass: !isStop,
           }),
         }).addTo(grp);
-        const stLabel = s.name?.endsWith?.('駅') || s.name?.includes?.('環狀一周') ? s.name : `${s.name}駅`;
+        const rawStopName = L === 'en' && s.nameEn ? s.nameEn : s.name;
+        const stLabel =
+          L === 'en'
+            ? rawStopName
+            : rawStopName?.endsWith?.('駅') || rawStopName?.includes?.('環狀一周')
+            ? rawStopName
+            : `${rawStopName}駅`;
         const tip = isCur
-          ? `🚉 ${stLabel}${s.timeStr ? ` (${s.timeStr} ${isZh ? '出發' : 'dep'})` : ''}`
+          ? `🚉 ${stLabel}${s.timeStr ? ` (${s.timeStr} ${tr(L, '出發', '発', 'dep')})` : ''}`
           : isTerm
-          ? `🏁 ${stLabel}${s.timeStr ? ` (${isZh ? '終點' : 'Dest'} ${s.timeStr})` : ''}`
+          ? `🏁 ${stLabel}${s.timeStr ? ` (${tr(L, '終點', '終着', 'Dest')} ${s.timeStr})` : ''}`
           : isStop
-          ? `● ${stLabel}${s.timeStr ? ` (${s.timeStr} · +${s.offsetMin}${isZh ? '分' : 'm'})` : ''}`
-          : `┆ ${stLabel} (${isZh ? '通過' : 'Pass'})`;
+          ? `● ${stLabel}${s.timeStr ? ` (${s.timeStr} · +${s.offsetMin}${tr(L, '分', '分', 'm')})` : ''}`
+          : `┆ ${stLabel} (${tr(L, '通過', '通過', 'Pass')})`;
         m.bindTooltip(tip, { direction: 'top', offset: [0, -8] });
       });
     }
@@ -2684,7 +2701,7 @@ export default function JPMapCanvas({
         }
       }
     }
-  }, [activeTrailOverlay, allRailwaysData, allStationsData, cityLive, isZh, onSelectPoi]);
+  }, [activeTrailOverlay, allRailwaysData, allStationsData, cityLive, L, onSelectPoi]);
 
   // 14. Interactive Distance & Radius Measure Tool
   const totalMeasureKm = useMemo(() => {
@@ -2740,10 +2757,10 @@ export default function JPMapCanvas({
       fillOpacity: 1,
       pane: 'railStationPane',
     })
-      .bindTooltip(userLocation.label || (isZh ? '目前位置' : 'My Location'), { permanent: false })
+      .bindTooltip(userLocation.label || tr(L, '目前位置', '現在地', 'My Location'), { permanent: false })
       .on('click', (e) => L.DomEvent.stopPropagation(e))
       .addTo(map);
-  }, [userLocation, isZh]);
+  }, [userLocation, L]);
 
   // 16. FlyTo Target
   useEffect(() => {
@@ -2777,19 +2794,19 @@ export default function JPMapCanvas({
 
       {/* Top-Left Floating Map Utility Toolbar */}
       <div className="map-toolbar-top">
-        <button type="button" className="btn btn-sm hud-card" onClick={onLocateMe} title={isZh ? '定位 / 模擬日本位置' : 'Locate Me'}>
+        <button type="button" className="btn btn-sm hud-card" onClick={onLocateMe} title={tr(L, '定位 / 模擬日本位置', '現在地 / 日本座標シミュレート', 'Locate Me')}>
           <Crosshair size={14} color="#2563eb" />
-          <span>{isZh ? '定位' : 'Locate'}</span>
+          <span>{tr(L, '定位', '現在地', 'Locate')}</span>
         </button>
 
-        <button type="button" className="btn btn-sm hud-card" onClick={onOpenJourneyPlanner} title={isZh ? '日本乘換案內 Pro' : 'Japan Norikae Annai Pro'}>
+        <button type="button" className="btn btn-sm hud-card" onClick={onOpenJourneyPlanner} title={tr(L, '日本乘換案內 Pro', '日本乗換案内 Pro', 'Japan Norikae Annai Pro')}>
           <Compass size={14} color="#059669" />
-          <span>{isZh ? '乘換案內' : 'Norikae'}</span>
+          <span>{tr(L, '乘換案內', '乗換案内', 'Norikae')}</span>
         </button>
 
-        <button type="button" className="btn btn-sm hud-card" onClick={handleResetJapan} title={isZh ? '縮放至全日本視角' : 'Reset Japan View'}>
+        <button type="button" className="btn btn-sm hud-card" onClick={handleResetJapan} title={tr(L, '縮放至全日本視角', '日本全体を表示', 'Reset Japan View')}>
           <Maximize2 size={14} color="#0f172a" />
-          <span>{isZh ? '全日本' : 'Japan'}</span>
+          <span>{tr(L, '全日本', '日本全体', 'Japan')}</span>
         </button>
 
         <button
@@ -2805,19 +2822,19 @@ export default function JPMapCanvas({
           }}
         >
           <Ruler size={14} color="#7c3aed" />
-          <span>{isZh ? '測距' : 'Measure'}</span>
+          <span>{tr(L, '測距', '距離測定', 'Measure')}</span>
         </button>
 
         {activeMetric !== 'none' && (
           <button type="button" className="btn btn-sm hud-card desktop-only-tool" onClick={onResetMetric}>
             <RotateCcw size={13} color="#475569" />
-            <span>{isZh ? '熱圖清零' : 'Clean Map'}</span>
+            <span>{tr(L, '熱圖清零', '色分け解除', 'Clean Map')}</span>
           </button>
         )}
 
         {activeRouteOverlay && (
           <button type="button" className="btn btn-sm hud-card btn-active" onClick={onClearRouteOverlay}>
-            ✕ {isZh ? '清除車程' : 'Clear Route'}
+            ✕ {tr(L, '清除車程', '経路クリア', 'Clear Route')}
           </button>
         )}
 
@@ -2829,7 +2846,7 @@ export default function JPMapCanvas({
             onClick={onClearTrailOverlay}
             title={activeTrailOverlay.trainTitle || ''}
           >
-            ✕ {isZh ? '清除路線' : 'Clear'}{activeTrailOverlay.trainTitle ? ` (${activeTrailOverlay.trainTitle})` : ''}
+            ✕ {tr(L, '清除路線', '路線クリア', 'Clear')}{activeTrailOverlay.trainTitle ? ` (${activeTrailOverlay.trainTitle})` : ''}
           </button>
         )}
 
@@ -2842,7 +2859,7 @@ export default function JPMapCanvas({
             overlays.limited_express ||
             Boolean(activeTrailOverlay?.lineName)) && (
             <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.5, color: '#059669', fontWeight: 700, whiteSpace: 'nowrap' }}>
-              ⏳ {isZh ? '載入全日本鐵路／輕軌／纜車圖層…' : 'Loading All Japan Rail…'}
+              ⏳ {tr(L, '載入全日本鐵路／輕軌／纜車圖層…', '全国鉄道・軌道データ読込中…', 'Loading All Japan Rail…')}
             </div>
           )}
 
@@ -2851,7 +2868,7 @@ export default function JPMapCanvas({
           'shopping_malls', 'hotels_stays', 'convenience_stores', 'restaurants_dining', 'cafes_sweets', 'supermarkets_drugs',
         ].some((k) => overlays[k] && loadingAmenities?.[k]) && (
           <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.5, color: '#d97706', fontWeight: 700, whiteSpace: 'nowrap' }}>
-            ⏳ {isZh ? '載入全國商場・生活設施資料…' : 'Loading OSM Commerce & Amenities…'}
+            ⏳ {tr(L, '載入全國商場・生活設施資料…', '全国の商業施設・生活データ読込中…', 'Loading OSM Commerce & Amenities…')}
           </div>
         )}
 
@@ -2890,7 +2907,7 @@ export default function JPMapCanvas({
               if (map) map.flyTo(map.getCenter(), targetZ, { duration: 0.6 });
             }}
           >
-            🔍 {isZh ? '請放大檢視密集設施 (點擊放大)' : 'Zoom in for dense POIs (Click)'}
+            🔍 {tr(L, '請放大檢視密集設施 (點擊放大)', '拡大して周辺施設を表示 (タップ)', 'Zoom in for dense POIs (Click)')}
           </button>
         )}
       </div>
@@ -2905,16 +2922,12 @@ export default function JPMapCanvas({
             onClick={() => setBasemapMenuOpen((v) => !v)}
             title={
               tileFallbackActive
-                ? isZh
-                  ? '底圖切換 (目前自動使用 OSM 備援圖磚)'
-                  : 'Switch Basemap (Auto OSM Fallback Active)'
-                : isZh
-                ? '切換地圖底圖 (地理院 / OSM / 衛星)'
-                : 'Switch Map Basemap'
+                ? tr(L, '底圖切換 (目前自動使用 OSM 備援圖磚)', '背景地図切替 (現在 OSM 自動フォールバック)', 'Switch Basemap (Auto OSM Fallback Active)')
+                : tr(L, '切換地圖底圖 (地理院 / OSM / 衛星)', '背景地図を切替 (地理院 / OSM / 航空写真)', 'Switch Map Basemap')
             }
           >
             <Layers size={13} color="#0b5cab" />
-            <span>{isZh ? currentBasemapObj.zh : currentBasemapObj.en}</span>
+            <span>{tr(L, currentBasemapObj.zh, currentBasemapObj.ja, currentBasemapObj.en)}</span>
             <ChevronDown size={12} />
           </button>
           {basemapMenuOpen && (
@@ -2930,7 +2943,7 @@ export default function JPMapCanvas({
                     setBasemapMenuOpen(false);
                   }}
                 >
-                  <span>{isZh ? b.zh : b.en}</span>
+                  <span>{tr(L, b.zh, b.ja, b.en)}</span>
                   {basemap === b.id && <span className="nav-dropdown-badge on">ON</span>}
                 </button>
               ))}
@@ -2943,11 +2956,11 @@ export default function JPMapCanvas({
       {measureMode && (
         <div className="hud-card measure-banner">
           <span>
-            📏 {isZh ? `測距模式（點選地圖節點）：累計 ${totalMeasureKm.toFixed(1)} km` : `Measure Mode: ${totalMeasureKm.toFixed(1)} km`}
+            📏 {tr(L, `測距模式（點選地圖節點）：累計 ${totalMeasureKm.toFixed(1)} km`, `距離測定（地図をタップ）：合計 ${totalMeasureKm.toFixed(1)} km`, `Measure Mode: ${totalMeasureKm.toFixed(1)} km`)}
           </span>
           {measurePts.length > 0 && (
             <button type="button" className="btn btn-sm" style={{ padding: '1px 6px', fontSize: 10.5 }} onClick={() => setMeasurePts((p) => p.slice(0, -1))}>
-              {isZh ? '退回' : 'Undo'}
+              {tr(L, '退回', '戻す', 'Undo')}
             </button>
           )}
           <button
@@ -2983,10 +2996,13 @@ export default function JPMapCanvas({
               </div>
               <div className="live-track-hud-sub num">
                 {trackedHudSnap?.isStopped
-                  ? (isZh ? `🛑 停靠中：${trackedHudSnap.stopLabel || '車站'}` : `🛑 At ${trackedHudSnap.stopLabel || 'Station'}`)
-                  : (isZh
-                      ? `⚡ ${trackedHudSnap?.kmh ?? '--'} km/h · 下一站 ${trackedHudSnap?.nextStop || '--'}`
-                      : `⚡ ${trackedHudSnap?.kmh ?? '--'} km/h · Next ${trackedHudSnap?.nextStop || '--'}`)}
+                  ? tr(L, `🛑 停靠中：${trackedHudSnap.stopLabel || '車站'}`, `🛑 停車中：${trackedHudSnap.stopLabel || '駅'}`, `🛑 At ${trackedHudSnap.stopLabel || 'Station'}`)
+                  : tr(
+                      L,
+                      `⚡ ${trackedHudSnap?.kmh ?? '--'} km/h · 下一站 ${trackedHudSnap?.nextStop || '--'}`,
+                      `⚡ ${trackedHudSnap?.kmh ?? '--'} km/h · 次駅 ${trackedHudSnap?.nextStop || '--'}`,
+                      `⚡ ${trackedHudSnap?.kmh ?? '--'} km/h · Next ${trackedHudSnap?.nextStop || '--'}`
+                    )}
               </div>
             </div>
           </div>
@@ -2996,20 +3012,20 @@ export default function JPMapCanvas({
               className={`btn btn-sm ${followVehicle ? 'btn-primary' : ''}`}
               style={{ padding: '3px 8px', fontSize: 11, whiteSpace: 'nowrap' }}
               onClick={() => onToggleFollowVehicle?.()}
-              title={isZh ? '切換鏡頭自動跟隨載具' : 'Toggle Camera Auto-Follow'}
+              title={tr(L, '切換鏡頭自動跟隨載具', 'カメラ追従切替', 'Toggle Camera Auto-Follow')}
             >
               {followVehicle
-                ? (isZh ? '🔒 鏡頭鎖定中' : '🔒 Locked')
-                : (isZh ? '🎯 鎖定置中' : '🎯 Re-Center')}
+                ? tr(L, '🔒 鏡頭鎖定中', '🔒 追従ロック中', '🔒 Locked')
+                : tr(L, '🎯 鎖定置中', '🎯 中央へ移動', '🎯 Re-Center')}
             </button>
             <button
               type="button"
               className="btn btn-sm"
               style={{ padding: '3px 7px', fontSize: 11, whiteSpace: 'nowrap' }}
               onClick={() => onStopTrackingVehicle?.()}
-              title={isZh ? '結束鎖定追蹤' : 'Stop Tracking'}
+              title={tr(L, '結束鎖定追蹤', '追従を終了', 'Stop Tracking')}
             >
-              ✕ {isZh ? '結束追蹤' : 'Stop'}
+              ✕ {tr(L, '結束追蹤', '追跡終了', 'Stop')}
             </button>
           </div>
         </div>
@@ -3019,9 +3035,9 @@ export default function JPMapCanvas({
       {hoveredPref && (
         <div className="hud-card hover-hud">
           <div className="hover-hud-title">
-            {isZh ? hoveredPref.name_zh : hoveredPref.name_en}{' '}
+            {pickName(hoveredPref, L)}{' '}
             <span style={{ fontWeight: 500, fontSize: 11, color: '#64748b' }}>
-              ({REGION_BY_ID[hoveredPref.regionId]?.name_zh})
+              ({pickName(REGION_BY_ID[hoveredPref.regionId], L)})
             </span>
           </div>
           <div className="hover-hud-sub">
@@ -3030,8 +3046,8 @@ export default function JPMapCanvas({
           </div>
           {metricDef && (
             <div className="hover-hud-metric">
-              <span style={{ color: 'var(--text-muted)' }}>{isZh ? metricDef.label_zh : metricDef.label_en}</span>
-              <strong className="num">{metricDef.format(hoveredPref[activeMetric])}</strong>
+              <span style={{ color: 'var(--text-muted)' }}>{tr(L, metricDef.label_zh, metricDef.label_ja || metricDef.label_zh, metricDef.label_en)}</span>
+              <strong className="num">{metricDef.format(hoveredPref[activeMetric], L)}</strong>
             </div>
           )}
         </div>
@@ -3043,7 +3059,7 @@ export default function JPMapCanvas({
           <div className="legend-title" style={{ alignItems: 'center', gap: 6, marginBottom: activeMetric === 'none' ? 0 : 6 }}>
             {setActiveMetric ? (
               <select
-                aria-label={isZh ? '選擇顏色圖層' : 'Select Color Layer'}
+                aria-label={tr(L, '選擇顏色圖層', '色分けレイヤー選択', 'Select Color Layer')}
                 value={activeMetric}
                 onChange={(e) => setActiveMetric(e.target.value)}
                 style={{
@@ -3058,19 +3074,23 @@ export default function JPMapCanvas({
                   cursor: 'pointer',
                 }}
               >
-                <option value="none">{isZh ? '🚫 無顏色填滿 (清晰地圖)' : '🚫 No Fill (Clean Map)'}</option>
+                <option value="none">{tr(L, '🚫 無顏色填滿 (清晰地圖)', '🚫 色分けなし (クリア地図)', '🚫 No Fill (Clean Map)')}</option>
                 {METRICS.map((m) => (
                   <option key={m.key} value={m.key}>
-                    {isZh ? m.label_zh : m.label_en}
+                    {tr(L, m.label_zh, m.label_ja || m.label_zh, m.label_en)}
                   </option>
                 ))}
               </select>
             ) : (
-              <span>{activeMetric === 'none' || !metricDef ? (isZh ? '淨空日本底圖' : 'Clean Basemap') : (isZh ? metricDef.label_zh : metricDef.label_en)}</span>
+              <span>
+                {activeMetric === 'none' || !metricDef
+                  ? tr(L, '淨空日本底圖', 'クリア日本地図', 'Clean Basemap')
+                  : tr(L, metricDef.label_zh, metricDef.label_ja || metricDef.label_zh, metricDef.label_en)}
+              </span>
             )}
             {metricDef && (
               <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 10 }}>
-                {isZh ? metricDef.unit_zh : metricDef.unit_en}
+                {tr(L, metricDef.unit_zh, metricDef.unit_ja || metricDef.unit_zh, metricDef.unit_en)}
               </span>
             )}
           </div>
@@ -3083,8 +3103,8 @@ export default function JPMapCanvas({
                 ))}
               </div>
               <div className="legend-labels num">
-                <span>{metricDef.format(minVal)}</span>
-                <span>{metricDef.format(maxVal)}</span>
+                <span>{metricDef.format(minVal, L)}</span>
+                <span>{metricDef.format(maxVal, L)}</span>
               </div>
             </>
           )}
@@ -3097,11 +3117,11 @@ export default function JPMapCanvas({
                   className="btn btn-sm"
                   style={{ padding: '2px 5px' }}
                   onClick={() => setRadarPlaying((p) => !p)}
-                  title="Play / Pause +60m Radar"
+                  title={tr(L, '播放 / 暫停 +60分 雷達預測', '再生 / 一時停止 (+60分予測)', 'Play / Pause +60m Radar')}
                 >
                   {radarPlaying ? <Pause size={11} /> : <Play size={11} />}
                 </button>
-                <span>🌧️ JMA 雷達 {activeRadar?.label || ''} ({activeRadar?.validtime?.slice(8, 10)}:{activeRadar?.validtime?.slice(10, 12)} UTC)</span>
+                <span>🌧️ {tr(L, `JMA 雷達 ${activeRadar?.label || ''}`, `気象庁レーダー ${activeRadar?.label || ''}`, `JMA Radar ${activeRadar?.label || ''}`)} ({formatJmaValidTimeJst(activeRadar?.validtime)})</span>
               </div>
               {radarFrames.length > 1 && (
                 <input
@@ -3121,16 +3141,16 @@ export default function JPMapCanvas({
 
           {overlays.himawari && himawari?.validtime && (
             <div style={{ marginTop: 4, fontSize: 10.5, color: '#7c3aed', fontWeight: 700 }}>
-              🛰️ 向日葵9號紅外雲圖 ({himawari.validtime.slice(8, 10)}:{himawari.validtime.slice(10, 12)} UTC)
+              🛰️ {tr(L, '向日葵9號紅外雲圖', 'ひまわり9号赤外画像', 'Himawari-9 IR Cloud')} ({formatJmaValidTimeJst(himawari.validtime)})
             </div>
           )}
 
           {(overlays.hazard_flood || overlays.hazard_tsunami || overlays.hazard_landslide) && (
             <div style={{ marginTop: 4, fontSize: 10.5, color: '#dc2626', fontWeight: 700 }}>
-              ⚠️ 國土地理院官方災防圖：
-              {overlays.hazard_tsunami ? '海嘯 ' : ''}
-              {overlays.hazard_flood ? '洪水 ' : ''}
-              {overlays.hazard_landslide ? '土石流' : ''}
+              ⚠️ {tr(L, '國土地理院官方災防圖：', '国土地理院ハザードマップ：', 'GSI Hazard: ')}
+              {overlays.hazard_tsunami ? tr(L, '海嘯 ', '津波 ', 'Tsunami ') : ''}
+              {overlays.hazard_flood ? tr(L, '洪水 ', '洪水 ', 'Flood ') : ''}
+              {overlays.hazard_landslide ? tr(L, '土石流', '土砂災害', 'Landslide') : ''}
             </div>
           )}
         </div>

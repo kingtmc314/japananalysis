@@ -23,6 +23,7 @@ import { JP_MAJOR_CITIES, JP_PREFECTURES, JP_REGIONS, REGION_BY_ID } from '../da
 import {
   JP_CRUISE_PORTS,
   JP_GOURMET_MARKETS_47,
+  JP_LIMITED_EXPRESS,
   JP_LIVE_WEBCAMS,
   JP_OUTDOOR_TRAILS,
   JP_SA_PA,
@@ -41,24 +42,27 @@ import {
   JP_DOMESTIC_FLIGHTS,
   JP_HIGHWAY_BUSES,
 } from '../data/jpTransitModesData';
-import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
+import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATION_LIST, URBAN_RAIL_LINES } from '../data/shinkansenData';
+import { pickLocaleObj, pickName, tr } from '../utils/i18n';
 import { parseAmenityRow } from '../utils/jpAmenityPopups';
+import { jpSearchIncludes, jpStationMatchRank, normalizeJpSearch } from '../utils/jpSearch';
 import { METRICS, METRIC_BY_KEY } from '../utils/metrics';
 
 const BASEMAP_OPTIONS = [
-  { id: 'gsi_pale', zh: '地理院淡色', en: 'GSI Pale' },
-  { id: 'osm', zh: 'OSM 街道', en: 'OpenStreetMap' },
-  { id: 'gsi_std', zh: '地理院標準', en: 'GSI Std' },
-  { id: 'gsi_aerial', zh: '衛星影像', en: 'GSI Aerial' },
-  { id: 'gsi_relief', zh: '陰影地形', en: 'GSI Relief' },
-  { id: 'dark', zh: '暗黑模式', en: 'Dark' },
+  { id: 'gsi_pale', zh: '地理院淡色', ja: '国土地理院 淡色', en: 'GSI Pale' },
+  { id: 'osm', zh: 'OSM 街道', ja: 'OSM 標準地図', en: 'OpenStreetMap' },
+  { id: 'gsi_std', zh: '地理院標準', ja: '国土地理院 標準', en: 'GSI Std' },
+  { id: 'gsi_aerial', zh: '衛星影像', ja: '航空写真', en: 'GSI Aerial' },
+  { id: 'gsi_relief', zh: '陰影地形', ja: '陰影起伏図', en: 'GSI Relief' },
+  { id: 'dark', zh: '暗黑模式', ja: 'ダークモード', en: 'Dark' },
 ];
 
 const SCENARIOS = [
-  { id: 'clean', zh: '🗺️ 淨空模式', en: '🗺️ Clean', metric: 'none', overlays: {} },
+  { id: 'clean', zh: '🗺️ 淨空模式', ja: '🗺️ クリア', en: '🗺️ Clean', metric: 'none', overlays: {} },
   {
     id: 'live_all',
     zh: '🌐 全交通動態',
+    ja: '🌐 全交通ライブ',
     en: '🌐 Live All',
     metric: 'none',
     overlays: { shinkansen: true, lrt_tram: true, monorail_agt: true, live_trains: true, highway_buses: true, domestic_flights: true, ferries: true, city_water_transit: true },
@@ -66,6 +70,7 @@ const SCENARIOS = [
   {
     id: 'rail_hub',
     zh: '🚄 鐵路轉乘',
+    ja: '🚄 鉄道乗換',
     en: '🚄 All Rail',
     metric: 'none',
     overlays: { shinkansen: true, all_railways: true, lrt_tram: true, monorail_agt: true, cable_lrt_other: true, live_trains: true, rail_alerts: true },
@@ -73,6 +78,7 @@ const SCENARIOS = [
   {
     id: 'road_trip',
     zh: '🛣️ 自駕道之駅',
+    ja: '🛣️ ドライブ・道の駅',
     en: '🛣️ Road Trip',
     metric: 'none',
     overlays: { expressways: true, sa_pa: true, michi_no_eki: true, fuel_stations: true, ev_chargers: true },
@@ -80,6 +86,7 @@ const SCENARIOS = [
   {
     id: 'disaster',
     zh: '🌋 防災氣象',
+    ja: '🌋 防災・気象',
     en: '🌋 Hazard/Met',
     metric: 'none',
     overlays: { earthquakes: true, volcanoes: true, jma_warnings: true, rain_radar: true, evacuation_shelters: true },
@@ -87,6 +94,7 @@ const SCENARIOS = [
   {
     id: 'tourism',
     zh: '🌸 觀光賞櫻',
+    ja: '🌸 観光・桜',
     en: '🌸 Tourism',
     metric: 'none',
     overlays: { attractions: true, onsen_ski: true, gourmet_markets: true, sakura_koyo: true, public_toilets: true },
@@ -94,6 +102,7 @@ const SCENARIOS = [
   {
     id: 'city_life',
     zh: '🛍️ 吃住買',
+    ja: '🛍️ 買物・グルメ',
     en: '🛍️ Shop/Dine',
     metric: 'none',
     overlays: {
@@ -113,6 +122,7 @@ const HUB_TABS = [
     icon: TrainFront,
     color: '#0066cc',
     zh: '鐵道交通',
+    ja: '鉄道・交通',
     en: 'Transit',
     keys: [
       'live_trains',
@@ -135,12 +145,14 @@ const HUB_TABS = [
       {
         id: 'rail_net',
         titleZh: '全國鐵道・輕軌市電・單軌・新幹線 (+車站)',
+        titleJa: '全国鉄道・LRT路面電車・モノレール・新幹線 (+駅)',
         titleEn: 'Rail, LRT/Tram, Monorail & Shinkansen (+Stations)',
         keys: ['shinkansen', 'all_railways', 'lrt_tram', 'monorail_agt', 'cable_lrt_other', 'urban_rail', 'limited_express', 'rail_alerts'],
       },
       {
         id: 'bus_air_sea',
         titleZh: '高速巴士・航空・渡輪・水陸觀光',
+        titleJa: '高速バス・国内線航空・フェリー・水上バス',
         titleEn: 'Highway Bus, Flights, Ferry & Sightseeing',
         keys: ['highway_buses', 'domestic_flights', 'airports', 'ferries', 'city_water_transit', 'cruise_ports'],
       },
@@ -151,18 +163,21 @@ const HUB_TABS = [
     icon: Compass,
     color: '#0d9488',
     zh: '自駕生活',
+    ja: 'ドライブ・生活',
     en: 'Drive/Daily',
     keys: ['expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'ev_energy', 'public_toilets', 'water_stations'],
     groups: [
       {
         id: 'drive_fuel',
         titleZh: '高速道路與油電補給 (SA/PA・道之駅)',
+        titleJa: '高速道路・給油・EV充電 (SA/PA・道の駅)',
         titleEn: 'Expressways, Michi-no-Eki, Fuel & EV',
         keys: ['expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'ev_energy'],
       },
       {
         id: 'daily_amen',
         titleZh: '旅途便民設施 (公廁・飲水站)',
+        titleJa: '公衆トイレ・無料給水スポット',
         titleEn: 'Restrooms & Drinking Water',
         keys: ['public_toilets', 'water_stations'],
       },
@@ -173,12 +188,13 @@ const HUB_TABS = [
     icon: Activity,
     color: '#dc2626',
     zh: '防災',
+    ja: '防災',
     en: 'Hazard',
     keys: ['earthquakes', 'volcanoes', 'jma_warnings', 'hazard_tsunami', 'hazard_flood', 'hazard_landslide', 'evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'],
     groups: [
-      { id: 'dis_live', titleZh: '即時災情', titleEn: 'Live Incidents', keys: ['earthquakes', 'volcanoes', 'jma_warnings'] },
-      { id: 'dis_gsi', titleZh: '國土風險圖 (GSI)', titleEn: 'GSI Official Risk Maps', keys: ['hazard_tsunami', 'hazard_flood', 'hazard_landslide'] },
-      { id: 'dis_infra', titleZh: '防災設施與能源', titleEn: 'Shelters, Nuclear & Grid', keys: ['evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'] },
+      { id: 'dis_live', titleZh: '即時災情', titleJa: 'リアルタイム災害情報', titleEn: 'Live Incidents', keys: ['earthquakes', 'volcanoes', 'jma_warnings'] },
+      { id: 'dis_gsi', titleZh: '國土風險圖 (GSI)', titleJa: '国土地理院 ハザードマップ', titleEn: 'GSI Official Risk Maps', keys: ['hazard_tsunami', 'hazard_flood', 'hazard_landslide'] },
+      { id: 'dis_infra', titleZh: '防災設施與能源', titleJa: '避難拠点・原子力・電力網', titleEn: 'Shelters, Nuclear & Grid', keys: ['evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'] },
     ],
   },
   {
@@ -186,10 +202,11 @@ const HUB_TABS = [
     icon: CloudSun,
     color: '#0284c7',
     zh: '氣象',
+    ja: '気象',
     en: 'Weather',
     keys: ['rain_radar', 'himawari', 'amedas', 'aqi_stations', 'marine_buoys'],
     groups: [
-      { id: 'met_all', titleZh: '氣象衛星・觀測・海象', titleEn: 'Radar, Satellite & Marine', keys: ['rain_radar', 'himawari', 'amedas', 'aqi_stations', 'marine_buoys'] },
+      { id: 'met_all', titleZh: '氣象衛星・觀測・海象', titleJa: '雨雲レーダー・気象衛星・海象', titleEn: 'Radar, Satellite & Marine', keys: ['rain_radar', 'himawari', 'amedas', 'aqi_stations', 'marine_buoys'] },
     ],
   },
   {
@@ -197,6 +214,7 @@ const HUB_TABS = [
     icon: Flame,
     color: '#ea580c',
     zh: '觀光生活',
+    ja: '観光・生活',
     en: 'City & Life',
     keys: [
       'shopping_malls', 'hotels_stays', 'convenience_stores', 'restaurants_dining', 'cafes_sweets', 'supermarkets_drugs',
@@ -207,75 +225,76 @@ const HUB_TABS = [
       {
         id: 'trv_commerce',
         titleZh: '全國商場・酒店・便利店・餐廳 (OSM 實景)',
+        titleJa: '全国モール・ホテル・コンビニ・グルメ (OSM)',
         titleEn: 'Malls, Hotels, Konbini & Dining (OSM)',
         keys: ['shopping_malls', 'hotels_stays', 'convenience_stores', 'restaurants_dining', 'cafes_sweets', 'supermarkets_drugs'],
       },
-      { id: 'trv_nature', titleZh: '名勝・溫泉・自然戶外・櫻楓', titleEn: 'Sights, Onsen, Peaks & Sakura', keys: ['attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'] },
-      { id: 'trv_city', titleZh: '精選商圈・美食・大學・即時實景', titleEn: 'Featured Outlets, Food, Univ & Cams', keys: ['shopping_districts', 'gourmet_markets', 'universities', 'live_news', 'live_webcams'] },
+      { id: 'trv_nature', titleZh: '名勝・溫泉・自然戶外・櫻楓', titleJa: '名勝・温泉・百名山・桜紅葉', titleEn: 'Sights, Onsen, Peaks & Sakura', keys: ['attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'] },
+      { id: 'trv_city', titleZh: '精選商圈・美食・大學・即時實景', titleJa: 'アウトレット・市場・大学・ライブカメラ', titleEn: 'Featured Outlets, Food, Univ & Cams', keys: ['shopping_districts', 'gourmet_markets', 'universities', 'live_news', 'live_webcams'] },
     ],
   },
 ];
 
 const LAYER_META = {
-  all_railways: { zh: '全國鐵路網＋沿線車站 (OSM)', shortZh: '全國鐵路＋車站', shortEn: 'All Rail+Stns', en: 'All Japan Rail + Stations (OSM)', count: '900+線', dot: '#059669' },
-  lrt_tram: { zh: '輕軌・市電・路面電車 (+車站)', shortZh: '輕軌/市電', shortEn: 'LRT/Tram', en: 'LRT, Streetcars & City Trams (+Stns)', count: '68線', dot: '#ec4899' },
-  monorail_agt: { zh: '單軌電車・AGT・新交通 (+車站)', shortZh: '單軌/新交通', shortEn: 'Monorail/AGT', en: 'Monorails, Linimo, Astram & AGT (+Stns)', count: '51線', dot: '#0891b2' },
-  cable_lrt_other: { zh: '索道纜車・登山鋼索鐵道 (+車站)', shortZh: '索道纜車', shortEn: 'Cableway', en: 'Ropeways, Funiculars & Cablecars (+Stns)', count: '320+線', dot: '#d97706' },
-  shinkansen: { zh: '新幹線幹線＋118 車站時刻表', shortZh: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Timetables', count: '10線', dot: '#0066cc' },
-  live_trains: { zh: '全交通實時動態 (鐵路/巴士/船/機)', shortZh: '全交通動態', shortEn: 'Live All', en: 'All-System Live Vehicles', dot: '#dc2626', live: true },
-  urban_rail: { zh: '都市環狀・機場特急線＋車站', shortZh: '都心機場線', shortEn: 'Urban Rail', en: 'Metro Loops & Airport Exp', count: '7線', dot: '#16a34a' },
-  limited_express: { zh: 'JR 主要觀光特急走廊＋車站', shortZh: '觀光特急', shortEn: 'Lim. Exp', en: 'JR Limited Express Corridors', count: '8線', dot: '#7c3aed' },
-  rail_alerts: { zh: 'Yahoo! 鐵路延誤停駛警報', shortZh: '鐵路延誤', shortEn: 'Rail Alerts', en: 'Yahoo Transit Disruptions', dot: '#ef4444', live: true },
+  all_railways: { zh: '全國鐵路網＋沿線車站 (OSM)', ja: '全国鉄道路線網＋駅 (OSM)', shortZh: '全國鐵路＋車站', shortJa: '全国鉄道+駅', shortEn: 'All Rail+Stns', en: 'All Japan Rail + Stations (OSM)', count: '900+線', countJa: '900+線', dot: '#059669' },
+  lrt_tram: { zh: '輕軌・市電・路面電車 (+車站)', ja: 'LRT・路面電車・市電 (+駅)', shortZh: '輕軌/市電', shortJa: 'LRT/路面電車', shortEn: 'LRT/Tram', en: 'LRT, Streetcars & City Trams (+Stns)', count: '68線', dot: '#ec4899' },
+  monorail_agt: { zh: '單軌電車・AGT・新交通 (+車站)', ja: 'モノレール・AGT・新交通 (+駅)', shortZh: '單軌/新交通', shortJa: 'モノレール', shortEn: 'Monorail/AGT', en: 'Monorails, Linimo, Astram & AGT (+Stns)', count: '51線', dot: '#0891b2' },
+  cable_lrt_other: { zh: '索道纜車・登山鋼索鐵道 (+車站)', ja: 'ロープウェイ・ケーブルカー (+駅)', shortZh: '索道纜車', shortJa: '索道・ケーブル', shortEn: 'Cableway', en: 'Ropeways, Funiculars & Cablecars (+Stns)', count: '320+線', dot: '#d97706' },
+  shinkansen: { zh: '新幹線幹線＋118 車站時刻表', ja: '新幹線幹線＋118駅時刻表', shortZh: '新幹線', shortJa: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Timetables', count: '10線', dot: '#0066cc' },
+  live_trains: { zh: '全交通實時動態 (鐵路/巴士/船/機)', ja: '全交通リアルタイム位置 (鉄道/バス/船/機)', shortZh: '全交通動態', shortJa: '全交通ライブ', shortEn: 'Live All', en: 'All-System Live Vehicles', dot: '#dc2626', live: true },
+  urban_rail: { zh: '都市環狀・機場特急線＋車站', ja: '都市環状・空港連絡線 (+駅)', shortZh: '都心機場線', shortJa: '都市・空港線', shortEn: 'Urban Rail', en: 'Metro Loops & Airport Exp', count: '7線', dot: '#16a34a' },
+  limited_express: { zh: 'JR 主要觀光特急走廊＋車站', ja: 'JR 主な特急列車・観光特急 (+駅)', shortZh: '觀光特急', shortJa: 'JR特急列車', shortEn: 'Lim. Exp', en: 'JR Limited Express Corridors', count: '8線', dot: '#7c3aed' },
+  rail_alerts: { zh: 'Yahoo! 鐵路延誤停駛警報', ja: 'Yahoo! 路線運行情報・遅延', shortZh: '鐵路延誤', shortJa: '列車運行情報', shortEn: 'Rail Alerts', en: 'Yahoo Transit Disruptions', dot: '#ef4444', live: true },
 
-  expressways: { zh: '高速道路・跨海大橋・隧道', shortZh: '高速道路', shortEn: 'Expressways', en: 'Expressways & Tunnels', count: '55段', dot: '#0d9488', live: true },
-  sa_pa: { zh: '高速道路人氣 SA / PA 服務區', shortZh: 'SA/PA', shortEn: 'SA/PA', en: 'Top Expressway SA/PA', count: '20處', dot: '#0f766e' },
-  michi_no_eki: { zh: '全國道之駅 (道の駅 OSM)', shortZh: '道之駅', shortEn: 'Michi-no-Eki', en: 'Michi-no-Eki Roadside Stations', count: '1.1k+', dot: '#d97706' },
-  fuel_stations: { zh: '全國加油站 (ENEOS/出光等)', shortZh: '全國油站', shortEn: 'Fuel', en: 'Nationwide Fuel Stations (OSM)', count: '15k+', dot: '#ea580c' },
-  ev_chargers: { zh: '全國 EV 充電站 (CHAdeMO/Tesla)', shortZh: 'EV充電站', shortEn: 'EV Chargers', en: 'EV Charging Stations (OSM)', count: '2.5k+', dot: '#10b981' },
-  airports: { zh: '全日本商用機場＋METAR', shortZh: '機場', shortEn: 'Airports', en: 'JP Airports + METAR', count: '45座', dot: '#0369a1', live: true },
-  ferries: { zh: '跨海渡輪與離島高速船航線', shortZh: '渡輪航線', shortEn: 'Ferries', en: 'Maritime Ferry Routes', count: '12條', dot: '#0284c7' },
-  cruise_ports: { zh: '國際郵輪與出入境海關港', shortZh: '郵輪港', shortEn: 'Cruise Ports', en: 'International Cruise Ports', count: '18港', dot: '#1d4ed8' },
-  ev_energy: { zh: '47 縣 EV 快充與參考油價', shortZh: '47縣油價', shortEn: '47 Fuel Ref', en: '47 Pref Fuel Benchmarks', count: '47縣', dot: '#059669' },
+  expressways: { zh: '高速道路・跨海大橋・隧道', ja: '高速道路・海峡大橋・トンネル', shortZh: '高速道路', shortJa: '高速道路', shortEn: 'Expressways', en: 'Expressways & Tunnels', count: '55段', dot: '#0d9488', live: true },
+  sa_pa: { zh: '高速道路人氣 SA / PA 服務區', ja: '高速道路 SA・PA サービスエリア', shortZh: 'SA/PA', shortJa: 'SA/PA', shortEn: 'SA/PA', en: 'Top Expressway SA/PA', count: '20處', countJa: '20ヶ所', dot: '#0f766e' },
+  michi_no_eki: { zh: '全國道之駅 (道の駅 OSM)', ja: '全国 道の駅 (OSM)', shortZh: '道之駅', shortJa: '道の駅', shortEn: 'Michi-no-Eki', en: 'Michi-no-Eki Roadside Stations', count: '1.1k+', dot: '#d97706' },
+  fuel_stations: { zh: '全國加油站 (ENEOS/出光等)', ja: '全国ガソリンスタンド (ENEOS等)', shortZh: '全國油站', shortJa: 'ガソリン', shortEn: 'Fuel', en: 'Nationwide Fuel Stations (OSM)', count: '15k+', dot: '#ea580c' },
+  ev_chargers: { zh: '全國 EV 充電站 (CHAdeMO/Tesla)', ja: '全国 EV充電スポット (CHAdeMO/Tesla)', shortZh: 'EV充電站', shortJa: 'EV充電', shortEn: 'EV Chargers', en: 'EV Charging Stations (OSM)', count: '2.5k+', dot: '#10b981' },
+  airports: { zh: '全日本商用機場＋METAR', ja: '全国主要空港＋METAR気象', shortZh: '機場', shortJa: '空港', shortEn: 'Airports', en: 'JP Airports + METAR', count: '45座', countJa: '45空港', dot: '#0369a1', live: true },
+  ferries: { zh: '跨海渡輪與離島高速船航線', ja: '長距離フェリー・離島航路', shortZh: '渡輪航線', shortJa: 'フェリー', shortEn: 'Ferries', en: 'Maritime Ferry Routes', count: '12條', countJa: '12航路', dot: '#0284c7' },
+  cruise_ports: { zh: '國際郵輪與出入境海關港', ja: '国際クルーズ船・国際港', shortZh: '郵輪港', shortJa: 'クルーズ港', shortEn: 'Cruise Ports', en: 'International Cruise Ports', count: '18港', dot: '#1d4ed8' },
+  ev_energy: { zh: '47 縣 EV 快充與參考油價', ja: '47都道府県 燃料価格・EV充電', shortZh: '47縣油價', shortJa: '都道府県燃価', shortEn: '47 Fuel Ref', en: '47 Pref Fuel Benchmarks', count: '47縣', countJa: '47県', dot: '#059669' },
 
-  earthquakes: { zh: 'P2P 實時地震震央與震度', shortZh: '地震', shortEn: 'Quakes', en: 'P2PQuake Live Epicenters', count: '近30次', dot: '#dc2626', live: true },
-  volcanoes: { zh: '氣象廳全國活火山警戒', shortZh: '活火山', shortEn: 'Volcanoes', en: 'JMA Active Volcanoes', count: '117座', dot: '#ea580c', live: true },
-  jma_warnings: { zh: 'JMA 全國特別・氣象警報', shortZh: '氣象警報', shortEn: 'Warnings', en: 'JMA Active Warnings Badges', dot: '#d97706', live: true },
-  hazard_tsunami: { zh: '海嘯浸水風險圖 (GSI)', shortZh: '海嘯風險', shortEn: 'Tsunami Map', en: 'GSI Tsunami Hazard (Raster)', dot: '#0284c7', live: true },
-  hazard_flood: { zh: '河川洪水浸水圖 (GSI)', shortZh: '洪水風險', shortEn: 'Flood Map', en: 'GSI Flood Hazard (Raster)', dot: '#2563eb', live: true },
-  hazard_landslide: { zh: '土石流急傾斜警戒圖 (GSI)', shortZh: '土石流', shortEn: 'Landslide', en: 'GSI Landslide Hazard', dot: '#b45309', live: true },
-  evacuation_shelters: { zh: '全國廣域災害避難樞紐', shortZh: '避難樞紐', shortEn: 'Shelters', en: 'Wide-Area Evacuation Sites', count: '47縣', dot: '#dc2626' },
-  nuclear: { zh: '全國核電廠狀態與監測點', shortZh: '核電廠', shortEn: 'Nuclear', en: 'Nuclear Power Plants', count: '17座', dot: '#ca8a04' },
-  hospitals: { zh: '基幹災害據點醫院 (DMAT)', shortZh: '災害醫院', shortEn: 'Hospitals', en: 'Disaster Base Hospitals', count: '48所', dot: '#b91c1c' },
-  power_grid: { zh: '全國 10 大地域電力電網', shortZh: '電力電網', shortEn: 'Power Grid', en: '10 Regional Power Grids', count: '10區', dot: '#eab308', live: true },
+  earthquakes: { zh: 'P2P 實時地震震央與震度', ja: 'P2P 地震震源・リアルタイム震度', shortZh: '地震', shortJa: '地震震度', shortEn: 'Quakes', en: 'P2PQuake Live Epicenters', count: '近30次', countJa: '直近30件', dot: '#dc2626', live: true },
+  volcanoes: { zh: '氣象廳全國活火山警戒', ja: '気象庁 全国活火山・噴火警戒', shortZh: '活火山', shortJa: '活火山', shortEn: 'Volcanoes', en: 'JMA Active Volcanoes', count: '117座', countJa: '117火山', dot: '#ea580c', live: true },
+  jma_warnings: { zh: 'JMA 全國特別・氣象警報', ja: '気象庁 全国特別・気象警報', shortZh: '氣象警報', shortJa: '気象警報', shortEn: 'Warnings', en: 'JMA Active Warnings Badges', dot: '#d97706', live: true },
+  hazard_tsunami: { zh: '海嘯浸水風險圖 (GSI)', ja: '津波浸水想定ハザードマップ (GSI)', shortZh: '海嘯風險', shortJa: '津波ハザード', shortEn: 'Tsunami Map', en: 'GSI Tsunami Hazard (Raster)', dot: '#0284c7', live: true },
+  hazard_flood: { zh: '河川洪水浸水圖 (GSI)', ja: '洪水浸水想定区域図 (GSI)', shortZh: '洪水風險', shortJa: '洪水ハザード', shortEn: 'Flood Map', en: 'GSI Flood Hazard (Raster)', dot: '#2563eb', live: true },
+  hazard_landslide: { zh: '土石流急傾斜警戒圖 (GSI)', ja: '土砂災害警戒区域図 (GSI)', shortZh: '土石流', shortJa: '土砂災害', shortEn: 'Landslide', en: 'GSI Landslide Hazard', dot: '#b45309', live: true },
+  evacuation_shelters: { zh: '全國廣域災害避難樞紐', ja: '広域防災避難拠点', shortZh: '避難樞紐', shortJa: '避難拠点', shortEn: 'Shelters', en: 'Wide-Area Evacuation Sites', count: '47縣', countJa: '47県', dot: '#dc2626' },
+  nuclear: { zh: '全國核電廠狀態與監測點', ja: '原子力発電所・モニタリング', shortZh: '核電廠', shortJa: '原子力発電所', shortEn: 'Nuclear', en: 'Nuclear Power Plants', count: '17座', countJa: '17ヶ所', dot: '#ca8a04' },
+  hospitals: { zh: '基幹災害據點醫院 (DMAT)', ja: '災害拠点病院 (DMAT)', shortZh: '災害醫院', shortJa: '災害病院', shortEn: 'Hospitals', en: 'Disaster Base Hospitals', count: '48所', countJa: '48病院', dot: '#b91c1c' },
+  power_grid: { zh: '全國 10 大地域電力電網', ja: '全国 10電力系統エリア (50/60Hz)', shortZh: '電力電網', shortJa: '電力系統', shortEn: 'Power Grid', en: '10 Regional Power Grids', count: '10區', countJa: '10エリア', dot: '#eab308', live: true },
 
-  rain_radar: { zh: 'JMA 實時＋60分降水雷達', shortZh: '降水雷達', shortEn: 'Rain Radar', en: 'JMA +60m Rain Radar', dot: '#0284c7', live: true },
-  himawari: { zh: '向日葵 9 號衛星紅外雲圖', shortZh: '衛星雲圖', shortEn: 'Satellite', en: 'Himawari-9 Satellite IR', dot: '#7c3aed', live: true },
-  amedas: { zh: 'AMeDAS 實時氣象觀測網', shortZh: '氣象站', shortEn: 'AMeDAS', en: 'AMeDAS Live Stations', count: '250站', dot: '#0ea5e9', live: true },
-  aqi_stations: { zh: '47 縣市空氣質素 AQI', shortZh: '空氣質素', shortEn: 'AQI', en: '47-Pref Live AQI / PM2.5', count: '47縣', dot: '#16a34a', live: true },
-  marine_buoys: { zh: '沿岸海峽實時浪高與海溫', shortZh: '海象浪高', shortEn: 'Marine', en: 'Coastal Wave & SST', count: '20站', dot: '#0284c7', live: true },
+  rain_radar: { zh: 'JMA 實時＋60分降水雷達', ja: '気象庁 高解像度降水ナウキャスト', shortZh: '降水雷達', shortJa: '雨雲レーダー', shortEn: 'Rain Radar', en: 'JMA +60m Rain Radar', dot: '#0284c7', live: true },
+  himawari: { zh: '向日葵 9 號衛星紅外雲圖', ja: 'ひまわり9号 気象衛星赤外雲画像', shortZh: '衛星雲圖', shortJa: 'ひまわり衛星', shortEn: 'Satellite', en: 'Himawari-9 Satellite IR', dot: '#7c3aed', live: true },
+  amedas: { zh: 'AMeDAS 實時氣象觀測網', ja: 'アメダス (AMeDAS) リアルタイム観測', shortZh: '氣象站', shortJa: 'アメダス', shortEn: 'AMeDAS', en: 'AMeDAS Live Stations', count: '250站', countJa: '250地点', dot: '#0ea5e9', live: true },
+  aqi_stations: { zh: '47 縣市空氣質素 AQI', ja: '47都道府県 空気質指数 AQI', shortZh: '空氣質素', shortJa: '空気質 AQI', shortEn: 'AQI', en: '47-Pref Live AQI / PM2.5', count: '47縣', countJa: '47県', dot: '#16a34a', live: true },
+  marine_buoys: { zh: '沿岸海峽實時浪高與海溫', ja: '沿岸海峡 波浪・海面水温', shortZh: '海象浪高', shortJa: '海象・波浪', shortEn: 'Marine', en: 'Coastal Wave & SST', count: '20站', countJa: '20地点', dot: '#0284c7', live: true },
 
-  public_toilets: { zh: '全國公眾廁所 (含無障礙/尿布台)', shortZh: '公眾廁所', shortEn: 'Toilets', en: 'Public Toilets & Restrooms', count: '20k+', dot: '#0284c7' },
-  water_stations: { zh: '免費飲水站・裝水機・天然湧泉', shortZh: '免費水站', shortEn: 'Water', en: 'Drinking Water & Springs', count: '3k+', dot: '#06b6d4' },
-  shopping_malls: { zh: '全國商場・百貨・Outlets (OSM)', shortZh: '商場百貨', shortEn: 'Malls', en: 'Shopping Malls, Dept & Outlets', count: '5,992', dot: '#db2777' },
-  hotels_stays: { zh: '全國酒店・商務飯店・溫泉旅館', shortZh: '酒店旅館', shortEn: 'Hotels', en: 'Hotels, Ryokan & Stays', count: '18.7k', dot: '#4f46e5' },
-  convenience_stores: { zh: '全國便利商店 (7-11/Lawson/全家)', shortZh: '便利店', shortEn: 'Konbini', en: 'Convenience Stores Nationwide', count: '47.7k', dot: '#16a34a' },
-  restaurants_dining: { zh: '全國餐廳・拉麵・壽司・居酒屋', shortZh: '全國餐廳', shortEn: 'Dining', en: 'Restaurants, Ramen & Izakaya', count: '130k', dot: '#ea580c' },
-  cafes_sweets: { zh: '全國咖啡廳・烘焙麵包・甜點', shortZh: '咖啡甜點', shortEn: 'Cafes', en: 'Cafes, Bakeries & Sweets', count: '42.2k', dot: '#b45309' },
-  supermarkets_drugs: { zh: '全國超市・藥妝・百元店・藥局', shortZh: '超市藥妝', shortEn: 'Super/Drug', en: 'Supermarkets, Drugstores & 100-Yen', count: '51.5k', dot: '#0284c7' },
-  live_news: { zh: 'NHK 即時新聞空間定位', shortZh: '即時新聞', shortEn: 'NHK News', en: 'NHK Live News Pins', dot: '#4f46e5', live: true },
-  live_webcams: { zh: '全國實景監察攝影機入口', shortZh: '實景鏡頭', shortEn: 'Webcams', en: 'Japan Live Webcams', count: '24處', dot: '#7c3aed', live: true },
-  universities: { zh: '全國旗艦與代表大學', shortZh: '大學', shortEn: 'Universities', en: 'Flagship Universities', count: '50所', dot: '#1e3a8a' },
-  shopping_districts: { zh: '主要百貨商圈 / Outlets (精選)', shortZh: '商圈Outlets', shortEn: 'Shopping', en: 'Featured Shopping & Outlets', count: '24選', dot: '#db2777' },
-  gourmet_markets: { zh: '47 縣代表海鮮美食市場', shortZh: '美食市場', shortEn: 'Markets', en: 'Regional Gourmet Markets', count: '47選', dot: '#ea580c' },
-  attractions: { zh: '世界遺產・天守・名勝', shortZh: '遺產名勝', shortEn: 'Sights', en: 'UNESCO, Castles & Sights', count: '82選', dot: '#2563eb' },
-  onsen_ski: { zh: '名湯溫泉・72h 新雪滑雪場', shortZh: '溫泉滑雪', shortEn: 'Onsen/Ski', en: 'Onsen & Ski (+72h Snow)', count: '50選', dot: '#db2777', live: true },
-  mountains: { zh: '全部國立公園＋百名山', shortZh: '國立公園', shortEn: 'Parks', en: 'National Parks & Peaks', count: '54選', dot: '#15803d' },
-  events: { zh: '四季祭典・花火盛事', shortZh: '四季祭典', shortEn: 'Events', en: 'Festivals & Fireworks', count: '42選', dot: '#e11d48' },
-  outdoor_trails: { zh: '單車・跑步・富士山步道', shortZh: '單車步道', shortEn: 'Trails', en: 'Cycling & Hiking Trails', count: '15條', dot: '#16a34a' },
-  sakura_koyo: { zh: '47 縣櫻花花期・紅葉前線', shortZh: '櫻楓前線', shortEn: 'Sakura', en: 'Sakura & Koyo Front', count: '47縣', dot: '#db2777' },
-  highway_buses: { zh: '全國高速巴士・夜行巴士路線', shortZh: '高速巴士', shortEn: 'Hwy Bus', en: 'Highway Express Buses', count: '16線', dot: '#059669' },
-  domestic_flights: { zh: '日本國內航空 Trunk 航線', shortZh: '國內航線', shortEn: 'Flights', en: 'Domestic Flight Corridors', count: '18線', dot: '#0369a1' },
-  city_water_transit: { zh: '水上巴士・觀光周遊巴士', shortZh: '水陸觀光', shortEn: 'Water Bus', en: 'Water & Loop Buses', count: '12線', dot: '#06b6d4' },
+  public_toilets: { zh: '全國公眾廁所 (含無障礙/尿布台)', ja: '全国 公衆トイレ (多機能・おむつ台)', shortZh: '公眾廁所', shortJa: '公衆トイレ', shortEn: 'Toilets', en: 'Public Toilets & Restrooms', count: '20k+', dot: '#0284c7' },
+  water_stations: { zh: '免費飲水站・裝水機・天然湧泉', ja: '無料給水スポット・湧水・名水', shortZh: '免費水站', shortJa: '無料給水所', shortEn: 'Water', en: 'Drinking Water & Springs', count: '3k+', dot: '#06b6d4' },
+  shopping_malls: { zh: '全國商場・百貨・Outlets (OSM)', ja: '全国 ショッピングモール・百貨店 (OSM)', shortZh: '商場百貨', shortJa: 'ショッピングモール', shortEn: 'Malls', en: 'Shopping Malls, Dept & Outlets', count: '5,992', dot: '#db2777' },
+  hotels_stays: { zh: '全國酒店・商務飯店・溫泉旅館', ja: '全国 ホテル・ビジネスホテル・温泉旅館', shortZh: '酒店旅館', shortJa: 'ホテル・旅館', shortEn: 'Hotels', en: 'Hotels, Ryokan & Stays', count: '18.7k', dot: '#4f46e5' },
+  convenience_stores: { zh: '全國便利商店 (7-11/Lawson/全家)', ja: '全国 コンビニ (セブン/ローソン/ファミマ)', shortZh: '便利店', shortJa: 'コンビニ', shortEn: 'Konbini', en: 'Convenience Stores Nationwide', count: '47.7k', dot: '#16a34a' },
+  restaurants_dining: { zh: '全國餐廳・拉麵・壽司・居酒屋', ja: '全国 レストラン・ラーメン・寿司・居酒屋', shortZh: '全國餐廳', shortJa: 'レストラン・グルメ', shortEn: 'Dining', en: 'Restaurants, Ramen & Izakaya', count: '130k', dot: '#ea580c' },
+  cafes_sweets: { zh: '全國咖啡廳・烘焙麵包・甜點', ja: '全国 カフェ・ベーカリー・スイーツ', shortZh: '咖啡甜點', shortJa: 'カフェ・スイーツ', shortEn: 'Cafes', en: 'Cafes, Bakeries & Sweets', count: '42.2k', dot: '#b45309' },
+  supermarkets_drugs: { zh: '全國超市・藥妝・百元店・藥局', ja: '全国 スーパー・ドラッグストア・100円ショップ', shortZh: '超市藥妝', shortJa: 'スーパー・薬局', shortEn: 'Super/Drug', en: 'Supermarkets, Drugstores & 100-Yen', count: '51.5k', dot: '#0284c7' },
+  live_news: { zh: 'NHK 即時新聞空間定位', ja: 'NHK リアルタイムニュース', shortZh: '即時新聞', shortJa: 'NHKニュース', shortEn: 'NHK News', en: 'NHK Live News Pins', dot: '#4f46e5', live: true },
+  live_webcams: { zh: '全國實景監察攝影機入口', ja: '全国 ライブカメラリンク', shortZh: '實景鏡頭', shortJa: 'ライブカメラ', shortEn: 'Webcams', en: 'Japan Live Webcams', count: '24處', countJa: '24ヶ所', dot: '#7c3aed', live: true },
+  universities: { zh: '全國旗艦與代表大學', ja: '全国主要大学キャンパス', shortZh: '大學', shortJa: '主要大学', shortEn: 'Universities', en: 'Flagship Universities', count: '50所', countJa: '50大学', dot: '#1e3a8a' },
+  shopping_districts: { zh: '主要百貨商圈 / Outlets (精選)', ja: '主要百貨店・アウトレット (厳選)', shortZh: '商圈Outlets', shortJa: '百貨・アウトレット', shortEn: 'Shopping', en: 'Featured Shopping & Outlets', count: '24選', dot: '#db2777' },
+  gourmet_markets: { zh: '47 縣代表海鮮美食市場', ja: '47都道府県 代表海鮮・市場グルメ', shortZh: '美食市場', shortJa: '市場グルメ', shortEn: 'Markets', en: 'Regional Gourmet Markets', count: '47選', dot: '#ea580c' },
+  attractions: { zh: '世界遺產・天守・名勝', ja: '世界遺産・名城天守・観光名所', shortZh: '遺產名勝', shortJa: '世界遺産・名所', shortEn: 'Sights', en: 'UNESCO, Castles & Sights', count: '82選', dot: '#2563eb' },
+  onsen_ski: { zh: '名湯溫泉・72h 新雪滑雪場', ja: '名湯温泉・72時間降雪スキー場', shortZh: '溫泉滑雪', shortJa: '温泉・スキー場', shortEn: 'Onsen/Ski', en: 'Onsen & Ski (+72h Snow)', count: '50選', dot: '#db2777', live: true },
+  mountains: { zh: '全部國立公園＋百名山', ja: '国立公園・日本百名山', shortZh: '國立公園', shortJa: '国立公園・名山', shortEn: 'Parks', en: 'National Parks & Peaks', count: '54選', dot: '#15803d' },
+  events: { zh: '四季祭典・花火盛事', ja: '四季の祭り・花火大会', shortZh: '四季祭典', shortJa: '祭り・花火', shortEn: 'Events', en: 'Festivals & Fireworks', count: '42選', dot: '#e11d48' },
+  outdoor_trails: { zh: '單車・跑步・富士山步道', ja: 'サイクリング・ランニング・登山道', shortZh: '單車步道', shortJa: 'アウトドア道', shortEn: 'Trails', en: 'Cycling & Hiking Trails', count: '15條', countJa: '15コース', dot: '#16a34a' },
+  sakura_koyo: { zh: '47 縣櫻花花期・紅葉前線', ja: '47都道府県 桜開花・紅葉前線', shortZh: '櫻楓前線', shortJa: '桜・紅葉前線', shortEn: 'Sakura', en: 'Sakura & Koyo Front', count: '47縣', countJa: '47県', dot: '#db2777' },
+  highway_buses: { zh: '全國高速巴士・夜行巴士路線', ja: '全国高速バス・夜行バス路線', shortZh: '高速巴士', shortJa: '高速バス', shortEn: 'Hwy Bus', en: 'Highway Express Buses', count: '16線', dot: '#059669' },
+  domestic_flights: { zh: '日本國內航空 Trunk 航線', ja: '日本国内線 主要航空路線', shortZh: '國內航線', shortJa: '国内航空路線', shortEn: 'Flights', en: 'Domestic Flight Corridors', count: '18線', dot: '#0369a1' },
+  city_water_transit: { zh: '水上巴士・觀光周遊巴士', ja: '水上バス・観光周遊バス', shortZh: '水陸觀光', shortJa: '水上・周遊バス', shortEn: 'Water Bus', en: 'Water & Loop Buses', count: '12線', dot: '#06b6d4' },
 };
 
 export default function LeftControlPanel({
@@ -295,6 +314,8 @@ export default function LeftControlPanel({
   allStationsData,
   loadingAllRail,
   onEnsureAllRailLoaded,
+  onEnsureSearchDataLoaded,
+  railGeo,
   amenityData,
   loadingAmenities,
   onEnsureAmenityLoaded,
@@ -315,7 +336,6 @@ export default function LeftControlPanel({
   setMeasureMode,
   totalLayerCount = 55,
 }) {
-  const isZh = lang === 'zh';
   const [query, setQuery] = useState('');
   const [layerFilter, setLayerFilter] = useState('');
   const [hubTab, setHubTab] = useState('rail');
@@ -324,10 +344,13 @@ export default function LeftControlPanel({
 
   useEffect(() => {
     if (query.trim().length >= 1) {
-      onEnsureAllRailLoaded?.();
-      onEnsureAmenityLoaded?.('michi_no_eki');
+      if (onEnsureSearchDataLoaded) onEnsureSearchDataLoaded();
+      else {
+        onEnsureAllRailLoaded?.();
+        onEnsureAmenityLoaded?.('michi_no_eki');
+      }
     }
-  }, [query, onEnsureAllRailLoaded, onEnsureAmenityLoaded]);
+  }, [query, onEnsureSearchDataLoaded, onEnsureAllRailLoaded, onEnsureAmenityLoaded]);
 
   const toggleSec = (k) => setOpenSec((p) => ({ ...p, [k]: !p[k] }));
   const activeOverlayKeys = useMemo(() => Object.keys(overlays).filter((k) => overlays[k]), [overlays]);
@@ -335,197 +358,328 @@ export default function LeftControlPanel({
   const activeTabObj = HUB_TABS.find((t) => t.id === hubTab) || HUB_TABS[0];
 
   const searchResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
+    const nq = normalizeJpSearch(query, { stripStationSuffix: true });
+    if (!nq) return [];
     const results = [];
 
-    const push = (type, id, title, sub, item, layerKey = null, zoom = 11) => {
-      results.push({ type, id, title, sub, item, layerKey, zoom });
+    const push = (type, id, title, sub, item, layerKey = null, zoom = 11, rank = 2) => {
+      results.push({ type, id, title, sub, item, layerKey, zoom, rank });
     };
 
     JP_PREFECTURES.forEach((p) => {
-      if (`${p.name_zh} ${p.name_ja} ${p.name_en} ${p.capital_zh}`.toLowerCase().includes(q)) {
-        push('pref', `pref_${p.id}`, isZh ? p.name_zh : p.name_en, REGION_BY_ID[p.regionId]?.name_zh, p, null, 8);
+      const hay = `${p.name_zh} ${p.name_ja} ${p.name_en} ${p.capital_zh} ${p.capital_en}`;
+      if (jpSearchIncludes(hay, query)) {
+        const rank = jpStationMatchRank([p.name_zh, p.name_ja, p.name_en, p.capital_zh], query);
+        push(
+          'pref',
+          `pref_${p.id}`,
+          pickName(p, lang),
+          pickName(REGION_BY_ID[p.regionId], lang),
+          p,
+          null,
+          8,
+          rank >= 0 ? rank : 2
+        );
       }
     });
+
     JP_MAJOR_CITIES.forEach((c) => {
-      if (`${c.zh} ${c.en}`.toLowerCase().includes(q)) {
-        push('city', `city_${c.id}`, isZh ? c.zh : c.en, isZh ? '主要都市' : 'City', c, null, 12);
+      if (jpSearchIncludes(`${c.zh} ${c.ja || ''} ${c.en}`, query)) {
+        const rank = jpStationMatchRank([c.zh, c.ja, c.en], query);
+        push(
+          'city',
+          `city_${c.id}`,
+          pickName(c, lang),
+          tr(lang, '主要都市', '主要都市', 'City'),
+          c,
+          null,
+          12,
+          rank >= 0 ? rank : 2
+        );
       }
     });
+
     SHINKANSEN_STATION_LIST.forEach((st) => {
-      if (`${st.zh} ${st.en}`.toLowerCase().includes(q)) {
-        push('shinkansen', `st_${st.id}`, `${st.zh} (${st.en})`, '新幹線站', st, 'shinkansen', 11);
+      if (jpSearchIncludes(`${st.zh} ${st.ja || ''} ${st.en}`, query)) {
+        const rank = jpStationMatchRank([st.zh, st.ja, st.en], query);
+        const stDisp = pickName(st, lang);
+        push(
+          'shinkansen',
+          `st_${st.id}`,
+          lang === 'en' ? st.en : `${stDisp} (${st.en})`,
+          tr(lang, '新幹線站', '新幹線駅', 'Shinkansen Stn'),
+          st,
+          'shinkansen',
+          11,
+          rank >= 0 ? rank : 1
+        );
       }
     });
-    if (allRailwaysData?.lines) {
-      let lineHits = 0;
-      for (const ln of allRailwaysData.lines) {
-        if (lineHits >= 6) break;
-        if (`${ln.n} ${ln.o} ${ln.alias || ''}`.toLowerCase().includes(q)) {
-          push('rail_line', ln.id, ln.n, `${ln.o} · ${ln.st}站`, ln, 'all_railways', 10);
-          lineHits += 1;
-        }
+
+    URBAN_RAIL_LINES.forEach((u) => {
+      if (jpSearchIncludes(`${u.zh} ${u.ja || ''} ${u.en} ${u.code}`, query)) {
+        const geoPts = railGeo?.urban?.[u.code]?.continuous;
+        const trackPts = geoPts?.length >= 2 ? geoPts : u.coords || [];
+        const midPt = trackPts[Math.floor(trackPts.length / 2)] || [35.68, 139.77];
+        const rank = jpStationMatchRank([u.zh, u.ja, u.en], query);
+        push(
+          'urban_rail',
+          `urb_${u.code}`,
+          pickName(u, lang),
+          tr(lang, '都市・機場線', '都市・空港連絡線', 'Urban/Airport Rail'),
+          { ...u, lat: midPt[0], lng: midPt[1], track: trackPts, category: 'urban_rail' },
+          'urban_rail',
+          11,
+          rank >= 0 ? rank : 1
+        );
       }
+    });
+
+    JP_LIMITED_EXPRESS.forEach((l) => {
+      if (jpSearchIncludes(`${l.zh} ${l.ja || ''} ${l.en} ${l.id}`, query)) {
+        const geoPts = railGeo?.limited_express?.[l.id]?.continuous;
+        const trackPts = geoPts?.length >= 2 ? geoPts : l.coords || [];
+        const midPt = trackPts[Math.floor(trackPts.length / 2)] || [35.0, 135.75];
+        const rank = jpStationMatchRank([l.zh, l.ja, l.en], query);
+        push(
+          'limited_express',
+          `lex_${l.id}`,
+          pickName(l, lang),
+          tr(lang, 'JR 觀光特急', 'JR 特急列車', 'JR Ltd Express'),
+          { ...l, lat: midPt[0], lng: midPt[1], track: trackPts, category: 'limited_express' },
+          'limited_express',
+          9,
+          rank >= 0 ? rank : 1
+        );
+      }
+    });
+
+    if (allRailwaysData?.lines) {
+      const lineMatches = [];
+      for (const ln of allRailwaysData.lines) {
+        const hay = `${ln.n} ${ln.rawName || ''} ${ln.o} ${ln.alias || ''}`;
+        if (!jpSearchIncludes(hay, query)) continue;
+        const rank = jpStationMatchRank([ln.n, ln.rawName, ln.alias, `${ln.o}${ln.n}`], query);
+        lineMatches.push({ ln, rank: rank >= 0 ? rank : 2 });
+      }
+      lineMatches.sort((a, b) => a.rank - b.rank || (b.ln.st || 0) - (a.ln.st || 0));
+      lineMatches.slice(0, 8).forEach(({ ln, rank }) => {
+        push(
+          'rail_line',
+          ln.id,
+          ln.n,
+          `${ln.o} · ${ln.st}${tr(lang, '站', '駅', ' stns')}`,
+          ln,
+          'all_railways',
+          10,
+          rank
+        );
+      });
     }
+
     if (allStationsData?.s) {
       const { o: opsArr, l: linesArr, s: stArr } = allStationsData;
-      let stHits = 0;
-      for (let i = 0; i < stArr.length && stHits < 6; i++) {
+      const stMatches = [];
+      for (let i = 0; i < stArr.length; i++) {
         const row = stArr[i];
         const sname = row[0];
         const nameEn = row[6] || '';
         const lineNames = (row[3] || []).map((li) => linesArr[li]).filter(Boolean);
-        const opNames = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
-        if (`${sname} ${nameEn} ${lineNames[0] || ''}`.toLowerCase().includes(q)) {
-          push(
-            'all_station',
-            `allst_${i}`,
-            `${sname}駅${nameEn ? ` (${nameEn})` : ''}`,
-            `${lineNames.slice(0, 2).join('・')} (${opNames[0] || ''})`,
-            {
-              id: `allst_${i}`,
-              zh: `${sname}駅`,
-              en: nameEn ? `${nameEn} Station` : `${sname} Station`,
-              lat: row[1],
-              lng: row[2],
-              lines: lineNames,
-              ops: opNames,
-              category: 'all_rail_stations',
-            },
-            'all_railways',
-            13
-          );
-          stHits += 1;
+        let rank = jpStationMatchRank([sname, nameEn, `${sname}駅`], query);
+        if (rank < 0) {
+          if (jpSearchIncludes(`${sname} ${nameEn} ${lineNames[0] || ''}`, query)) {
+            rank = 2;
+          } else {
+            continue;
+          }
         }
+        stMatches.push({ i, row, sname, nameEn, lineNames, rank });
       }
+      stMatches.sort(
+        (a, b) => a.rank - b.rank || (b.row[3]?.length || 0) - (a.row[3]?.length || 0)
+      );
+      stMatches.slice(0, 10).forEach(({ i, row, sname, nameEn, lineNames, rank }) => {
+        const opNames = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
+        push(
+          'all_station',
+          `allst_${i}`,
+          lang === 'en' && nameEn ? `${nameEn} Station (${sname})` : `${sname}駅${nameEn ? ` (${nameEn})` : ''}`,
+          `${lineNames.slice(0, 2).join('・')} (${opNames[0] || ''})`,
+          {
+            id: `allst_${i}`,
+            zh: `${sname}駅`,
+            ja: `${sname}駅`,
+            en: nameEn ? `${nameEn} Station` : `${sname} Station`,
+            lat: row[1],
+            lng: row[2],
+            lines: lineNames,
+            ops: opNames,
+            category: 'all_rail_stations',
+          },
+          'all_railways',
+          13,
+          rank
+        );
+      });
     }
+
     ALL_JP_AIRPORTS.forEach((ap) => {
-      if (`${ap.zh} ${ap.en} ${ap.iata} ${ap.icao}`.toLowerCase().includes(q)) {
-        push('poi', `ap_${ap.icao}`, `${ap.iata} · ${isZh ? ap.zh : ap.en}`, '機場', ap, 'airports', 11);
+      if (jpSearchIncludes(`${ap.zh} ${ap.ja || ''} ${ap.en} ${ap.iata} ${ap.icao}`, query)) {
+        const rank = jpStationMatchRank([ap.iata, ap.zh, ap.ja, ap.en], query);
+        push(
+          'poi',
+          `ap_${ap.icao}`,
+          `${ap.iata} · ${pickName(ap, lang)}`,
+          tr(lang, '機場', '空港', 'Airport'),
+          ap,
+          'airports',
+          11,
+          rank >= 0 ? rank : 2
+        );
       }
     });
+
     (liveData?.volcanoes || []).forEach((v) => {
-      if (`${v.zh} ${v.en}`.toLowerCase().includes(q)) {
-        push('poi', v.id, `${v.zh} (${v.en})`, `火山 Lv${v.alertLevel}`, v, 'volcanoes', 11);
+      if (jpSearchIncludes(`${v.zh} ${v.ja || ''} ${v.en}`, query)) {
+        push('poi', v.id, `${pickName(v, lang)} (${v.en})`, tr(lang, `火山 Lv${v.alertLevel}`, `火山 レベル${v.alertLevel}`, `Volcano Lv${v.alertLevel}`), v, 'volcanoes', 11, 2);
       }
     });
     ALL_JP_ATTRACTIONS.forEach((a) => {
-      if (`${a.zh} ${a.en}`.toLowerCase().includes(q)) {
-        push('poi', a.id, isZh ? a.zh : a.en, a.unesco ? '世界遺產' : '名勝/城堡', a, 'attractions', 12);
+      if (jpSearchIncludes(`${a.zh} ${a.ja || ''} ${a.en}`, query)) {
+        push('poi', a.id, pickName(a, lang), a.unesco ? tr(lang, '世界遺產', '世界遺産', 'UNESCO') : tr(lang, '名勝/城堡', '名所・城郭', 'Sight/Castle'), a, 'attractions', 12, 2);
       }
     });
     ALL_JP_PARKS_MOUNTAINS.forEach((m) => {
-      if (`${m.zh} ${m.en}`.toLowerCase().includes(q)) {
-        push('poi', m.id, isZh ? m.zh : m.en, '國立公園/名山', m, 'mountains', 10);
+      if (jpSearchIncludes(`${m.zh} ${m.ja || ''} ${m.en}`, query)) {
+        push('poi', m.id, pickName(m, lang), tr(lang, '國立公園/名山', '国立公園・百名山', 'Park/Mountain'), m, 'mountains', 10, 2);
       }
     });
     ALL_JP_ONSEN_SKI.forEach((o) => {
-      if (`${o.zh} ${o.en}`.toLowerCase().includes(q)) {
-        push('poi', o.id, isZh ? o.zh : o.en, o.cat === 'ski' ? '滑雪場' : '溫泉鄉', o, 'onsen_ski', 11);
+      if (jpSearchIncludes(`${o.zh} ${o.ja || ''} ${o.en}`, query)) {
+        push('poi', o.id, pickName(o, lang), o.cat === 'ski' ? tr(lang, '滑雪場', 'スキー場', 'Ski Resort') : tr(lang, '溫泉鄉', '温泉郷', 'Onsen'), o, 'onsen_ski', 11, 2);
       }
     });
     ALL_JP_EXPRESSWAYS.forEach((e) => {
-      if (`${e.zh} ${e.en} ${e.routeCode}`.toLowerCase().includes(q)) {
-        push('poi', e.id, isZh ? e.zh : e.en, '高速道路', e, 'expressways', 8);
+      if (jpSearchIncludes(`${e.zh} ${e.ja || ''} ${e.en} ${e.routeCode}`, query)) {
+        const pts = e.coords || [];
+        const midPt = pts[Math.floor(pts.length / 2)] || [35.3, 138.9];
+        const rank = jpStationMatchRank([e.routeCode, e.zh, e.ja, e.en], query);
+        push(
+          'poi',
+          e.id,
+          pickName(e, lang),
+          tr(lang, '高速道路', '高速道路', 'Expressway'),
+          { ...e, lat: midPt[0], lng: midPt[1] },
+          'expressways',
+          8,
+          rank >= 0 ? rank : 1
+        );
       }
     });
     JP_UNIVERSITIES_47.forEach((u) => {
-      if (`${u.zh} ${u.en}`.toLowerCase().includes(q)) {
-        push('poi', u.id, isZh ? u.zh : u.en, '大學', u, 'universities', 12);
+      if (jpSearchIncludes(`${u.zh} ${u.ja || ''} ${u.en}`, query)) {
+        push('poi', u.id, pickName(u, lang), tr(lang, '大學', '大学', 'University'), u, 'universities', 12, 2);
       }
     });
     JP_SHOPPING_OUTLETS.forEach((s) => {
-      if (`${s.zh} ${s.en}`.toLowerCase().includes(q)) {
-        push('poi', s.id, isZh ? s.zh : s.en, '商圈/Outlet', s, 'shopping_districts', 13);
+      if (jpSearchIncludes(`${s.zh} ${s.ja || ''} ${s.en}`, query)) {
+        push('poi', s.id, pickName(s, lang), tr(lang, '商圈/Outlet', '百貨・アウトレット', 'Shopping'), s, 'shopping_districts', 13, 2);
       }
     });
     JP_GOURMET_MARKETS_47.forEach((g) => {
-      if (`${g.zh} ${g.en}`.toLowerCase().includes(q)) {
-        push('poi', g.id, isZh ? g.zh : g.en, '美食市場', g, 'gourmet_markets', 12);
+      if (jpSearchIncludes(`${g.zh} ${g.ja || ''} ${g.en}`, query)) {
+        push('poi', g.id, pickName(g, lang), tr(lang, '美食市場', 'グルメ市場', 'Market'), g, 'gourmet_markets', 12, 2);
       }
     });
     JP_SA_PA.forEach((sa) => {
-      if (`${sa.zh} ${sa.en}`.toLowerCase().includes(q)) {
-        push('poi', sa.id, isZh ? sa.zh : sa.en, '高速 SA/PA', sa, 'sa_pa', 12);
+      if (jpSearchIncludes(`${sa.zh} ${sa.ja || ''} ${sa.en}`, query)) {
+        push('poi', sa.id, pickName(sa, lang), tr(lang, '高速 SA/PA', '高速 SA・PA', 'Expressway SA/PA'), sa, 'sa_pa', 12, 2);
       }
     });
     JP_CRUISE_PORTS.forEach((cp) => {
-      if (`${cp.zh} ${cp.en}`.toLowerCase().includes(q)) {
-        push('poi', cp.id, isZh ? cp.zh : cp.en, '郵輪港', cp, 'cruise_ports', 12);
+      if (jpSearchIncludes(`${cp.zh} ${cp.ja || ''} ${cp.en}`, query)) {
+        push('poi', cp.id, pickName(cp, lang), tr(lang, '郵輪港', 'クルーズ港', 'Cruise Port'), cp, 'cruise_ports', 12, 2);
       }
     });
     JP_LIVE_WEBCAMS.forEach((cm) => {
-      if (`${cm.zh} ${cm.en}`.toLowerCase().includes(q)) {
-        push('poi', cm.id, isZh ? cm.zh : cm.en, '實景鏡頭', cm, 'live_webcams', 12);
+      if (jpSearchIncludes(`${cm.zh} ${cm.ja || ''} ${cm.en}`, query)) {
+        push('poi', cm.id, pickName(cm, lang), tr(lang, '實景鏡頭', 'ライブカメラ', 'Webcam'), cm, 'live_webcams', 12, 2);
       }
     });
-    JP_OUTDOOR_TRAILS.forEach((tr) => {
-      if (`${tr.zh} ${tr.en}`.toLowerCase().includes(q)) {
-        push('poi', tr.id, isZh ? tr.zh : tr.en, '單車/健行道', { ...tr, lat: tr.coords[0][0], lng: tr.coords[0][1] }, 'outdoor_trails', 10);
+    JP_OUTDOOR_TRAILS.forEach((tItem) => {
+      if (jpSearchIncludes(`${tItem.zh} ${tItem.ja || ''} ${tItem.en}`, query)) {
+        push('poi', tItem.id, pickName(tItem, lang), tr(lang, '單車/健行道', 'アウトドア道', 'Outdoor Trail'), { ...tItem, lat: tItem.coords[0][0], lng: tItem.coords[0][1] }, 'outdoor_trails', 10, 2);
       }
     });
     JP_HIGHWAY_BUSES.forEach((b) => {
-      if (`${b.zh} ${b.en} ${b.operator}`.toLowerCase().includes(q)) {
-        push('poi', b.id, isZh ? b.zh : b.en, '高速巴士', { ...b, lat: b.coords[0][0], lng: b.coords[0][1], track: b.coords }, 'highway_buses', 8);
+      if (jpSearchIncludes(`${b.zh} ${b.ja || ''} ${b.en} ${b.operator}`, query)) {
+        push('poi', b.id, pickName(b, lang), tr(lang, '高速巴士', '高速バス', 'Highway Bus'), { ...b, lat: b.coords[0][0], lng: b.coords[0][1], track: b.coords }, 'highway_buses', 8, 2);
       }
     });
     JP_DOMESTIC_FLIGHTS.forEach((fl) => {
-      if (`${fl.zh} ${fl.en} ${fl.fromIata} ${fl.toIata} ${fl.airlines}`.toLowerCase().includes(q)) {
+      if (jpSearchIncludes(`${fl.zh} ${fl.ja || ''} ${fl.en} ${fl.fromIata} ${fl.toIata} ${fl.airlines}`, query)) {
         push(
           'poi',
           fl.id,
-          isZh ? fl.zh : fl.en,
-          '國內航線',
+          pickName(fl, lang),
+          tr(lang, '國內航線', '国内線', 'Flight'),
           { ...fl, lat: (fl.fromCoords[0] + fl.toCoords[0]) / 2, lng: (fl.fromCoords[1] + fl.toCoords[1]) / 2 },
           'domestic_flights',
-          6
+          6,
+          2
         );
       }
     });
     JP_CITY_WATER_TRANSIT.forEach((w) => {
-      if (`${w.zh} ${w.en} ${w.operator}`.toLowerCase().includes(q)) {
+      if (jpSearchIncludes(`${w.zh} ${w.ja || ''} ${w.en} ${w.operator}`, query)) {
         push(
           'poi',
           w.id,
-          isZh ? w.zh : w.en,
-          w.subMode === 'water_bus' ? '水上巴士' : '觀光巴士',
+          pickName(w, lang),
+          w.subMode === 'water_bus' ? tr(lang, '水上巴士', '水上バス', 'Water Bus') : tr(lang, '觀光巴士', '観光バス', 'Loop Bus'),
           { ...w, lat: w.coords[0][0], lng: w.coords[0][1], track: w.coords },
           'city_water_transit',
-          12
+          12,
+          2
         );
       }
     });
     JP_FERRIES.forEach((f) => {
-      if (`${f.zh} ${f.en} ${f.operator}`.toLowerCase().includes(q)) {
-        push('poi', f.id, isZh ? f.zh : f.en, '跨海渡輪', { ...f, lat: f.coords[0][0], lng: f.coords[0][1], track: f.coords }, 'ferries', 8);
+      if (jpSearchIncludes(`${f.zh} ${f.ja || ''} ${f.en} ${f.operator}`, query)) {
+        push('poi', f.id, pickName(f, lang), tr(lang, '跨海渡輪', 'フェリー', 'Ferry'), { ...f, lat: f.coords[0][0], lng: f.coords[0][1], track: f.coords }, 'ferries', 8, 2);
       }
     });
-    const scanAmenitySearch = (key, labelTag, matchRow, zoomLv = 15) => {
+
+    const scanAmenitySearch = (key, labelTag, getHayAndPrimary, zoomLv = 15) => {
       const ds = amenityData?.[key];
       if (!ds?.s?.length) return;
-      let hits = 0;
-      for (let i = 0; i < ds.s.length && hits < 5; i++) {
+      const scored = [];
+      for (let i = 0; i < ds.s.length; i++) {
         const row = ds.s[i];
-        if (matchRow(row, ds)) {
-          const parsed = parseAmenityRow(key, row, ds, i);
-          if (parsed) {
-            push('poi', parsed.id, isZh ? parsed.zh : parsed.en, labelTag, parsed, key, zoomLv);
-            hits += 1;
-          }
-        }
+        const [hay, primary] = getHayAndPrimary(row, ds);
+        if (!jpSearchIncludes(hay, query)) continue;
+        const r = primary ? jpStationMatchRank([primary], query) : 2;
+        scored.push({ i, row, rank: r >= 0 ? r : 2 });
       }
+      scored.sort((a, b) => a.rank - b.rank);
+      scored.slice(0, 6).forEach(({ i, row, rank }) => {
+        const parsed = parseAmenityRow(key, row, ds, i);
+        if (parsed) {
+          push('poi', parsed.id, pickName(parsed, lang), labelTag, parsed, key, zoomLv, rank);
+        }
+      });
     };
-    scanAmenitySearch('michi_no_eki', '道の駅', (r) => `${r[0]} ${r[8] || ''} 道の駅 道之駅`.toLowerCase().includes(q), 13);
-    scanAmenitySearch('shopping_malls', '商場', (r, ds) => `${r[7] || ''} ${r[11] || ''} ${ds.b?.[r[3]] || ''} ${ds.t?.[r[2]] || ''}`.toLowerCase().includes(q), 15);
-    scanAmenitySearch('hotels_stays', '酒店', (r, ds) => `${r[7] || ''} ${r[10] || ''} ${ds.b?.[r[3]] || ''} ${ds.t?.[r[2]] || ''}`.toLowerCase().includes(q), 15);
-    scanAmenitySearch('convenience_stores', '便利店', (r, ds) => `${ds.b?.[r[2]] || ''} ${r[4] || ''}`.toLowerCase().includes(q), 16);
-    scanAmenitySearch('restaurants_dining', '美食', (r, ds) => `${r[6] || ''} ${ds.c?.[r[3]] || ''} ${ds.b?.[r[4]] || ''}`.toLowerCase().includes(q), 16);
-    scanAmenitySearch('cafes_sweets', '咖啡甜點', (r, ds) => `${r[5] || ''} ${ds.b?.[r[3]] || ''} ${ds.t?.[r[2]] || ''}`.toLowerCase().includes(q), 16);
-    scanAmenitySearch('supermarkets_drugs', '超市藥妝', (r, ds) => `${r[5] || ''} ${ds.b?.[r[3]] || ''} ${ds.t?.[r[2]] || ''}`.toLowerCase().includes(q), 15);
+    scanAmenitySearch('michi_no_eki', tr(lang, '道之駅', '道の駅', 'Michi-no-Eki'), (r) => [`${r[0]} ${r[8] || ''} 道の駅 道之駅`, r[0]], 13);
+    scanAmenitySearch('shopping_malls', tr(lang, '商場', 'モール', 'Mall'), (r, ds) => [`${r[7] || ''} ${r[11] || ''} ${ds.b?.[r[3]] || ''} ${ds.t?.[r[2]] || ''}`, r[7] || ds.b?.[r[3]]], 15);
+    scanAmenitySearch('hotels_stays', tr(lang, '酒店', 'ホテル', 'Hotel'), (r, ds) => [`${r[7] || ''} ${r[10] || ''} ${ds.b?.[r[3]] || ''} ${ds.t?.[r[2]] || ''}`, r[7] || ds.b?.[r[3]]], 15);
+    scanAmenitySearch('convenience_stores', tr(lang, '便利店', 'コンビニ', 'Konbini'), (r, ds) => [`${ds.b?.[r[2]] || ''} ${r[4] || ''}`, r[4] || ds.b?.[r[2]]], 16);
+    scanAmenitySearch('restaurants_dining', tr(lang, '美食', 'グルメ', 'Dining'), (r, ds) => [`${r[6] || ''} ${ds.c?.[r[3]] || ''} ${ds.b?.[r[4]] || ''}`, r[6] || ds.b?.[r[4]]], 16);
+    scanAmenitySearch('cafes_sweets', tr(lang, '咖啡甜點', 'カフェ', 'Cafe'), (r, ds) => [`${r[5] || ''} ${ds.b?.[r[3]] || ''} ${ds.t?.[r[2]] || ''}`, r[5] || ds.b?.[r[3]]], 16);
+    scanAmenitySearch('supermarkets_drugs', tr(lang, '超市藥妝', 'スーパー・薬局', 'Super/Drug'), (r, ds) => [`${r[5] || ''} ${ds.b?.[r[3]] || ''} ${ds.t?.[r[2]] || ''}`, r[5] || ds.b?.[r[3]]], 15);
 
-    return results.slice(0, 22);
-  }, [query, isZh, liveData, allRailwaysData, allStationsData, amenityData]);
+    results.sort((a, b) => (a.rank ?? 2) - (b.rank ?? 2));
+    return results.slice(0, 26);
+  }, [query, lang, liveData, allRailwaysData, allStationsData, amenityData, railGeo]);
 
   const handlePickSearch = (res) => {
     setQuery('');
@@ -536,6 +690,12 @@ export default function LeftControlPanel({
       setOverlays((p) => ({ ...p, shinkansen: true }));
       onSelectShinkansenStation(res.item.id);
       onFlyTo({ lat: res.item.lat, lng: res.item.lng, zoom: res.zoom });
+    } else if (res.type === 'urban_rail' || res.type === 'limited_express') {
+      if (res.layerKey) setOverlays((p) => ({ ...p, [res.layerKey]: true }));
+      onSelectPoi({ ...res.item, category: res.layerKey }, true);
+      if (Number.isFinite(res.item.lat) && Number.isFinite(res.item.lng)) {
+        onFlyTo({ lat: res.item.lat, lng: res.item.lng, zoom: res.zoom || 10 });
+      }
     } else if (res.type === 'rail_line') {
       const bb = res.item.bb;
       const lat = bb ? (bb[0] + bb[2]) / 2 : 35.68;
@@ -549,7 +709,8 @@ export default function LeftControlPanel({
           ? 'cable_lrt_other'
           : 'all_railways';
       onFocusRailLine?.(res.item);
-      onSelectPoi({ ...res.item, zh: res.item.n, en: `${res.item.n} (${res.item.o})`, category: railCat, lat, lng }, true);
+      onSelectPoi({ ...res.item, zh: res.item.n, ja: res.item.n, en: `${res.item.n} (${res.item.o})`, category: railCat, lat, lng }, true);
+      onFlyTo({ lat, lng, zoom: res.zoom || 10 });
     } else if (res.type === 'all_station') {
       const firstLineName = res.item.lines?.[0];
       const matchedLn =
@@ -566,7 +727,9 @@ export default function LeftControlPanel({
     } else {
       if (res.layerKey) setOverlays((p) => ({ ...p, [res.layerKey]: true }));
       onSelectPoi({ ...res.item, category: res.layerKey }, true);
-      onFlyTo({ lat: res.item.lat, lng: res.item.lng, zoom: res.zoom });
+      if (Number.isFinite(res.item.lat) && Number.isFinite(res.item.lng)) {
+        onFlyTo({ lat: res.item.lat, lng: res.item.lng, zoom: res.zoom });
+      }
     }
     onCloseSidebar?.();
   };
@@ -588,18 +751,19 @@ export default function LeftControlPanel({
   const renderLayerToggleRow = (key) => {
     const layer = LAYER_META[key];
     if (!layer) return null;
-    let dynCount = layer.count;
+    let dynCount = lang === 'ja' && layer.countJa ? layer.countJa : layer.count;
+    const lineUnit = tr(lang, '線', '線', ' lines');
     if (key === 'all_railways' && allRailwaysData?.lines?.length) {
-      dynCount = `${allRailwaysData.lines.length}線`;
+      dynCount = `${allRailwaysData.lines.length}${lineUnit}`;
     } else if (key === 'lrt_tram' && allRailwaysData?.lines?.length) {
       const cnt = allRailwaysData.lines.filter((l) => l.c === 'lrt_tram' || l.c === 'tram_mono').length;
-      dynCount = `${cnt}線`;
+      dynCount = `${cnt}${lineUnit}`;
     } else if (key === 'monorail_agt' && allRailwaysData?.lines?.length) {
       const cnt = allRailwaysData.lines.filter((l) => l.c === 'mono_other').length;
-      dynCount = `${cnt}線`;
+      dynCount = `${cnt}${lineUnit}`;
     } else if (key === 'cable_lrt_other' && allRailwaysData?.lines?.length) {
       const spCnt = allRailwaysData.lines.filter((l) => l.c === 'cable_ropeway').length;
-      dynCount = `${spCnt}線`;
+      dynCount = `${spCnt}${lineUnit}`;
     } else if (amenityData?.[key]?.meta?.count != null) {
       dynCount = `${amenityData[key].meta.count.toLocaleString()}`;
     }
@@ -614,7 +778,7 @@ export default function LeftControlPanel({
       <label key={key} className={`toggle-row layer-row-card ${isOn ? 'on' : ''}`}>
         <div className="toggle-left" style={{ minWidth: 0, flex: 1 }}>
           <span style={{ width: 8, height: 8, borderRadius: 999, background: layer.dot, flexShrink: 0 }} />
-          <span className="layer-row-title">{isZh ? layer.zh : layer.en}</span>
+          <span className="layer-row-title">{pickLocaleObj(layer, lang)}</span>
           {isLoading ? (
             <span className="toggle-count-pill">⏳</span>
           ) : (
@@ -632,13 +796,19 @@ export default function LeftControlPanel({
 
   const groupedMetrics = METRICS.filter((m) => m.group === metricGroup);
   const activeMetricMeta = activeMetric !== 'none' ? METRIC_BY_KEY[activeMetric] : null;
+  const pickMetricLabel = (m) => (lang === 'ja' ? m.label_ja || m.label_zh : lang === 'en' ? m.label_en : m.label_zh);
 
   return (
     <aside className={`sidebar ${isOpen ? 'open' : ''}`} aria-label="Japan Map Controls">
       {/* 1. Unified Search */}
       <div className="sidebar-section">
         <div className="section-title">
-          {isZh ? '全日本萬能搜尋 (車站 / 路線 / 商場 / 酒店 / 餐廳)' : 'Universal Japan Search'}
+          {tr(
+            lang,
+            '全日本萬能搜尋 (車站 / 路線 / 商場 / 酒店 / 餐廳)',
+            '全国検索 (駅・路線・モール・ホテル・飲食店)',
+            'Universal Japan Search'
+          )}
         </div>
         <div className="search-wrap">
           <Search size={14} className="search-icon" />
@@ -647,15 +817,24 @@ export default function LeftControlPanel({
             className="search-input"
             style={{ paddingRight: query ? 28 : 10 }}
             value={query}
+            onFocus={() => {
+              if (onEnsureSearchDataLoaded) onEnsureSearchDataLoaded();
+              else onEnsureAllRailLoaded?.();
+            }}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isZh ? '搜尋縣市、車站、新幹線、商場、酒店、餐廳…' : 'Search prefs, stations, malls, hotels, dining…'}
+            placeholder={tr(
+              lang,
+              '搜尋縣市、車站、新幹線、商場、酒店、餐廳…',
+              '都道府県・駅名・新幹線・高速道路・ホテル検索…',
+              'Search prefs, stations, malls, hotels, dining…'
+            )}
           />
           {query && (
             <button
               type="button"
               className="search-clear-btn"
               onClick={() => setQuery('')}
-              aria-label={isZh ? '清除搜尋' : 'Clear search'}
+              aria-label={tr(lang, '清除搜尋', 'クリア', 'Clear search')}
             >
               <X size={13} />
             </button>
@@ -671,6 +850,13 @@ export default function LeftControlPanel({
             ))}
           </div>
         )}
+        {query.trim().length >= 1 && searchResults.length === 0 && (
+          <div style={{ fontSize: 11.2, color: 'var(--text-muted)', padding: '6px 4px 2px', textAlign: 'center' }}>
+            {loadingAllRail
+              ? tr(lang, '⏳ 正在載入全日本鐵路與車站資料庫…', '⏳ 全国鉄道・駅データベース読込中…', '⏳ Loading Japan rail & station data…')
+              : tr(lang, '查無符合地點，請嘗試駅名、幹線或城市名', '一致する地点が見つかりません', 'No matching places found')}
+          </div>
+        )}
 
         <div className="quick-actions-row">
           <button
@@ -681,14 +867,14 @@ export default function LeftControlPanel({
               onCloseSidebar?.();
             }}
           >
-            🧭 <span>{isZh ? '乘換案內' : 'Norikae'}</span>
+            🧭 <span>{tr(lang, '乘換案內', '乗換案内', 'Norikae')}</span>
           </button>
           <button
             type="button"
             className={`quick-action-btn ${overlays.live_trains ? 'active' : ''}`}
             onClick={() => toggleLayer('live_trains')}
           >
-            🌐 <span>{isZh ? '全交通動態' : 'Live All'}</span>
+            🌐 <span>{tr(lang, '全交通動態', '全交通ライブ', 'Live All')}</span>
           </button>
           <button
             type="button"
@@ -699,17 +885,17 @@ export default function LeftControlPanel({
               onCloseSidebar?.();
             }}
           >
-            🔎 <span>{isZh ? '全國線搜尋' : 'All Lines'}</span>
+            🔎 <span>{tr(lang, '全國線搜尋', '全国路線検索', 'All Lines')}</span>
           </button>
         </div>
       </div>
 
-      {/* 2. Quick Scenarios (6 Clean Presets in 3x2 Grid) + Active Layer Chip Bar */}
+      {/* 2. Quick Scenarios + Active Layer Chip Bar */}
       <div className="sidebar-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
           <div className="section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <Sparkles size={12} color="#0b5cab" />
-            <span>{isZh ? '快速監察場景 (7選)' : 'Quick Scenarios (7)'}</span>
+            <span>{tr(lang, '快速監察場景 (7選)', 'クイックプリセット (7種)', 'Quick Scenarios (7)')}</span>
           </div>
           {(activeLayerCount > 0 || activeMetric !== 'none') && (
             <button
@@ -730,7 +916,7 @@ export default function LeftControlPanel({
               }}
             >
               <Trash2 size={10.5} />
-              <span>{isZh ? `清空圖層 (${activeLayerCount})` : `Clear (${activeLayerCount})`}</span>
+              <span>{tr(lang, `清空圖層 (${activeLayerCount})`, `全解除 (${activeLayerCount})`, `Clear (${activeLayerCount})`)}</span>
             </button>
           )}
         </div>
@@ -742,13 +928,13 @@ export default function LeftControlPanel({
               className={`scenario-chip ${activeScenario === sc.id ? 'active' : ''}`}
               onClick={() => onApplyScenario(sc)}
             >
-              {isZh ? sc.zh : sc.en}
+              {pickLocaleObj(sc, lang)}
             </button>
           ))}
         </div>
 
         {activeLayerCount > 0 && (
-          <div className="active-layers-bar" aria-label={isZh ? '啟用中圖層' : 'Active Layers'}>
+          <div className="active-layers-bar" aria-label={tr(lang, '啟用中圖層', '有効レイヤー', 'Active Layers')}>
             {activeOverlayKeys.map((key) => {
               const meta = LAYER_META[key];
               if (!meta) return null;
@@ -758,10 +944,10 @@ export default function LeftControlPanel({
                   type="button"
                   className="active-layer-chip"
                   onClick={() => toggleLayer(key)}
-                  title={isZh ? `關閉「${meta.zh}」` : `Disable ${meta.en}`}
+                  title={tr(lang, `關閉「${meta.zh}」`, `「${meta.ja || meta.zh}」を非表示`, `Disable ${meta.en}`)}
                 >
                   <span style={{ width: 6, height: 6, borderRadius: 999, background: meta.dot, flexShrink: 0 }} />
-                  <span>{isZh ? meta.shortZh : meta.shortEn}</span>
+                  <span>{tr(lang, meta.shortZh, meta.shortJa || meta.shortZh, meta.shortEn)}</span>
                   <X size={10} />
                 </button>
               );
@@ -770,13 +956,18 @@ export default function LeftControlPanel({
         )}
       </div>
 
-      {/* 3. Layer Hub (5 Clean Tabs + Master Live Transit + Inline 47-Layer Filter) */}
+      {/* 3. Layer Hub */}
       <div className="sidebar-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <div className="section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Activity size={13} color="#0b5cab" />
             <span>
-              {isZh ? `圖層中心 (${totalLayerCount} 層 · ${activeLayerCount} 啟用)` : `Layer Hub (${totalLayerCount} · ${activeLayerCount} On)`}
+              {tr(
+                lang,
+                `圖層中心 (${totalLayerCount} 層 · ${activeLayerCount} 啟用)`,
+                `レイヤーハブ (${totalLayerCount}種 · ${activeLayerCount}件ON)`,
+                `Layer Hub (${totalLayerCount} · ${activeLayerCount} On)`
+              )}
             </span>
           </div>
         </div>
@@ -788,7 +979,12 @@ export default function LeftControlPanel({
             className="layer-filter-input"
             value={layerFilter}
             onChange={(e) => setLayerFilter(e.target.value)}
-            placeholder={isZh ? `篩選 ${totalLayerCount} 圖層（商場/酒店/餐廳/輕軌/新幹線…）` : `Filter ${totalLayerCount} layers…`}
+            placeholder={tr(
+              lang,
+              `篩選 ${totalLayerCount} 圖層（商場/酒店/餐廳/輕軌/新幹線…）`,
+              `${totalLayerCount}レイヤーを絞込 (モール/ホテル/新幹線/温泉…)`,
+              `Filter ${totalLayerCount} layers…`
+            )}
           />
           {layerFilter && (
             <button
@@ -803,16 +999,15 @@ export default function LeftControlPanel({
         </div>
 
         {layerFilter.trim().length > 0 ? (() => {
-          const fq = layerFilter.trim().toLowerCase();
           const matchedKeys = Object.keys(LAYER_META).filter((k) => {
             const m = LAYER_META[k];
-            return `${k} ${m.zh} ${m.en} ${m.shortZh} ${m.shortEn}`.toLowerCase().includes(fq);
+            return jpSearchIncludes(`${k} ${m.zh} ${m.ja || ''} ${m.en} ${m.shortZh} ${m.shortJa || ''} ${m.shortEn}`, layerFilter);
           });
           return (
             <div className="toggle-list">
               {matchedKeys.length === 0 ? (
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '8px 4px', textAlign: 'center' }}>
-                  {isZh ? '沒有符合關鍵字的圖層' : 'No matching layers found'}
+                  {tr(lang, '沒有符合關鍵字的圖層', '一致するレイヤーがありません', 'No matching layers found')}
                 </div>
               ) : (
                 matchedKeys.map(renderLayerToggleRow)
@@ -839,7 +1034,7 @@ export default function LeftControlPanel({
                     }}
                   >
                     <Icon size={14} />
-                    <span>{isZh ? t.zh : t.en}</span>
+                    <span>{pickLocaleObj(t, lang)}</span>
                     {countOn > 0 && (
                       <span className="num layer-hub-badge" style={{ background: t.color }}>
                         {countOn}
@@ -852,22 +1047,22 @@ export default function LeftControlPanel({
 
             {hubTab === 'rail' && (() => {
               const liveActiveModes = [
-                { k: 'shinkansen', zh: '新幹線' },
-                { k: 'all_railways', zh: '全國鐵路' },
-                { k: 'lrt_tram', zh: '輕軌/市電' },
-                { k: 'monorail_agt', zh: '單軌/AGT' },
-                { k: 'cable_lrt_other', zh: '索道纜車' },
-                { k: 'highway_buses', zh: '高速巴士' },
-                { k: 'domestic_flights', zh: '國內航班' },
-                { k: 'ferries', zh: '渡輪' },
-                { k: 'city_water_transit', zh: '水巴觀光' },
+                { k: 'shinkansen', zh: '新幹線', ja: '新幹線', en: 'Shinkansen' },
+                { k: 'all_railways', zh: '全國鐵路', ja: '全国鉄道', en: 'All Rail' },
+                { k: 'lrt_tram', zh: '輕軌/市電', ja: 'LRT/路面', en: 'LRT/Tram' },
+                { k: 'monorail_agt', zh: '單軌/AGT', ja: 'モノレール', en: 'Monorail' },
+                { k: 'cable_lrt_other', zh: '索道纜車', ja: 'ロープウェイ', en: 'Cableway' },
+                { k: 'highway_buses', zh: '高速巴士', ja: '高速バス', en: 'Hwy Bus' },
+                { k: 'domestic_flights', zh: '國內航班', ja: '国内線', en: 'Flights' },
+                { k: 'ferries', zh: '渡輪', ja: 'フェリー', en: 'Ferry' },
+                { k: 'city_water_transit', zh: '水巴觀光', ja: '水上・周遊', en: 'Water Bus' },
               ].filter((x) => overlays[x.k]);
 
               return (
                 <label className={`live-master-card ${overlays.live_trains ? 'on' : ''}`}>
                   <div className="live-master-top">
                     <div className="live-master-title">
-                      <span>🌐 {isZh ? '全交通實時動態總開關' : 'All-System Live Vehicles'}</span>
+                      <span>🌐 {tr(lang, '全交通實時動態總開關', '全交通リアルタイム表示', 'All-System Live Vehicles')}</span>
                       <span className="live-tag">LIVE</span>
                     </div>
                     <span className="layer-switch">
@@ -880,14 +1075,17 @@ export default function LeftControlPanel({
                     </span>
                   </div>
                   <div className="live-master-desc">
-                    {isZh
-                      ? '開啟下方任何交通圖層（新幹線／在來線／輕軌市電／單軌／纜車／高速巴士／航線／渡輪／水巴）時自動實時追蹤。'
-                      : 'Automatically tracks real-time vehicles for any active transit overlay below.'}
+                    {tr(
+                      lang,
+                      '開啟下方任何交通圖層（新幹線／在來線／輕軌市電／單軌／纜車／高速巴士／航線／渡輪／水巴）時自動實時追蹤。',
+                      '有効にした交通レイヤー（新幹線・在来線・LRT・高速バス・航空・フェリー等）の車両をリアルタイム表示します。',
+                      'Automatically tracks real-time vehicles for any active transit overlay below.'
+                    )}
                   </div>
                   {overlays.live_trains && (
                     <div className="live-master-pills">
-                      {(liveActiveModes.length > 0 ? liveActiveModes : [{ k: 'shk_def', zh: '新幹線 (自動)' }]).map((m) => (
-                        <span key={m.k} className="live-master-pill">{m.zh}</span>
+                      {(liveActiveModes.length > 0 ? liveActiveModes : [{ k: 'shk_def', zh: '新幹線 (自動)', ja: '新幹線 (自動)', en: 'Shinkansen (Auto)' }]).map((m) => (
+                        <span key={m.k} className="live-master-pill">{pickLocaleObj(m, lang)}</span>
                       ))}
                     </div>
                   )}
@@ -900,7 +1098,7 @@ export default function LeftControlPanel({
                 <div key={grp.id || grp.titleZh} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <div className="layer-subgroup-hdr">
                     <span className="layer-subgroup-label" style={{ marginTop: 0 }}>
-                      {isZh ? grp.titleZh : grp.titleEn}
+                      {tr(lang, grp.titleZh, grp.titleJa || grp.titleZh, grp.titleEn)}
                     </span>
                     <div className="layer-sub-actions">
                       <button
@@ -908,14 +1106,14 @@ export default function LeftControlPanel({
                         className="layer-sub-btn"
                         onClick={() => setGroupLayers(grp.keys, true)}
                       >
-                        {isZh ? '全開' : 'All On'}
+                        {tr(lang, '全開', '全ON', 'All On')}
                       </button>
                       <button
                         type="button"
                         className="layer-sub-btn"
                         onClick={() => setGroupLayers(grp.keys, false)}
                       >
-                        {isZh ? '全關' : 'Off'}
+                        {tr(lang, '全關', '全OFF', 'Off')}
                       </button>
                     </div>
                   </div>
@@ -930,9 +1128,12 @@ export default function LeftControlPanel({
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 4, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
-                {isZh
-                  ? `篩選 8 大鐵道分類 (${allRailwaysData?.lines?.length || 'OSM 全線'})`
-                  : `Filter 8 Rail Categories (${allRailwaysData?.lines?.length || 'OSM All'})`}
+                {tr(
+                  lang,
+                  `篩選 8 大鐵道分類 (${allRailwaysData?.lines?.length || 'OSM 全線'})`,
+                  `鉄道 8カテゴリー絞込 (${allRailwaysData?.lines?.length || 'OSM 全線'})`,
+                  `Filter 8 Rail Categories (${allRailwaysData?.lines?.length || 'OSM All'})`
+                )}
               </span>
               <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
                 <button
@@ -941,7 +1142,7 @@ export default function LeftControlPanel({
                   style={{ padding: '1px 5px', fontSize: 9.8 }}
                   onClick={() => setSelectedRailCats?.(['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'lrt_tram', 'cable_ropeway', 'mono_other'])}
                 >
-                  {isZh ? '全選' : 'All'}
+                  {tr(lang, '全選', 'すべて', 'All')}
                 </button>
                 <button
                   type="button"
@@ -957,7 +1158,7 @@ export default function LeftControlPanel({
                   style={{ padding: '1px 5px', fontSize: 9.8 }}
                   onClick={() => setSelectedRailCats?.(['metro', 'private'])}
                 >
-                  {isZh ? '地鐵私鐵' : 'Metro/Priv'}
+                  {tr(lang, '地鐵私鐵', '地下鉄・私鉄', 'Metro/Priv')}
                 </button>
                 <button
                   type="button"
@@ -965,24 +1166,24 @@ export default function LeftControlPanel({
                   style={{ padding: '1px 5px', fontSize: 9.8 }}
                   onClick={() => setSelectedRailCats?.(['lrt_tram', 'cable_ropeway', 'mono_other'])}
                 >
-                  {isZh ? '纜車輕軌' : 'Cable/LRT'}
+                  {tr(lang, '纜車輕軌', '索道・LRT', 'Cable/LRT')}
                 </button>
               </div>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
               {[
-                { id: 'shinkansen', zh: '新幹線', en: 'Shinkansen', color: '#0066cc' },
-                { id: 'jr', zh: 'JR在來線', en: 'JR Conv', color: '#15803d' },
-                { id: 'metro', zh: '地鐵', en: 'Metro', color: '#2563eb' },
-                { id: 'private', zh: '私鐵', en: 'Private', color: '#ea580c' },
-                { id: 'third_sector', zh: '第三部門', en: '3rd-Sec', color: '#7c3aed' },
-                { id: 'lrt_tram', zh: '輕軌/市電', en: 'LRT/Tram', color: '#ec4899' },
-                { id: 'cable_ropeway', zh: '纜車', en: 'Ropeway', color: '#d97706' },
-                { id: 'mono_other', zh: '單軌/其他', en: 'Monorail', color: '#0891b2' },
+                { id: 'shinkansen', zh: '新幹線', ja: '新幹線', en: 'Shinkansen', color: '#0066cc' },
+                { id: 'jr', zh: 'JR在來線', ja: 'JR在来線', en: 'JR Conv', color: '#15803d' },
+                { id: 'metro', zh: '地鐵', ja: '地下鉄', en: 'Metro', color: '#2563eb' },
+                { id: 'private', zh: '私鐵', ja: '私鉄', en: 'Private', color: '#ea580c' },
+                { id: 'third_sector', zh: '第三部門', ja: '第三セクター', en: '3rd-Sec', color: '#7c3aed' },
+                { id: 'lrt_tram', zh: '輕軌/市電', ja: 'LRT/路面', en: 'LRT/Tram', color: '#ec4899' },
+                { id: 'cable_ropeway', zh: '纜車', ja: '索道・鋼索', en: 'Ropeway', color: '#d97706' },
+                { id: 'mono_other', zh: '單軌/其他', ja: 'モノレール', en: 'Monorail', color: '#0891b2' },
               ].map((cat) => {
                 const on = (selectedRailCats || []).includes(cat.id);
                 const cnt = allRailwaysData?.lines ? allRailwaysData.lines.filter((l) => l.c === cat.id).length : null;
-                const labelTxt = `${isZh ? cat.zh : cat.en}${cnt != null ? `(${cnt})` : ''}`;
+                const labelTxt = `${pickLocaleObj(cat, lang)}${cnt != null ? `(${cnt})` : ''}`;
                 return (
                   <button
                     key={cat.id}
@@ -1014,7 +1215,7 @@ export default function LeftControlPanel({
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
               <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
-                {isZh ? '篩選新幹線路線（沿線同步顯示車站）' : 'Filter Shinkansen Lines (+Stations)'}
+                {tr(lang, '篩選新幹線路線（沿線同步顯示車站）', '新幹線路線フィルタ (+沿線駅)', 'Filter Shinkansen Lines (+Stations)')}
               </span>
               <button
                 type="button"
@@ -1022,7 +1223,7 @@ export default function LeftControlPanel({
                 style={{ padding: '1px 6px', fontSize: 10 }}
                 onClick={() => setSelectedShinkansen(ALL_SHINKANSEN_LINES.map((l) => l.code))}
               >
-                {isZh ? '全選' : 'All'}
+                {tr(lang, '全選', '全選択', 'All')}
               </button>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -1047,7 +1248,7 @@ export default function LeftControlPanel({
                       )
                     }
                   >
-                    {line.zh.replace('新幹線', '')}
+                    {pickName(line, lang).replace('新幹線', '').replace(' Shinkansen', '')}
                   </button>
                 );
               })}
@@ -1069,20 +1270,29 @@ export default function LeftControlPanel({
             >
               <Search size={12} />
               <span>
-                {isZh
-                  ? `搜尋全國 ${allRailwaysData?.lines?.length || '900+'} 條鐵路・纜車・輕軌路線 ›`
-                  : `Search All ${allRailwaysData?.lines?.length || '900+'} Rail & Cable Lines ›`}
+                {tr(
+                  lang,
+                  `搜尋全國 ${allRailwaysData?.lines?.length || '900+'} 條鐵路・纜車・輕軌路線 ›`,
+                  `全国 ${allRailwaysData?.lines?.length || '900+'} 鉄道・索道・LRT路線を検索 ›`,
+                  `Search All ${allRailwaysData?.lines?.length || '900+'} Rail & Cable Lines ›`
+                )}
               </span>
             </button>
 
             <div style={{ fontSize: 10, color: '#64748b', lineHeight: 1.4 }}>
               {loadingAllRail
-                ? isZh
-                  ? '⏳ 正在載入 OpenStreetMap 日本全鐵路與纜車幾何…'
-                  : '⏳ Loading OpenStreetMap Japan rail & cableway geometries…'
-                : isZh
-                ? `💡 「有線才有站」：開啟或聚焦路線後顯示沿線車站（支援${(allStationsData?.s?.length || 9500).toLocaleString()}站即時時刻表）`
-                : `💡 Stations follow visible lines only (${(allStationsData?.s?.length || 9500).toLocaleString()} OSM stations with live JST timetables)`}
+                ? tr(
+                    lang,
+                    '⏳ 正在載入 OpenStreetMap 日本全鐵路與纜車幾何…',
+                    '⏳ OpenStreetMap 日本全国鉄道・索道データ読込中…',
+                    '⏳ Loading OpenStreetMap Japan rail & cableway geometries…'
+                  )
+                : tr(
+                    lang,
+                    `💡 「有線才有站」：開啟或聚焦路線後顯示沿線車站（支援${(allStationsData?.s?.length || 9500).toLocaleString()}站即時時刻表）`,
+                    `💡 路線を選択すると沿線駅と時刻表が表示されます（${(allStationsData?.s?.length || 9500).toLocaleString()}駅対応）`,
+                    `💡 Stations follow visible lines only (${(allStationsData?.s?.length || 9500).toLocaleString()} OSM stations with live JST timetables)`
+                  )}
             </div>
           </div>
         )}
@@ -1098,7 +1308,7 @@ export default function LeftControlPanel({
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Compass size={13} />
-            {isZh ? '八大地區快速聚焦' : '8 Japan Regions'}
+            {tr(lang, '八大地區快速聚焦', '8地方クイック移動', '8 Japan Regions')}
           </span>
           {openSec.regions ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
@@ -1106,9 +1316,12 @@ export default function LeftControlPanel({
         {openSec.regions && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5, marginTop: 8 }}>
             {JP_REGIONS.map((reg) => {
-              const label = isZh
-                ? reg.name_zh.replace('(關西)', '').replace('・', '')
-                : reg.name_en.split('/')[0].trim();
+              const label =
+                lang === 'ja'
+                  ? reg.name_ja.replace('地方', '').replace('・', '')
+                  : lang === 'en'
+                  ? reg.name_en.split('/')[0].split('&')[0].trim()
+                  : reg.name_zh.replace('(關西)', '').replace('・', '').trim();
               return (
                 <button
                   key={reg.id}
@@ -1139,10 +1352,10 @@ export default function LeftControlPanel({
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
             <Layers size={13} />
-            <span>{isZh ? '47 縣市分色指標 (24項)' : '47-Pref Choropleth (24)'}</span>
+            <span>{tr(lang, '47 縣市分色指標 (24項)', '47都道府県 色分け指標 (24種)', '47-Pref Choropleth (24)')}</span>
             {activeMetricMeta && (
               <span className="toggle-count-pill" style={{ background: '#dbeafe', color: '#1d4ed8' }}>
-                {isZh ? activeMetricMeta.label_zh : activeMetricMeta.label_en}
+                {pickMetricLabel(activeMetricMeta)}
               </span>
             )}
           </span>
@@ -1158,15 +1371,15 @@ export default function LeftControlPanel({
                 onClick={() => setActiveMetric('none')}
                 style={{ fontSize: 10.5, padding: '2px 8px' }}
               >
-                {isZh ? '🚫 無填色 (淨空底圖)' : '🚫 None (Clean Map)'}
+                {tr(lang, '🚫 無填色 (淨空底圖)', '🚫 色分けなし (クリア)', '🚫 None (Clean Map)')}
               </button>
             </div>
             <div className="segmented-control" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: 8 }}>
               {[
-                { id: 'realtime', zh: '實時', en: 'Live' },
-                { id: 'demographics', zh: '人口/櫻', en: 'Pop' },
-                { id: 'economy', zh: '經濟', en: 'Econ' },
-                { id: 'environment', zh: '氣候/防災', en: 'Infra' },
+                { id: 'realtime', zh: '實時', ja: 'ライブ', en: 'Live' },
+                { id: 'demographics', zh: '人口/櫻', ja: '人口・桜', en: 'Pop' },
+                { id: 'economy', zh: '經濟', ja: '経済', en: 'Econ' },
+                { id: 'environment', zh: '氣候/防災', ja: '気候・防災', en: 'Infra' },
               ].map((g) => (
                 <button
                   key={g.id}
@@ -1175,7 +1388,7 @@ export default function LeftControlPanel({
                   onClick={() => setMetricGroup(g.id)}
                   style={{ fontSize: 10.3 }}
                 >
-                  {isZh ? g.zh : g.en}
+                  {pickLocaleObj(g, lang)}
                 </button>
               ))}
             </div>
@@ -1187,7 +1400,7 @@ export default function LeftControlPanel({
                   className={`metric-btn ${activeMetric === m.key ? 'active' : ''}`}
                   onClick={() => setActiveMetric(activeMetric === m.key ? 'none' : m.key)}
                 >
-                  <span>{isZh ? m.label_zh : m.label_en}</span>
+                  <span>{pickMetricLabel(m)}</span>
                   {m.isLive && <span className="live-tag">LIVE</span>}
                 </button>
               ))}
@@ -1206,7 +1419,7 @@ export default function LeftControlPanel({
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <MapIcon size={13} />
-            {isZh ? '地圖底圖與測距工具' : 'Basemap & Measure Tool'}
+            {tr(lang, '地圖底圖與測距工具', '背景地図・距離測定ツール', 'Basemap & Measure Tool')}
           </span>
           {openSec.basemap ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
@@ -1222,7 +1435,7 @@ export default function LeftControlPanel({
                   onClick={() => setBasemap(b.id)}
                   style={{ justifyContent: 'center', fontSize: 11.2 }}
                 >
-                  {isZh ? b.zh : b.en}
+                  {pickLocaleObj(b, lang)}
                 </button>
               ))}
             </div>
@@ -1239,12 +1452,8 @@ export default function LeftControlPanel({
                 <Ruler size={14} />
                 <span>
                   {measureMode
-                    ? isZh
-                      ? '退出距離測量模式'
-                      : 'Exit Distance Ruler'
-                    : isZh
-                    ? '地圖距離測量工具 (Geo)'
-                    : 'Measure Distance on Map'}
+                    ? tr(lang, '退出距離測量模式', '距離測定を終了', 'Exit Distance Ruler')
+                    : tr(lang, '地圖距離測量工具 (Geo)', '地図で距離を測定 (Geo)', 'Measure Distance on Map')}
                 </span>
               </button>
             )}
@@ -1268,7 +1477,7 @@ export default function LeftControlPanel({
             }}
           >
             <History size={13} color="#0b5cab" />
-            <span>{isZh ? `版本歷程 (${APP_VERSION})` : `Changelog (${APP_VERSION})`}</span>
+            <span>{tr(lang, `版本歷程 (${APP_VERSION})`, `更新履歴 (${APP_VERSION})`, `Changelog (${APP_VERSION})`)}</span>
           </button>
           <button
             type="button"
@@ -1280,7 +1489,7 @@ export default function LeftControlPanel({
             }}
           >
             <BookOpen size={13} color="#0284c7" />
-            <span>{isZh ? '使用說明書' : 'User Guide'}</span>
+            <span>{tr(lang, '使用說明書', '操作ガイド', 'User Guide')}</span>
           </button>
         </div>
       )}

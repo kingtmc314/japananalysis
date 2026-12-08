@@ -11,6 +11,8 @@ import {
 } from '../data/jpTransitModesData';
 import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATIONS, URBAN_RAIL_LINES } from '../data/shinkansenData';
 import { getContrastTextColor, resolveOfficialLineColor } from '../utils/jpRailTimetable';
+import { jpSearchIncludes } from '../utils/jpSearch';
+import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 
 export default function RouteSearchDrawer({
   lang,
@@ -23,14 +25,14 @@ export default function RouteSearchDrawer({
   onOpenJourneyPlanner,
   onClose,
 }) {
-  const isZh = lang === 'zh';
+  const L = normalizeLang(lang);
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('all'); // 'all' | 'all_rail' | 'lrt_tram' | 'mono_other' | 'cable_ropeway' | 'shinkansen' | 'rail' | 'bus_air_sea' | 'expressway' | 'airport'
 
   const railAlerts = useMemo(() => cityLive?.railAlerts || [], [cityLive?.railAlerts]);
 
   const items = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     const out = [];
 
     ALL_SHINKANSEN_LINES.forEach((l) => {
@@ -38,11 +40,12 @@ export default function RouteSearchDrawer({
       out.push({
         id: `shk_${l.code}`,
         mode: 'shinkansen',
-        badge: '新幹線',
+        badge: tr(L, '新幹線', '新幹線', 'Shinkansen'),
         color: l.color,
         zh: l.zh,
+        ja: l.ja || l.zh,
         en: l.en,
-        sub: `${l.routeZh} · ${l.maxSpeedKmh}km/h · ${l.stationIds.length}站`,
+        sub: `${tr(L, l.routeZh, l.routeJa || zhToJaText(l.routeZh), l.en)} · ${l.maxSpeedKmh}km/h · ${l.stationIds.length}${tr(L, '站', '駅', ' stns')}`,
         alert: hasAlert,
         raw: l,
       });
@@ -52,11 +55,12 @@ export default function RouteSearchDrawer({
       out.push({
         id: `urb_${u.code}`,
         mode: 'rail',
-        badge: '都市/機場線',
+        badge: tr(L, '都市/機場線', '都市・空港線', 'Metro/Air'),
         color: u.color,
         zh: u.zh,
+        ja: u.ja || u.zh,
         en: u.en,
-        sub: u.en,
+        sub: L === 'en' ? u.en : u.ja || zhToJaText(u.zh),
         raw: u,
       });
     });
@@ -65,9 +69,10 @@ export default function RouteSearchDrawer({
       out.push({
         id: lx.id,
         mode: 'rail',
-        badge: 'JR 特急',
+        badge: tr(L, 'JR 特急', 'JR特急', 'JR Ltd Exp'),
         color: lx.color,
         zh: lx.zh,
+        ja: lx.ja || lx.zh,
         en: lx.en,
         sub: lx.en,
         raw: lx,
@@ -79,11 +84,12 @@ export default function RouteSearchDrawer({
         id: `hbus_${b.id}`,
         mode: 'bus_air_sea',
         subMode: 'highway_buses',
-        badge: '高速巴士',
+        badge: tr(L, '高速巴士', '高速バス', 'Express Bus'),
         color: b.color || '#ea580c',
         zh: b.zh,
+        ja: b.ja || b.zh,
         en: b.en,
-        sub: `${b.operator} · ${b.durationMin ? `${b.durationMin}分` : ''} · ¥${(b.fareJpy || 0).toLocaleString()}`,
+        sub: `${b.operator} · ${b.durationMin ? `${b.durationMin}${tr(L, '分', '分', 'm')}` : ''} · ¥${(b.fareJpy || 0).toLocaleString()}`,
         raw: b,
       });
     });
@@ -96,8 +102,9 @@ export default function RouteSearchDrawer({
         badge: `${f.fromIata}→${f.toIata}`,
         color: f.color || '#0284c7',
         zh: f.zh,
+        ja: f.ja || f.zh,
         en: f.en,
-        sub: `${f.airlines} · 每日${f.dailyFlights}班 · ¥${(f.fareJpy || 0).toLocaleString()}`,
+        sub: `${f.airlines} · ${tr(L, `每日${f.dailyFlights}班`, `1日${f.dailyFlights}便`, `${f.dailyFlights}/day`)} · ¥${(f.fareJpy || 0).toLocaleString()}`,
         raw: f,
       });
     });
@@ -107,11 +114,14 @@ export default function RouteSearchDrawer({
         id: `cw_${w.id}`,
         mode: 'bus_air_sea',
         subMode: 'city_water_transit',
-        badge: w.subMode === 'water_bus' ? '水上巴士' : '觀光巴士',
+        badge: w.subMode === 'water_bus'
+          ? tr(L, '水上巴士', '水上バス', 'Water Bus')
+          : tr(L, '觀光巴士', '観光バス', 'City Bus'),
         color: w.color || '#0d9488',
         zh: w.zh,
+        ja: w.ja || w.zh,
         en: w.en,
-        sub: `${w.operator} · ${w.durationMin ? `${w.durationMin}分` : ''} · ¥${(w.fareJpy || 0).toLocaleString()}`,
+        sub: `${w.operator} · ${w.durationMin ? `${w.durationMin}${tr(L, '分', '分', 'm')}` : ''} · ¥${(w.fareJpy || 0).toLocaleString()}`,
         raw: w,
       });
     });
@@ -123,8 +133,9 @@ export default function RouteSearchDrawer({
         badge: ex.routeCode,
         color: '#0d9488',
         zh: ex.zh,
+        ja: ex.ja || ex.zh,
         en: ex.en,
-        sub: `${ex.connectsZh} · ${ex.lengthKm}km`,
+        sub: `${tr(L, ex.connectsZh, ex.connectsJa || zhToJaText(ex.connectsZh), ex.connectsEn || ex.en)} · ${ex.lengthKm}km`,
         raw: ex,
       });
     });
@@ -134,9 +145,10 @@ export default function RouteSearchDrawer({
         id: `fer_${f.id}`,
         mode: 'bus_air_sea',
         subMode: 'ferries',
-        badge: '渡輪',
+        badge: tr(L, '渡輪', 'フェリー', 'Ferry'),
         color: '#0284c7',
         zh: f.zh,
+        ja: f.ja || f.zh,
         en: f.en,
         sub: `${f.operator} · ${f.duration} · ¥${f.fareJpy.toLocaleString()}`,
         raw: f,
@@ -150,8 +162,9 @@ export default function RouteSearchDrawer({
         badge: ap.iata,
         color: '#0369a1',
         zh: `${ap.zh} (${ap.iata})`,
+        ja: `${ap.ja || ap.zh} (${ap.iata})`,
         en: `${ap.en} (${ap.iata})`,
-        sub: ap.railZh,
+        sub: tr(L, ap.railZh, ap.railJa || zhToJaText(ap.railZh), ap.railEn || ap.railZh),
         raw: ap,
       });
     });
@@ -174,8 +187,9 @@ export default function RouteSearchDrawer({
           badge: ln.o?.replace(/(旅客鉄道|電気鉄道|電鉄|鉄道)$/, '') || ln.c,
           color: resolveOfficialLineColor(ln.n, ln.col, ln.c),
           zh: ln.n,
+          ja: ln.n,
           en: `${ln.n} (${ln.o})`,
-          sub: `${ln.o} · ${ln.st}站 · ${ln.km}km`,
+          sub: `${ln.o} · ${ln.st}${tr(L, '站', '駅', ' stns')} · ${ln.km}km`,
           alias: ln.alias || '',
           raw: ln,
         });
@@ -189,9 +203,9 @@ export default function RouteSearchDrawer({
         return false;
       }
       if (!q) return true;
-      return `${it.zh} ${it.en} ${it.sub} ${it.badge} ${it.alias || ''}`.toLowerCase().includes(q);
+      return jpSearchIncludes(`${it.zh} ${it.ja || ''} ${it.en} ${it.sub} ${it.badge} ${it.alias || ''}`, q);
     });
-  }, [query, mode, railAlerts, allRailwaysData]);
+  }, [query, mode, railAlerts, allRailwaysData, L]);
 
   const handleSelectItem = (it) => {
     if (it.mode === 'shinkansen') {
@@ -224,7 +238,17 @@ export default function RouteSearchDrawer({
           : 'all_railways';
       onFocusRouteLine?.({ segments: it.raw.s, color: it.color, layerKey, lineName: it.raw.n, lineObj: it.raw });
     } else if (it.mode === 'expressway') {
-      onFocusPoi?.({ ...it.raw, category: 'expressways' }, 'expressways');
+      const pts = it.raw.coords || [];
+      const mid = pts[Math.floor(pts.length / 2)] || [];
+      onFocusPoi?.(
+        {
+          ...it.raw,
+          category: 'expressways',
+          lat: Number.isFinite(it.raw.lat) ? it.raw.lat : mid[0],
+          lng: Number.isFinite(it.raw.lng) ? it.raw.lng : mid[1],
+        },
+        'expressways'
+      );
     } else if (it.mode === 'bus_air_sea') {
       if (it.subMode === 'domestic_flights') {
         const arc = buildGeodesicArc(it.raw.fromCoords, it.raw.toCoords, 24);
@@ -253,7 +277,12 @@ export default function RouteSearchDrawer({
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0b5cab', fontWeight: 700 }}>
             <Search size={13} />
-            {isZh ? '全日本交通路線總搜尋 (全鐵路/輕軌/單軌/巴士/渡輪/空港)' : 'Search All Japan Transit Corridors'}
+            {tr(
+              L,
+              '全日本交通路線總搜尋 (全鐵路/輕軌/單軌/巴士/渡輪/空港)',
+              '日本全国交通路線検索 (全鉄道・LRT・バス・フェリー・空港)',
+              'Search All Japan Transit Corridors'
+            )}
           </span>
           <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
             <X size={14} />
@@ -261,9 +290,12 @@ export default function RouteSearchDrawer({
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 16 }}>
-          {isZh
-            ? `🔍 ${allRailwaysData?.lines?.length ? `全日本 ${allRailwaysData.lines.length + 173} 條` : '全日本'}鐵路・輕軌・海陸空檢索`
-            : `🔍 Japan ${allRailwaysData?.lines?.length ? `${allRailwaysData.lines.length + 173} ` : ''}Rail & Corridor Search`}
+          {tr(
+            L,
+            `🔍 ${allRailwaysData?.lines?.length ? `全日本 ${allRailwaysData.lines.length + 173} 條` : '全日本'}鐵路・輕軌・海陸空檢索`,
+            `🔍 ${allRailwaysData?.lines?.length ? `全国 ${allRailwaysData.lines.length + 173} 路線` : '全国'}鉄道・LRT・バス・空路検索`,
+            `🔍 Japan ${allRailwaysData?.lines?.length ? `${allRailwaysData.lines.length + 173} ` : ''}Rail & Corridor Search`
+          )}
         </h2>
 
         <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
@@ -274,26 +306,31 @@ export default function RouteSearchDrawer({
               className="search-input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={isZh ? '搜尋山手線、札幌市電、リニモ、江ノ電、嵐電、東名高速…' : 'Search Yamanote, Linimo, Enoden, E1, HND…'}
+              placeholder={tr(
+                L,
+                '搜尋山手線、札幌市電、リニモ、江ノ電、嵐電、東名高速…',
+                '山手線・札幌市電・リニモ・江ノ電・嵐電・東名高速を検索…',
+                'Search Yamanote, Linimo, Enoden, E1, HND…'
+              )}
             />
           </div>
           <button type="button" className="btn btn-primary btn-sm" onClick={onOpenJourneyPlanner}>
-            <Compass size={12} /> {isZh ? '算車程' : 'Plan'}
+            <Compass size={12} /> {tr(L, '算車程', '乗換検索', 'Plan')}
           </button>
         </div>
 
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 7 }}>
           {[
-            { id: 'all', zh: '全部', en: 'All' },
-            { id: 'all_rail', zh: `全部鐵路(${allRailwaysData?.lines?.length || '全線'})`, en: `All Rail (${allRailwaysData?.lines?.length || 'All'})` },
-            { id: 'lrt_tram', zh: '🚊 輕軌/市電', en: 'LRT/Tram' },
-            { id: 'mono_other', zh: '🚝 單軌/AGT', en: 'Monorail/AGT' },
-            { id: 'cable_ropeway', zh: '🚡 纜車', en: 'Cableway' },
-            { id: 'shinkansen', zh: '新幹線(10)', en: 'Shinkansen' },
-            { id: 'rail', zh: '特急/環線(15)', en: 'Express/Metro' },
-            { id: 'bus_air_sea', zh: '🚌 巴士/船/機', en: 'Bus/Sea/Air' },
-            { id: 'expressway', zh: '高速/橋隧(55)', en: 'Expressways' },
-            { id: 'airport', zh: '空港(45)', en: 'Airports' },
+            { id: 'all', zh: '全部', ja: 'すべて', en: 'All' },
+            { id: 'all_rail', zh: `全部鐵路(${allRailwaysData?.lines?.length || '全線'})`, ja: `全鉄道(${allRailwaysData?.lines?.length || '全線'})`, en: `All Rail (${allRailwaysData?.lines?.length || 'All'})` },
+            { id: 'lrt_tram', zh: '🚊 輕軌/市電', ja: '🚊 LRT・市電', en: 'LRT/Tram' },
+            { id: 'mono_other', zh: '🚝 單軌/AGT', ja: '🚝 モノレール', en: 'Monorail/AGT' },
+            { id: 'cable_ropeway', zh: '🚡 纜車', ja: '🚡 ケーブル・ロープウェイ', en: 'Cableway' },
+            { id: 'shinkansen', zh: '新幹線(10)', ja: '新幹線(10)', en: 'Shinkansen' },
+            { id: 'rail', zh: '特急/環線(15)', ja: '特急・環状線(15)', en: 'Express/Metro' },
+            { id: 'bus_air_sea', zh: '🚌 巴士/船/機', ja: '🚌 バス・船・空路', en: 'Bus/Sea/Air' },
+            { id: 'expressway', zh: '高速/橋隧(55)', ja: '高速道路・橋(55)', en: 'Expressways' },
+            { id: 'airport', zh: '空港(45)', ja: '空港(45)', en: 'Airports' },
           ].map((m) => (
             <button
               key={m.id}
@@ -302,13 +339,18 @@ export default function RouteSearchDrawer({
               onClick={() => setMode(m.id)}
               style={{ fontSize: 10.3, padding: '2px 7px' }}
             >
-              {isZh ? m.zh : m.en}
+              {tr(L, m.zh, m.ja, m.en)}
             </button>
           ))}
         </div>
         {items.length > 80 && (
           <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 6 }}>
-            {isZh ? `符合 ${items.length} 條路線，顯示前 80 條（可輸入關鍵字縮小範圍）` : `${items.length} matches, showing first 80`}
+            {tr(
+              L,
+              `符合 ${items.length} 條路線，顯示前 80 條（可輸入關鍵字縮小範圍）`,
+              `${items.length}件一致・上位80件を表示（検索語で絞り込み可）`,
+              `${items.length} matches, showing first 80`
+            )}
           </div>
         )}
       </div>
@@ -332,12 +374,12 @@ export default function RouteSearchDrawer({
                 </span>
                 {it.alert && (
                   <span style={{ background: '#fef2f2', color: '#dc2626', fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999 }}>
-                    <AlertTriangle size={10} style={{ verticalAlign: 'middle' }} /> Yahoo延誤注意
+                    <AlertTriangle size={10} style={{ verticalAlign: 'middle' }} /> {tr(L, 'Yahoo延誤注意', 'Yahoo!遅延注意', 'Yahoo! Delay')}
                   </span>
                 )}
               </div>
               <div style={{ fontSize: 12.8, fontWeight: 700, color: '#0f172a', marginTop: 4 }}>
-                {isZh ? it.zh : it.en}
+                {pickName(it, L)}
               </div>
               <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{it.sub}</div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 5 }}>
@@ -353,7 +395,7 @@ export default function RouteSearchDrawer({
                   ) : (
                     <MapPin size={10} />
                   )}
-                  <span>{isZh ? '地圖顯示' : 'Show on Map'}</span>
+                  <span>{tr(L, '地圖顯示', '地図に表示', 'Show on Map')}</span>
                 </button>
               </div>
             </div>

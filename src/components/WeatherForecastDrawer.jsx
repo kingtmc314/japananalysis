@@ -3,6 +3,8 @@ import { CloudRain, CloudSun, Flame, MapPin, RefreshCw, Snowflake, Wind, X } fro
 import { JP_PREFECTURES, PREF_BY_ID } from '../data/jpData';
 import { fetchPrefectureForecast, wmoCodeLabel } from '../services/jpRealtimeApi';
 import { getAqiBadgeStyle } from '../utils/metrics';
+import { normalizeLang, tr } from '../utils/i18n';
+import { formatIsoToJst } from '../utils/jpRailTimetable';
 
 export default function WeatherForecastDrawer({
   lang,
@@ -13,7 +15,7 @@ export default function WeatherForecastDrawer({
   onFocusPoi,
   onClose,
 }) {
-  const isZh = lang === 'zh';
+  const L = normalizeLang(lang);
   const [tab, setTab] = useState('forecast'); // 'forecast' | 'extremes' | 'warnings'
   const [selectedPrefId, setSelectedPrefId] = useState(13);
   const [forecast, setForecast] = useState(null);
@@ -39,6 +41,9 @@ export default function WeatherForecastDrawer({
   const aqiPref = liveData?.aqiByPref?.[selectedPrefId];
   const aqiBadge = getAqiBadgeStyle(aqiPref?.usAqi);
   const extremes = liveData?.amedas?.extremes || {};
+  const amedasTimeJst = liveData?.status?.amedasTime
+    ? formatIsoToJst(liveData.status.amedasTime, { withDate: false })
+    : '';
 
   const warningsList = Object.values(liveData?.warningsByPref || {})
     .filter((w) => (w.special?.length || 0) + (w.warnings?.length || 0) > 0)
@@ -51,10 +56,11 @@ export default function WeatherForecastDrawer({
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0284c7', fontWeight: 700 }}>
             <CloudSun size={13} />
-            {isZh ? '日本氣象廳 JMA · AMeDAS 實況 & 7 日預報' : 'JMA AMeDAS & 7-Day Forecast'}
+            {tr(L, '日本氣象廳 JMA · AMeDAS 實況 & 7 日預報', '気象庁 JMA・アメダス実況＆週間予報', 'JMA AMeDAS & 7-Day Forecast')}
+            {amedasTimeJst && <span className="num" style={{ fontSize: 10, opacity: 0.85 }}>({amedasTimeJst})</span>}
           </span>
           <div style={{ display: 'flex', gap: 4 }}>
-            <button type="button" className="btn btn-sm" onClick={onRefreshWeather} style={{ padding: '2px 6px' }} title="Refresh">
+            <button type="button" className="btn btn-sm" onClick={onRefreshWeather} style={{ padding: '2px 6px' }} title={tr(L, '重新整理', '更新', 'Refresh')}>
               <RefreshCw size={12} />
             </button>
             <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
@@ -64,14 +70,14 @@ export default function WeatherForecastDrawer({
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 16 }}>
-          {isZh ? '🌦️ 日本實時氣象、雷達與一週預報' : '🌦️ Japan Weather, Radar & Forecast'}
+          {tr(L, '🌦️ 日本實時氣象、雷達與一週預報', '🌦️ 日本の天気実況・レーダー・週間予報', '🌦️ Japan Weather, Radar & Forecast')}
         </h2>
 
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
           {[
-            { id: 'forecast', zh: '47縣7日預報', en: '7-Day Forecast' },
-            { id: 'extremes', zh: '全國極值榜', en: 'Extremes' },
-            { id: 'warnings', zh: `警報一覽 (${warningsList.length})`, en: `Warnings (${warningsList.length})` },
+            { id: 'forecast', zh: '47縣7日預報', ja: '47都道府県7日予報', en: '7-Day Forecast' },
+            { id: 'extremes', zh: '全國極值榜', ja: '全国極値ランキング', en: 'Extremes' },
+            { id: 'warnings', zh: `警報一覽 (${warningsList.length})`, ja: `警報一覧 (${warningsList.length})`, en: `Warnings (${warningsList.length})` },
           ].map((t) => (
             <button
               key={t.id}
@@ -80,7 +86,7 @@ export default function WeatherForecastDrawer({
               onClick={() => setTab(t.id)}
               style={{ fontSize: 10.8, padding: '2px 8px' }}
             >
-              {isZh ? t.zh : t.en}
+              {tr(L, t.zh, t.ja, t.en)}
             </button>
           ))}
           <button
@@ -93,7 +99,10 @@ export default function WeatherForecastDrawer({
               padding: '2px 8px',
             }}
           >
-            <CloudRain size={10} /> {overlays?.rain_radar ? (isZh ? '雷達 ON' : 'Radar ON') : (isZh ? '開降水雷達' : 'Rain Radar')}
+            <CloudRain size={10} />{' '}
+            {overlays?.rain_radar
+              ? tr(L, '雷達 ON', 'レーダー ON', 'Radar ON')
+              : tr(L, '開降水雷達', '降水レーダー', 'Rain Radar')}
           </button>
         </div>
       </div>
@@ -110,7 +119,12 @@ export default function WeatherForecastDrawer({
               >
                 {JP_PREFECTURES.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.code} {isZh ? `${p.name_zh}（${p.capital_zh}）` : `${p.name_en} (${p.capital_en})`}
+                    {p.code}{' '}
+                    {L === 'en'
+                      ? `${p.name_en} (${p.capital_en})`
+                      : L === 'ja'
+                      ? `${p.name_ja || p.name_zh}（${p.capital_ja || p.capital_zh}）`
+                      : `${p.name_zh}（${p.capital_zh}）`}
                   </option>
                 ))}
               </select>
@@ -119,24 +133,29 @@ export default function WeatherForecastDrawer({
             {/* Live AMeDAS + AQI snapshot card */}
             <div className="stat-grid">
               <div className="stat-card">
-                <div className="stat-card-label">{isZh ? '實時氣溫 (AMeDAS)' : 'Live Temp'}</div>
+                <div className="stat-card-label">{tr(L, '實時氣溫 (AMeDAS)', '現在の気温 (AMeDAS)', 'Live Temp')}</div>
                 <div className="stat-card-val num">
                   {amedasPref?.temp != null ? `${amedasPref.temp.toFixed(1)}°C` : '—'}
                 </div>
-                <div className="stat-card-meta">{amedasPref?.kjName || pref.capital_zh}</div>
+                <div className="stat-card-meta">
+                  {amedasPref?.kjName || (L === 'ja' ? pref.capital_ja || pref.capital_zh : pref.capital_zh)}
+                  {amedasTimeJst ? ` · ${amedasTimeJst}` : ''}
+                </div>
               </div>
               <div className="stat-card">
-                <div className="stat-card-label">{isZh ? '1h雨量 / 風速' : 'Rain 1h / Wind'}</div>
+                <div className="stat-card-label">{tr(L, '1h雨量 / 風速', '1時間降水量・風速', 'Rain 1h / Wind')}</div>
                 <div className="stat-card-val num" style={{ fontSize: 14 }}>
                   {amedasPref?.rain1h != null ? `${amedasPref.rain1h.toFixed(1)}mm` : '0mm'} ·{' '}
                   {amedasPref?.wind != null ? `${amedasPref.wind.toFixed(1)}m/s` : '—'}
                 </div>
                 <div className="stat-card-meta">
-                  {amedasPref?.snow != null && amedasPref.snow > 0 ? `積雪 ${amedasPref.snow}cm` : 'AMeDAS LIVE'}
+                  {amedasPref?.snow != null && amedasPref.snow > 0
+                    ? `${tr(L, '積雪', '積雪', 'Snow')} ${amedasPref.snow}cm`
+                    : amedasTimeJst || 'AMeDAS LIVE'}
                 </div>
               </div>
               <div className="stat-card">
-                <div className="stat-card-label">{isZh ? '空氣質素 (AQI / PM2.5)' : 'Air Quality'}</div>
+                <div className="stat-card-label">{tr(L, '空氣質素 (AQI / PM2.5)', '大気質 (AQI / PM2.5)', 'Air Quality')}</div>
                 <div className="stat-card-val num" style={{ fontSize: 14 }}>
                   <span style={{ background: aqiBadge.bg, color: aqiBadge.color, padding: '1px 6px', borderRadius: 6, fontSize: 12 }}>
                     {aqiBadge.label}
@@ -147,9 +166,9 @@ export default function WeatherForecastDrawer({
                 </div>
               </div>
               <div className="stat-card">
-                <div className="stat-card-label">{isZh ? 'JMA 預報摘要' : 'JMA Outlook'}</div>
+                <div className="stat-card-label">{tr(L, 'JMA 預報摘要', '気象庁概況', 'JMA Outlook')}</div>
                 <div style={{ fontSize: 11.5, fontWeight: 600, color: '#0f172a', marginTop: 2 }}>
-                  {forecast?.jmaHeadline || (loadingFc ? '載入中…' : `${pref.capital_zh} 氣象台`)}
+                  {forecast?.jmaHeadline || (loadingFc ? tr(L, '載入中…', '読込中…', 'Loading…') : `${pref.capital_zh} ${tr(L, '氣象台', '気象台', 'Obs')}`)}
                 </div>
               </div>
             </div>
@@ -157,7 +176,7 @@ export default function WeatherForecastDrawer({
             {/* 7-day forecast grid */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {(forecast?.daily || []).map((day, idx) => {
-                const wm = wmoCodeLabel(day.weatherCode, isZh);
+                const wm = wmoCodeLabel(day.weatherCode, L !== 'en');
                 return (
                   <div
                     key={day.date}
@@ -168,7 +187,7 @@ export default function WeatherForecastDrawer({
                       <span style={{ fontSize: 18 }}>{wm.icon}</span>
                       <div>
                         <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
-                          {idx === 0 ? (isZh ? '今日' : 'Today') : day.date.slice(5)} · {isZh ? wm.zh : wm.en}
+                          {idx === 0 ? tr(L, '今日', '今日', 'Today') : day.date.slice(5)} · {tr(L, wm.zh, wm.ja || wm.zh, wm.en)}
                         </div>
                         <div className="num" style={{ fontSize: 10.5, color: '#64748b' }}>
                           💧 {day.popMax ?? 0}% · 💨 {day.windMax != null ? `${Math.round(day.windMax)} km/h` : '—'}
@@ -190,19 +209,19 @@ export default function WeatherForecastDrawer({
         {tab === 'extremes' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[
-              { titleZh: '🔥 全國最高溫 Top 5', titleEn: '🔥 Hottest Stations', list: extremes.hottest, val: (s) => `${s.temp?.toFixed(1)}°C`, icon: Flame, color: '#dc2626' },
-              { titleZh: '❄️ 全國最低溫 Top 5', titleEn: '❄️ Coldest Stations', list: extremes.coldest, val: (s) => `${s.temp?.toFixed(1)}°C`, icon: Snowflake, color: '#0284c7' },
-              { titleZh: '🌧️ 全國1小時強降雨 Top 5', titleEn: '🌧️ Wettest (1h)', list: extremes.wettest, val: (s) => `${s.rain1h?.toFixed(1)} mm`, icon: CloudRain, color: '#1d4ed8' },
-              { titleZh: '⛄ 全國積雪深度 Top 5', titleEn: '⛄ Deepest Snow', list: extremes.snowiest, val: (s) => `${Math.round(s.snow)} cm`, icon: Snowflake, color: '#4f46e5' },
-              { titleZh: '💨 全國強風觀測 Top 5', titleEn: '💨 Windiest Stations', list: extremes.windiest, val: (s) => `${s.wind?.toFixed(1)} m/s`, icon: Wind, color: '#0d9488' },
+              { titleZh: '🔥 全國最高溫 Top 5', titleJa: '🔥 全国最高気温 Top 5', titleEn: '🔥 Hottest Stations', list: extremes.hottest, val: (s) => `${s.temp?.toFixed(1)}°C`, color: '#dc2626' },
+              { titleZh: '❄️ 全國最低溫 Top 5', titleJa: '❄️ 全国最低気温 Top 5', titleEn: '❄️ Coldest Stations', list: extremes.coldest, val: (s) => `${s.temp?.toFixed(1)}°C`, color: '#0284c7' },
+              { titleZh: '🌧️ 全國1小時強降雨 Top 5', titleJa: '🌧️ 1時間降水量 Top 5', titleEn: '🌧️ Wettest (1h)', list: extremes.wettest, val: (s) => `${s.rain1h?.toFixed(1)} mm`, color: '#1d4ed8' },
+              { titleZh: '⛄ 全國積雪深度 Top 5', titleJa: '⛄ 積雪深 Top 5', titleEn: '⛄ Deepest Snow', list: extremes.snowiest, val: (s) => `${Math.round(s.snow)} cm`, color: '#4f46e5' },
+              { titleZh: '💨 全國強風觀測 Top 5', titleJa: '💨 最大風速 Top 5', titleEn: '💨 Windiest Stations', list: extremes.windiest, val: (s) => `${s.wind?.toFixed(1)} m/s`, color: '#0d9488' },
             ].map((grp) => (
               <div key={grp.titleZh} className="stat-card" style={{ padding: '9px 10px' }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: grp.color, marginBottom: 6 }}>
-                  {isZh ? grp.titleZh : grp.titleEn}
+                  {tr(L, grp.titleZh, grp.titleJa, grp.titleEn)}
                 </div>
                 {!grp.list?.length ? (
                   <div style={{ fontSize: 11, color: '#64748b' }}>
-                    {isZh ? '目前無顯著降雨 / 積雪紀錄' : 'No significant readings at this hour'}
+                    {tr(L, '目前無顯著降雨 / 積雪紀錄', '現在、特筆すべき観測記録はありません', 'No significant readings at this hour')}
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -235,7 +254,7 @@ export default function WeatherForecastDrawer({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
             {warningsList.length === 0 ? (
               <div className="stat-card" style={{ textAlign: 'center', fontSize: 12, color: '#15803d' }}>
-                ✅ {isZh ? '目前全國無特別警報或警報級氣象威脅' : 'All 47 prefectures free of severe warnings'}
+                ✅ {tr(L, '目前全國無特別警報或警報級氣象威脅', '現在、全国で特別警報・警報は発表されていません', 'All 47 prefectures free of severe warnings')}
               </div>
             ) : (
               warningsList.map((w) => {
@@ -243,16 +262,18 @@ export default function WeatherForecastDrawer({
                 if (!p) return null;
                 return (
                   <div key={w.prefId} className="stat-card" style={{ padding: '8px 10px' }}>
-                    <div style={{ fontSize: 13, fontWeight: 700 }}>{isZh ? p.name_zh : p.name_en}</div>
+                    <div style={{ fontSize: 13, fontWeight: 700 }}>
+                      {L === 'en' ? p.name_en : L === 'ja' ? p.name_ja || p.name_zh : p.name_zh}
+                    </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
                       {w.special.map((s) => (
                         <span key={s.code} style={{ background: '#7f1d1d', color: '#fff', fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 4 }}>
-                          {s.label}
+                          {L === 'en' ? s.en || s.label : s.label}
                         </span>
                       ))}
                       {w.warnings.map((s) => (
                         <span key={s.code} style={{ background: '#fef2f2', color: '#dc2626', fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 4 }}>
-                          {s.label}
+                          {L === 'en' ? s.en || s.label : s.label}
                         </span>
                       ))}
                     </div>

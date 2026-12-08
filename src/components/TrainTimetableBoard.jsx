@@ -2,8 +2,11 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight, Clock, Layers, MapPin } from 'lucide-react';
 import { haversineKm } from '../utils/metrics';
 import { getContrastTextColor } from '../utils/jpRailTimetable';
+import { normalizeLang, tr } from '../utils/i18n';
+import TrainRunDetailCard from './TrainRunDetailCard';
 
 export function LineRouteDiagram({
+  lang,
   isZh,
   lineName,
   lineColor = '#0b5cab',
@@ -12,11 +15,18 @@ export function LineRouteDiagram({
   onJumpToStation,
   onHighlightFullLine,
 }) {
+  const L = normalizeLang(lang ?? isZh);
   if (!orderedStations?.length || orderedStations.length < 2) return null;
 
   const curSt = currentIdx >= 0 && currentIdx < orderedStations.length ? orderedStations[currentIdx] : null;
   const prevSt = currentIdx > 0 ? orderedStations[currentIdx - 1] : null;
   const nextSt = currentIdx >= 0 && currentIdx < orderedStations.length - 1 ? orderedStations[currentIdx + 1] : null;
+
+  const fmtStName = (st) => {
+    if (!st) return '';
+    if (L === 'en' && st.nameEn) return st.nameEn;
+    return st.name.endsWith('駅') ? st.name : `${st.name}駅`;
+  };
 
   return (
     <div className="stat-card" style={{ marginBottom: 10 }}>
@@ -24,9 +34,12 @@ export function LineRouteDiagram({
         <div className="stat-card-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <span className="tt-tab-dot" style={{ background: lineColor || '#0b5cab' }} />
           <span>
-            {isZh
-              ? `詳細路線 · ${lineName} (${orderedStations.length} 站)`
-              : `Full Route · ${lineName} (${orderedStations.length} stns)`}
+            {tr(
+              L,
+              `詳細路線 · ${lineName} (${orderedStations.length} 站)`,
+              `路線詳細 · ${lineName} (${orderedStations.length}駅)`,
+              `Full Route · ${lineName} (${orderedStations.length} stns)`
+            )}
           </span>
         </div>
         {onHighlightFullLine && (
@@ -37,7 +50,7 @@ export function LineRouteDiagram({
             onClick={onHighlightFullLine}
           >
             <MapPin size={10} style={{ marginRight: 2, verticalAlign: 'middle' }} />
-            {isZh ? '高亮全線' : 'Show Line'}
+            {tr(L, '高亮全線', '全線表示', 'Show Line')}
           </button>
         )}
       </div>
@@ -51,7 +64,7 @@ export function LineRouteDiagram({
               style={{ fontSize: 10.8 }}
               onClick={() => onJumpToStation?.(prevSt)}
             >
-              ‹ {prevSt.name}
+              ‹ {fmtStName(prevSt)}
             </button>
           ) : (
             <span />
@@ -63,7 +76,7 @@ export function LineRouteDiagram({
               style={{ fontSize: 10.8 }}
               onClick={() => onJumpToStation?.(nextSt)}
             >
-              {nextSt.name} ›
+              {fmtStName(nextSt)} ›
             </button>
           )}
         </div>
@@ -97,20 +110,20 @@ export function LineRouteDiagram({
                       <span className="num" style={{ fontSize: 10, color: '#64748b', marginRight: 4 }}>
                         {String(idx + 1).padStart(2, '0')}
                       </span>
-                      <span>{st.name.endsWith('駅') ? st.name : `${st.name}駅`}</span>
+                      <span>{fmtStName(st)}</span>
                       {isCur && (
-                        <span className="tt-cur-pill">{isZh ? '目前位置' : 'Current'}</span>
+                        <span className="tt-cur-pill">{tr(L, '目前位置', '現在駅', 'Current')}</span>
                       )}
                       {!isCur && idx === 0 && (
-                        <span className="tt-term-pill">{isZh ? '起點' : 'Origin'}</span>
+                        <span className="tt-term-pill">{tr(L, '起點', '始発', 'Origin')}</span>
                       )}
                       {!isCur && idx === orderedStations.length - 1 && (
-                        <span className="tt-term-pill">{isZh ? '終點' : 'End'}</span>
+                        <span className="tt-term-pill">{tr(L, '終點', '終着', 'End')}</span>
                       )}
                     </span>
                     {(st.xfer || xferLines.length > 0) && (
                       <span className="tt-stop-sub">
-                        {st.xfer || `${isZh ? '轉乘' : 'Xfer'}: ${xferLines.join('・')}`}
+                        {st.xfer || `${tr(L, '轉乘', '乗換', 'Xfer')}: ${xferLines.join('・')}`}
                       </span>
                     )}
                   </span>
@@ -127,7 +140,8 @@ export function LineRouteDiagram({
   );
 }
 
-function formatDirAndDest(dep, isZh) {
+function formatDirAndDest(dep, lang) {
+  const L = normalizeLang(lang);
   const baseDest = dep.destination || '';
   const through = dep.throughDest || '';
   const dest = through
@@ -137,15 +151,17 @@ function formatDirAndDest(dep, isZh) {
     : baseDest;
   const dirZh = dep.directionLabelZh || '';
   const dirEn = dep.directionLabelEn || '';
-  if (!isZh) {
+  if (L === 'en') {
     if (dest && dirEn && !dirEn.toLowerCase().includes(dest.toLowerCase())) {
       return `For ${dest} (${dirEn})`;
     }
     return dest ? `For ${dest}` : dirEn || 'Bound';
   }
   const destTerm = dest
-    ? /(方面|方向|外回り|内回り|）|\)|直通|行)$/.test(dest)
+    ? /(方面|方向|外回り|内回り|）|\)|直通|行|行き)$/.test(dest)
       ? dest
+      : L === 'ja'
+      ? `${dest}行`
       : `${dest}行`
     : '';
   const compactDir = dirZh.replace(/^往\s*/, '').replace(/\s*方面$/, '方向');
@@ -162,8 +178,11 @@ function formatDirAndDest(dep, isZh) {
 }
 
 export default function TrainTimetableBoard({
+  lang,
   isZh,
+  stationName = '',
   titleZh = '即時發車時刻表',
+  titleJa = 'リアルタイム発車時刻表',
   titleEn = 'Live Departure Board',
   jst,
   lines = [],
@@ -177,24 +196,24 @@ export default function TrainTimetableBoard({
   resetKey,
   onJumpToStation,
   onHighlightTrainOnMap,
+  onCollapseToMap,
+  onCloseDrawer,
   showLineTabs = true,
   formatLineTab,
   children,
 }) {
+  const L = normalizeLang(lang ?? isZh);
   const [allViewMode, setAllViewMode] = useState('time'); // 'time' | 'grouped' | 'direction'
   const [dirFilterSel, setDirFilterSel] = useState({ key: resetKey, dirKey: 'ALL' });
   const [singleAllDirsSel, setSingleAllDirsSel] = useState({ key: resetKey, active: false });
   const [onlySpecialSel, setOnlySpecialSel] = useState({ key: resetKey, active: false });
   const [expandedSel, setExpandedSel] = useState({ key: resetKey, rowKey: null });
-  const [showPass, setShowPass] = useState(true);
-  const [beforeSel, setBeforeSel] = useState({ key: resetKey, rowKey: null });
 
   const activeDirFilter = dirFilterSel.key === resetKey ? dirFilterSel.dirKey : 'ALL';
   const singleAllDirs = singleAllDirsSel.key === resetKey ? singleAllDirsSel.active : false;
   const onlySpecial = onlySpecialSel.key === resetKey ? onlySpecialSel.active : false;
   const isSpecialDep = (d) => Boolean(d?.isSpecial || d?.isShortTurn || d?.throughDest || d?.specialTag);
   const expandedRowKey = expandedSel.key === resetKey ? expandedSel.rowKey : null;
-  const showBeforeRowKey = beforeSel.key === resetKey ? beforeSel.rowKey : null;
 
   const inAllMode = Boolean((isAllSelected || !activeLine) && lines.length >= 2);
   if (!inAllMode && !activeLine) return null;
@@ -209,48 +228,84 @@ export default function TrainTimetableBoard({
     const isDel = alertStatus === 'delayed';
 
     const etaLabel = dep.isNextDay
-      ? isZh
-        ? '明首班'
-        : 'Next day'
+      ? tr(L, '明首班', '翌始発', 'Next day')
       : isSusp
-      ? isZh
-        ? '停駛注意'
-        : 'Check'
+      ? tr(L, '停駛注意', '見合わせ', 'Check')
       : isDel
-      ? isZh
-        ? '可能延誤'
-        : 'Delayed'
+      ? tr(L, '可能延誤', '遅延あり', 'Delayed')
       : dep.waitMin <= 1
-      ? isZh
-        ? '即將進站'
-        : 'Due'
-      : isZh
+      ? tr(L, '即將進站', 'まもなく', 'Due')
+      : L === 'en'
+      ? `${dep.waitMin}m`
+      : L === 'ja'
       ? `${dep.waitMin}分後`
-      : `${dep.waitMin}m`;
+      : `${dep.waitMin}分後`;
 
     const svcColor = dep.serviceColor || lineColor;
     const svcText = getContrastTextColor(svcColor);
-    const platDisplay = isZh
-      ? String(dep.platform || '').includes('番線')
-        ? dep.platform
-        : `${dep.platform}番線`
-      : `P${String(dep.platform || '').replace(/番線$/, '')}`;
-    const dirDestLabel = formatDirAndDest(dep, isZh);
+    const platRaw = String(dep.platform || '').replace(/番線$/, '');
+    const platDisplay = L === 'en' ? `P${platRaw}` : `${platRaw}番線`;
+    const dirDestLabel = formatDirAndDest(dep, L);
 
     const hasRoute = Boolean(dep.route?.stops?.length >= 2);
     const isExpanded = hasRoute && expandedRowKey === rowKey;
-    const showBefore = showBeforeRowKey === rowKey;
     const route = dep.route;
-    const lastRouteStop = route?.stops?.[route.stops.length - 1] || null;
-    const visibleStops = route
-      ? route.stops.filter((s) => {
-          if (s.relPos === 'before' && !showBefore) return false;
-          if (!showPass && !s.isStop && !s.isCurrent && s !== lastRouteStop) return false;
-          return true;
-        })
-      : [];
-
     const ownLineName = dep.lineName || resolvedLine.lineName || '';
+
+    const totStopCount = route ? (route.totalStopCount ?? route.afterStopCount) : 0;
+    const totRunMin = route ? (route.totalRunMin ?? route.totalAfterMin) : 0;
+
+    let detailProps = null;
+    if (isExpanded && route) {
+      const rStops = route.stops;
+      const firstStop = rStops[0];
+      const lastStop = rStops[rStops.length - 1];
+      const curIdx = rStops.findIndex((s) => s.isCurrent);
+      let lastPrevStopIdx = -1;
+      for (let i = curIdx - 1; i >= 0; i--) {
+        if (rStops[i].isStop !== false) {
+          lastPrevStopIdx = i;
+          break;
+        }
+      }
+      const mappedStops = rStops.map((s, sIdx) => {
+        const stStatus = s.isCurrent
+          ? 'current'
+          : sIdx === lastPrevStopIdx
+          ? 'prev'
+          : curIdx >= 0 && sIdx < curIdx
+          ? 'passed'
+          : 'upcoming';
+        const elapsedMin = Math.max(0, (s.offsetMin ?? 0) - (firstStop?.offsetMin ?? 0));
+        const xfer = s.xfer || (s.lines || []).filter((ln) => ln !== ownLineName).slice(0, 2).join('・');
+        return {
+          ...s,
+          name: L !== 'en' && s.name.includes('環狀一周') ? tr(L, s.name, s.name.replace('環狀一周', '環状一周'), s.name) : s.name,
+          isOrigin: sIdx === 0,
+          isTerminus: sIdx === rStops.length - 1,
+          status: stStatus,
+          elapsedMin,
+          platNum: platRaw || undefined,
+          platform: platDisplay,
+          xfer,
+        };
+      });
+      const totalPass = route.totalPassCount ?? mappedStops.filter((s) => s.isStop === false).length;
+      const cleanSt = stationName ? String(stationName).replace(/(駅|站)$/, '') : '';
+      detailProps = {
+        corridorTitle: ownLineName || lineDisplay,
+        scheduleBadge: jst ? (L === 'ja' ? jst.dayLabelJa : L === 'en' ? jst.dayLabelEn : jst.dayLabelZh) : undefined,
+        trainTitle: dep.trainLabel || `${dep.service || ''} ${dep.trainNo || ''}`.trim(),
+        stopPatternBadge: totalPass === 0 ? tr(L, '各駅停靠', '各駅停車', 'Local Stops') : `${dep.service || ''}`,
+        directionLabel: `${route.originName} → ${route.destinationName}`,
+        timeRangeStr: `${route.originTimeStr || firstStop?.timeStr || dep.timeStr} – ${route.terminusTimeStr || lastStop?.timeStr || ''}`,
+        totalDurationMin: totRunMin,
+        stopCount: totStopCount,
+        passCount: totalPass,
+        stops: mappedStops,
+        backLabel: cleanSt ? tr(L, `返回 ${cleanSt}駅`, `${cleanSt}駅に戻る`, `Back to ${cleanSt}`) : tr(L, '收合班次', '閉じる', 'Close'),
+      };
+    }
 
     return (
       <div
@@ -311,7 +366,7 @@ export default function TrainTimetableBoard({
             <span className="tt-bot-right">
               {route && (
                 <span className="tt-stops-mini num">
-                  {isZh ? `停${route.afterStopCount}站·${route.totalAfterMin}分` : `${route.afterStopCount}st·${route.totalAfterMin}m`}
+                  {L === 'en' ? `${totStopCount}st·${totRunMin}m` : L === 'ja' ? `${totStopCount}駅·${totRunMin}分` : `停${totStopCount}站·${totRunMin}分`}
                 </span>
               )}
               <span className="tt-plat-colored num" style={{ '--plat-color': lineColor }}>
@@ -321,157 +376,18 @@ export default function TrainTimetableBoard({
           </div>
         </button>
 
-        {isExpanded && route && (
-          <div className="tt-route-panel">
-            <div className="tt-route-summary num">
-              <span>
-                {isZh
-                  ? `${dep.trainLabel || `${dep.service} ${dep.trainNo || ''}`.trim()} · 停靠 ${route.afterStopCount} 站${
-                      route.afterPassCount > 0 ? ` · 通過 ${route.afterPassCount} 站` : ''
-                    }`
-                  : `${dep.trainLabel || dep.service} · ${route.afterStopCount} stops${
-                      route.afterPassCount > 0 ? ` · ${route.afterPassCount} pass` : ''
-                    }`}
-              </span>
-              <span>
-                {isZh
-                  ? `約 ${route.totalAfterMin} 分 · ${route.totalAfterKm} km`
-                  : `~${route.totalAfterMin}m · ${route.totalAfterKm} km`}
-              </span>
-            </div>
-
-            <div className="tt-route-actions">
-              {route.afterPassCount > 0 && (
-                <button
-                  type="button"
-                  className={`pill-btn ${!showPass ? 'active' : ''}`}
-                  style={{ fontSize: 10.2, padding: '2px 7px' }}
-                  onClick={() => setShowPass((p) => !p)}
-                >
-                  {showPass
-                    ? isZh
-                      ? '僅看停靠站'
-                      : 'Stops only'
-                    : isZh
-                    ? `顯示通過站 (+${route.afterPassCount})`
-                    : `Show pass (+${route.afterPassCount})`}
-                </button>
-              )}
-              {onHighlightTrainOnMap && (
-                <button
-                  type="button"
-                  className="pill-btn"
-                  style={{
-                    fontSize: 10.2,
-                    padding: '2px 8px',
-                    color: '#0b5cab',
-                    borderColor: '#bfdbfe',
-                    background: '#eff6ff',
-                    fontWeight: 700,
-                  }}
-                  onClick={() => onHighlightTrainOnMap(resolvedLine, dep)}
-                >
-                  <MapPin size={10} style={{ marginRight: 2, verticalAlign: 'middle' }} />
-                  {isZh ? '地圖顯示路線' : 'Show Route on Map'}
-                </button>
-              )}
-            </div>
-
-            {route.beforeCount > 0 && (
-              <button
-                type="button"
-                className="tt-upstream-btn"
-                onClick={() =>
-                  setBeforeSel({
-                    key: resetKey,
-                    rowKey: showBefore ? null : rowKey,
-                  })
-                }
-              >
-                {showBefore
-                  ? isZh
-                    ? `▼ 收合始發前段 (${route.beforeCount} 站)`
-                    : `▼ Hide upstream (${route.beforeCount})`
-                  : isZh
-                  ? `▲ 始發前段：${route.originName} → … (${route.beforeCount} 站)`
-                  : `▲ From ${route.originName} (+${route.beforeCount} stops)`}
-              </button>
-            )}
-
-            <div
-              className="tt-stop-timeline"
-              style={{ '--line-color': lineColor }}
-            >
-              {visibleStops.map((s, sIdx) => {
-                const isTerminus = s === lastRouteStop;
-                const dotCls = s.isCurrent
-                  ? 'current'
-                  : !s.isStop
-                  ? 'pass'
-                  : isTerminus
-                  ? 'terminus'
-                  : 'stop';
-                const xferHint =
-                  s.xfer ||
-                  (s.lines || []).filter((ln) => ln !== ownLineName).slice(0, 2).join('・');
-                const timeSuffix = s.isCurrent
-                  ? isZh
-                    ? '發'
-                    : 'dep'
-                  : s.isStop
-                  ? isZh
-                    ? '着'
-                    : 'arr'
-                  : isZh
-                  ? '通'
-                  : 'pass';
-
-                return (
-                  <div
-                    key={`${s.id || s.name}_${sIdx}`}
-                    className={`tt-stop-item ${s.isCurrent ? 'is-current' : ''} ${!s.isStop ? 'is-pass' : ''}`}
-                  >
-                    <span className={`tt-stop-dot ${dotCls}`} />
-                    <button
-                      type="button"
-                      className="tt-stop-btn"
-                      disabled={s.isCurrent || !onJumpToStation}
-                      onClick={() => !s.isCurrent && onJumpToStation?.(s)}
-                    >
-                      <span className="tt-stop-main">
-                        <span className="tt-stop-title">
-                          <span>{s.name.endsWith('駅') || s.name.includes('環狀一周') ? s.name : `${s.name}駅`}</span>
-                          {s.isCurrent && (
-                            <span className="tt-cur-pill">{isZh ? '本站出發' : 'Here'}</span>
-                          )}
-                          {isTerminus && (
-                            <span className="tt-term-pill">{isZh ? '終點' : 'Dest'}</span>
-                          )}
-                          {!s.isStop && (
-                            <span className="tt-pass-pill">{isZh ? '通過' : 'Pass'}</span>
-                          )}
-                        </span>
-                        {s.isStop && xferHint && (
-                          <span className="tt-stop-sub">{xferHint}</span>
-                        )}
-                      </span>
-                      <span className="tt-stop-meta num">
-                        <span style={{ fontWeight: s.isStop ? 700 : 500, color: s.isStop ? '#0f172a' : '#94a3b8' }}>
-                          {s.timeStr} {timeSuffix}
-                        </span>
-                        {!s.isCurrent && (
-                          <span style={{ fontSize: 9.8, color: '#64748b' }}>
-                            {s.relPos === 'before'
-                              ? `${s.offsetMin}${isZh ? '分' : 'm'}`
-                              : `+${s.offsetMin}${isZh ? '分' : 'm'} · ${s.distKm}km`}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+        {isExpanded && detailProps && (
+          <div className="tt-route-panel" style={{ padding: 6 }}>
+            <TrainRunDetailCard
+              lang={L}
+              accentColor={svcColor || lineColor}
+              {...detailProps}
+              onBack={() => setExpandedSel({ key: resetKey, rowKey: null })}
+              onCollapseToMap={onCollapseToMap}
+              onClose={onCloseDrawer}
+              onLocateOnMap={onHighlightTrainOnMap ? () => onHighlightTrainOnMap(resolvedLine, dep) : undefined}
+              onJumpToStation={onJumpToStation}
+            />
           </div>
         )}
       </div>
@@ -485,20 +401,16 @@ export default function TrainTimetableBoard({
           {lines.length >= 2 ? <Layers size={12} color="#0b5cab" /> : <Clock size={12} color="#0b5cab" />}
           <span>
             {lines.length >= 2
-              ? isZh
-                ? '共同轉乘總覽時刻表'
-                : 'Joint Transfer Board'
-              : isZh
-              ? titleZh
-              : titleEn}
+              ? tr(L, '共同轉乘總覽時刻表', '乗換総合発車案内', 'Joint Transfer Board')
+              : tr(L, titleZh, titleJa, titleEn)}
           </span>
           {loadingTransferLines && (
-            <span className="tt-loading-pill">{isZh ? '讀取轉乘線…' : 'Loading lines…'}</span>
+            <span className="tt-loading-pill">{tr(L, '讀取轉乘線…', '乗換路線読込中…', 'Loading lines…')}</span>
           )}
         </div>
         {jst && (
           <span className="tt-clock-pill num">
-            JST {jst.timeStr} · {isZh ? jst.dayLabelZh : jst.dayLabelEn}
+            JST {jst.timeStr} · {L === 'ja' ? (jst.dayLabelJa || jst.dayLabelZh) : L === 'en' ? jst.dayLabelEn : jst.dayLabelZh}
           </span>
         )}
       </div>
@@ -511,7 +423,7 @@ export default function TrainTimetableBoard({
               className={`tt-tab-btn tt-tab-all ${inAllMode ? 'active' : ''}`}
               onClick={() => onSelectLine?.(null)}
             >
-              {isZh ? `🔀 全線總覽 (${lines.length}線)` : `🔀 All Lines (${lines.length})`}
+              {tr(L, `🔀 全線總覽 (${lines.length}線)`, `🔀 全路線 (${lines.length})`, `🔀 All Lines (${lines.length})`)}
             </button>
           )}
           {lines.map((ln) => {
@@ -578,13 +490,15 @@ export default function TrainTimetableBoard({
             if (!dDeps.length) return;
             dDeps.sort(cmpDeps);
             const key = `${lnKey}__${dir.dirId || dir.labelZh || dir.destination}`;
-            const rawLabel = isZh
-              ? dir.labelZh || `往 ${dir.destination}`
-              : dir.labelEn || `For ${dir.destination}`;
+            const rawLabel = L === 'en'
+              ? dir.labelEn || `For ${dir.destination}`
+              : L === 'ja'
+              ? dir.labelJa || (dir.destination ? `${dir.destination}方面` : dir.labelZh)
+              : dir.labelZh || `往 ${dir.destination}`;
             const platTxt = dir.platform
-              ? isZh
-                ? `${String(dir.platform).replace(/番線$/, '')}番線`
-                : `P${String(dir.platform).replace(/番線$/, '')}`
+              ? L === 'en'
+                ? `P${String(dir.platform).replace(/番線$/, '')}`
+                : `${String(dir.platform).replace(/番線$/, '')}番線`
               : '';
             dirCards.push({
               key,
@@ -618,21 +532,21 @@ export default function TrainTimetableBoard({
                   className={`tt-tab-btn ${allViewMode === 'time' ? 'active' : ''}`}
                   onClick={() => setAllViewMode('time')}
                 >
-                  {isZh ? `⏱ 依時間 (${baseUnified.length})` : `⏱ Time (${baseUnified.length})`}
+                  {tr(L, `⏱ 依時間 (${baseUnified.length})`, `⏱ 時刻順 (${baseUnified.length})`, `⏱ Time (${baseUnified.length})`)}
                 </button>
                 <button
                   type="button"
                   className={`tt-tab-btn ${allViewMode === 'grouped' ? 'active' : ''}`}
                   onClick={() => setAllViewMode('grouped')}
                 >
-                  {isZh ? `🚆 按路線 (${lines.length})` : `🚆 By Line (${lines.length})`}
+                  {tr(L, `🚆 按路線 (${lines.length})`, `🚆 路線別 (${lines.length})`, `🚆 By Line (${lines.length})`)}
                 </button>
                 <button
                   type="button"
                   className={`tt-tab-btn ${allViewMode === 'direction' ? 'active' : ''}`}
                   onClick={() => setAllViewMode('direction')}
                 >
-                  {isZh ? `🧭 按方向 (${dirCards.length})` : `🧭 By Dir (${dirCards.length})`}
+                  {tr(L, `🧭 按方向 (${dirCards.length})`, `🧭 方面別 (${dirCards.length})`, `🧭 By Dir (${dirCards.length})`)}
                 </button>
               </div>
               {hasAnySpecialAll && (
@@ -642,7 +556,7 @@ export default function TrainTimetableBoard({
                   style={onlySpecial ? { background: '#b45309', borderColor: '#b45309', color: '#ffffff' } : undefined}
                   onClick={() => setOnlySpecialSel({ key: resetKey, active: !onlySpecial })}
                 >
-                  ★ {isZh ? '僅看特別・臨時/他終點' : 'Special / Alt Termini'}
+                  ★ {tr(L, '僅看特別・臨時/他終點', '臨時・他終点のみ', 'Special / Alt Termini')}
                 </button>
               )}
             </div>
@@ -656,7 +570,7 @@ export default function TrainTimetableBoard({
                       className={`tt-dir-chip ${activeDirFilter === 'ALL' ? 'active' : ''}`}
                       onClick={() => setDirFilterSel({ key: resetKey, dirKey: 'ALL' })}
                     >
-                      {isZh ? `全方向 (${baseUnified.length})` : `All Dirs (${baseUnified.length})`}
+                      {tr(L, `全方向 (${baseUnified.length})`, `全方面 (${baseUnified.length})`, `All Dirs (${baseUnified.length})`)}
                     </button>
                     {dirCards.map((dc) => {
                       const on = activeDirFilter === dc.key;
@@ -718,13 +632,17 @@ export default function TrainTimetableBoard({
                           style={{ color: lnTxt, borderColor: `${lnTxt}55` }}
                           onClick={() => onSelectLine?.(ln)}
                         >
-                          {isZh ? '單線全班次 ›' : 'All ›'}
+                          {tr(L, '單線全班次 ›', '全時刻 ›', 'All ›')}
                         </button>
                       </div>
                       <div className="tt-list">
                         {lnDirs.map((dir) => {
-                          const dTitle = isZh ? dir.labelZh || `往 ${dir.destination}` : dir.labelEn || `For ${dir.destination}`;
-                          const pNum = dir.platform ? (isZh ? `${String(dir.platform).replace(/番線$/, '')}番線` : `P${String(dir.platform).replace(/番線$/, '')}`) : '';
+                          const dTitle = L === 'en'
+                            ? dir.labelEn || `For ${dir.destination}`
+                            : L === 'ja'
+                            ? dir.labelJa || (dir.destination ? `${dir.destination}方面` : dir.labelZh)
+                            : dir.labelZh || `往 ${dir.destination}`;
+                          const pNum = dir.platform ? (L === 'en' ? `P${String(dir.platform).replace(/番線$/, '')}` : `${String(dir.platform).replace(/番線$/, '')}番線`) : '';
                           return (
                             <div key={`${lnKey}_${dir.dirId}`}>
                               <div className="tt-dir-subhdr">
@@ -788,12 +706,12 @@ export default function TrainTimetableBoard({
                         style={{ color: '#0b5cab', borderColor: '#bfdbfe', background: '#eff6ff' }}
                         onClick={() => onSelectLine?.(dc.line)}
                       >
-                        {isZh ? '單線 ›' : 'Line ›'}
+                        {tr(L, '單線 ›', '路線 ›', 'Line ›')}
                       </button>
                     </div>
                     {dc.terminiSummary && (
                       <div className="tt-dir-termini-pill" title={dc.terminiSummary}>
-                        {isZh ? `終點：${dc.terminiSummary}` : `Termini: ${dc.terminiSummary}`}
+                        {tr(L, `終點：${dc.terminiSummary}`, `終着：${dc.terminiSummary}`, `Termini: ${dc.terminiSummary}`)}
                       </div>
                     )}
                     <div className="tt-list">
@@ -835,11 +753,14 @@ export default function TrainTimetableBoard({
                     }
                     onClick={() => setSingleAllDirsSel({ key: resetKey, active: !singleAllDirs })}
                   >
-                    {isZh ? '🧭 全方向分組' : '🧭 All Dirs'}
+                    {tr(L, '🧭 全方向分組', '🧭 全方面別', '🧭 All Dirs')}
                   </button>
                 )}
                 {(activeLine.directions || []).map((dir) => {
                   const active = !singleAllDirs && dir.dirId === activeDir?.dirId;
+                  const dirLbl = L === 'en'
+                    ? `${dir.labelEn} (P${dir.platform})`
+                    : `${dir.labelJa || dir.labelZh} (${dir.platform}番線)`;
                   return (
                     <button
                       key={dir.dirId}
@@ -859,7 +780,7 @@ export default function TrainTimetableBoard({
                         onSelectDir?.(dir.dirId);
                       }}
                     >
-                      {isZh ? `${dir.labelZh} (${dir.platform}番線)` : `${dir.labelEn} (P${dir.platform})`}
+                      {dirLbl}
                     </button>
                   );
                 })}
@@ -870,7 +791,7 @@ export default function TrainTimetableBoard({
                     style={onlySpecial ? { background: '#b45309', borderColor: '#b45309', color: '#ffffff' } : undefined}
                     onClick={() => setOnlySpecialSel({ key: resetKey, active: !onlySpecial })}
                   >
-                    ★ {isZh ? '僅看特別・臨時/他終點' : 'Special / Alt Termini'}
+                    ★ {tr(L, '僅看特別・臨時/他終點', '臨時・他終点のみ', 'Special / Alt Termini')}
                   </button>
                 )}
               </div>
@@ -891,11 +812,11 @@ export default function TrainTimetableBoard({
                             {activeLine.lineName}
                           </span>
                           <span style={{ fontWeight: 800, color: '#0f172a', fontSize: 12 }}>
-                            ▸ {isZh ? dir.labelZh : dir.labelEn}
+                            ▸ {L === 'en' ? dir.labelEn : dir.labelJa || dir.labelZh}
                           </span>
                           {dir.platform && (
                             <span className="tt-plat num" style={{ borderColor: lineCol, color: getContrastTextColor(lineCol) === '#0f172a' ? '#334155' : lineCol }}>
-                              {isZh ? `${dir.platform}番線` : `P${dir.platform}`}
+                              {L === 'en' ? `P${dir.platform}` : `${dir.platform}番線`}
                             </span>
                           )}
                         </div>

@@ -35,6 +35,7 @@ import {
   fetchJapanSkiSnowLive,
   fetchLiveJpyRates,
 } from './services/jpRealtimeApi';
+import { tr } from './utils/i18n';
 import { SHINKANSEN_FULL_CORRIDORS } from './utils/jpRailTimetable';
 import {
   decodeAllRailways,
@@ -120,7 +121,32 @@ const AMENITY_FILES = {
 };
 
 export default function App() {
-  const [lang, setLang] = useState('zh');
+  const [lang, setLang] = useState(() => {
+    try {
+      const saved = localStorage.getItem('jp_infomap_lang');
+      return saved === 'zh' || saved === 'ja' || saved === 'en' ? saved : 'zh';
+    } catch {
+      return 'zh';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jp_infomap_lang', lang);
+    } catch {
+      // ignore storage errors
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang === 'ja' ? 'ja' : lang === 'zh' ? 'zh-Hant' : 'en';
+      document.title = tr(
+        lang,
+        'JP InfoMap Pro — 日本全能地理與實時監察平台',
+        'JP InfoMap Pro — 日本全国リアルタイムGIS・防災・交通モニター',
+        'JP InfoMap Pro — Japan Real-Time GIS, Disaster & Transit Monitor'
+      );
+    }
+  }, [lang]);
+
   const [activeView, setActiveView] = useState('map'); // 'map' | 'command' | 'compare' | 'finder' | 'analytics'
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -234,11 +260,11 @@ export default function App() {
     allRailLoadedRef.current = true;
     setLoadingAllRail(true);
     Promise.all([
-      fetch('./data/jp-all-railways.json?v=4').then((r) => {
+      fetch('./data/jp-all-railways.json?v=5').then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       }),
-      fetch('./data/jp-all-stations.json?v=4').then((r) => {
+      fetch('./data/jp-all-stations.json?v=5').then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       }),
@@ -276,16 +302,23 @@ export default function App() {
       });
   }, []);
 
+  const handleEnsureSearchDataLoaded = useCallback(() => {
+    ensureAllRailLoaded();
+    ensureAmenityLoaded('michi_no_eki');
+    ensureAmenityLoaded('shopping_malls');
+    ensureAmenityLoaded('hotels_stays');
+  }, [ensureAllRailLoaded, ensureAmenityLoaded]);
+
   useEffect(() => {
     fetch('./data/jp-47-prefectures.geojson?v=1')
       .then((r) => r.json())
       .then((gj) => setPrefGeoJson(gj))
       .catch((err) => console.error('Failed to load 47-pref GeoJSON:', err));
-    fetch('./data/jp-rail-geo.json?v=4')
+    fetch('./data/jp-rail-geo.json?v=5')
       .then((r) => r.json())
       .then((rg) => setRailGeo(decodeRailGeo(rg)))
       .catch((err) => console.error('Failed to load JP curved rail JSON:', err));
-    fetch('./data/jp-expressways-geo.json?v=4')
+    fetch('./data/jp-expressways-geo.json?v=5')
       .then((r) => r.json())
       .then((eg) => setExpresswaysGeo(decodeExpresswaysGeo(eg)))
       .catch((err) => console.error('Failed to load JP expressways JSON:', err));
@@ -497,6 +530,7 @@ export default function App() {
     setSelectedPoi({
       ...stObj,
       zh: stObj.zh || `${stObj.name}駅`,
+      ja: stObj.ja || `${stObj.name}駅`,
       en: stObj.en || (stObj.nameEn ? `${stObj.nameEn} Station` : `${stObj.name} Station`),
       category: 'all_rail_stations',
     });
@@ -518,6 +552,7 @@ export default function App() {
         {
           ...line,
           zh: line.n,
+          ja: line.n,
           en: `${line.n} (${line.o})`,
           category: 'all_railways',
           lat,
@@ -545,7 +580,7 @@ export default function App() {
         const code = lineInfo.code;
         const junctions = {
           HOKKAIDO: { leg1: 'TOHOKU', leg2: 'HOKKAIDO', junction: 'SHINAOMORI' },
-          HOKURIKU: { leg1: 'JOETSU', leg2: 'HOKURIKU', junction: 'TAKASAKI' },
+          JOETSU: { leg1: 'TOHOKU', leg2: 'JOETSU', junction: 'OMIYA' },
           YAMAGATA: { leg1: 'TOHOKU', leg2: 'YAMAGATA', junction: 'FUKUSHIMA' },
           AKITA: { leg1: 'TOHOKU', leg2: 'AKITA', junction: 'MORIOKA' },
         };
@@ -555,53 +590,110 @@ export default function App() {
         const lastSt = stopsToPlot[stopsToPlot.length - 1];
         const shkGeo = railGeo?.shinkansen;
 
-        if (dep && firstSt && lastSt && shkGeo) {
-          const splitCfg = junctions[code];
-          if (splitCfg) {
-            const corr = SHINKANSEN_FULL_CORRIDORS[code] || [];
-            const jIdx = corr.indexOf(splitCfg.junction);
-            const jSt = SHINKANSEN_STATIONS[splitCfg.junction];
-            const idxA = corr.indexOf(firstSt.id);
-            const idxB = corr.indexOf(lastSt.id);
-            const lo = idxA >= 0 && idxB >= 0 ? Math.min(idxA, idxB) : -1;
-            const hi = idxA >= 0 && idxB >= 0 ? Math.max(idxA, idxB) : -1;
-            if (jIdx >= 0 && lo >= 0 && hi >= 0 && jSt) {
-              if (hi <= jIdx) {
-                const s1 = sliceTrackBetween(shkGeo[splitCfg.leg1]?.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
-                if (s1?.length >= 2) slicedLegs.push(s1);
-              } else if (lo >= jIdx) {
-                const s2 = sliceTrackBetween(shkGeo[splitCfg.leg2]?.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
-                if (s2?.length >= 2) slicedLegs.push(s2);
-              } else {
-                const headSt = idxA <= idxB ? firstSt : lastSt;
-                const tailSt = idxA <= idxB ? lastSt : firstSt;
-                const s1 = sliceTrackBetween(shkGeo[splitCfg.leg1]?.continuous, [headSt.lat, headSt.lng], [jSt.lat, jSt.lng]);
-                const s2 = sliceTrackBetween(shkGeo[splitCfg.leg2]?.continuous, [jSt.lat, jSt.lng], [tailSt.lat, tailSt.lng]);
-                if (s1?.length >= 2) slicedLegs.push(s1);
-                if (s2?.length >= 2) slicedLegs.push(s2);
-              }
+        const sliceHokurikuLegs = (stA, stB) => {
+          const outLegs = [];
+          const corr = SHINKANSEN_FULL_CORRIDORS.HOKURIKU || [];
+          const omiyaIdx = corr.indexOf('OMIYA');
+          const takasakiIdx = corr.indexOf('TAKASAKI');
+          const tokyoSt = SHINKANSEN_STATIONS.TOKYO;
+          const omiyaSt = SHINKANSEN_STATIONS.OMIYA;
+          const takasakiSt = SHINKANSEN_STATIONS.TAKASAKI;
+          const idxA = corr.indexOf(stA?.id);
+          const idxB = corr.indexOf(stB?.id);
+          if (idxA >= 0 && idxB >= 0 && omiyaIdx >= 0 && takasakiIdx >= 0 && omiyaSt && takasakiSt) {
+            const lo = Math.min(idxA, idxB);
+            const hi = Math.max(idxA, idxB);
+            const head = idxA <= idxB ? stA : stB;
+            const tail = idxA <= idxB ? stB : stA;
+            if (lo < omiyaIdx) {
+              const s1 = sliceTrackBetween(
+                shkGeo.TOHOKU?.continuous,
+                [head.lat, head.lng],
+                hi <= omiyaIdx ? [tail.lat, tail.lng] : [omiyaSt.lat, omiyaSt.lng]
+              );
+              if (s1?.length >= 2) outLegs.push(s1);
             }
+            if (lo < takasakiIdx && hi > omiyaIdx) {
+              const s2 = sliceTrackBetween(
+                shkGeo.JOETSU?.continuous,
+                lo <= omiyaIdx ? [omiyaSt.lat, omiyaSt.lng] : [head.lat, head.lng],
+                hi >= takasakiIdx ? [takasakiSt.lat, takasakiSt.lng] : [tail.lat, tail.lng]
+              );
+              if (s2?.length >= 2) outLegs.push(s2);
+            }
+            if (hi > takasakiIdx) {
+              const s3 = sliceTrackBetween(
+                shkGeo.HOKURIKU?.continuous,
+                lo <= takasakiIdx ? [takasakiSt.lat, takasakiSt.lng] : [head.lat, head.lng],
+                [tail.lat, tail.lng]
+              );
+              if (s3?.length >= 2) outLegs.push(s3);
+            }
+          } else if (tokyoSt && omiyaSt && takasakiSt) {
+            const s1 = sliceTrackBetween(shkGeo.TOHOKU?.continuous, [tokyoSt.lat, tokyoSt.lng], [omiyaSt.lat, omiyaSt.lng]);
+            const s2 = sliceTrackBetween(shkGeo.JOETSU?.continuous, [omiyaSt.lat, omiyaSt.lng], [takasakiSt.lat, takasakiSt.lng]);
+            if (s1?.length >= 2) outLegs.push(s1);
+            if (s2?.length >= 2) outLegs.push(s2);
+            if (shkGeo.HOKURIKU?.segments?.length) outLegs.push(...shkGeo.HOKURIKU.segments);
+          }
+          return outLegs;
+        };
+
+        if (dep && firstSt && lastSt && shkGeo) {
+          if (code === 'HOKURIKU') {
+            slicedLegs = sliceHokurikuLegs(firstSt, lastSt);
           } else {
-            const s0 = sliceTrackBetween(shkGeo[code]?.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
-            if (s0?.length >= 2) slicedLegs.push(s0);
+            const splitCfg = junctions[code];
+            if (splitCfg) {
+              const corr = SHINKANSEN_FULL_CORRIDORS[code] || [];
+              const jIdx = corr.indexOf(splitCfg.junction);
+              const jSt = SHINKANSEN_STATIONS[splitCfg.junction];
+              const idxA = corr.indexOf(firstSt.id);
+              const idxB = corr.indexOf(lastSt.id);
+              const lo = idxA >= 0 && idxB >= 0 ? Math.min(idxA, idxB) : -1;
+              const hi = idxA >= 0 && idxB >= 0 ? Math.max(idxA, idxB) : -1;
+              if (jIdx >= 0 && lo >= 0 && hi >= 0 && jSt) {
+                if (hi <= jIdx) {
+                  const s1 = sliceTrackBetween(shkGeo[splitCfg.leg1]?.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
+                  if (s1?.length >= 2) slicedLegs.push(s1);
+                } else if (lo >= jIdx) {
+                  const s2 = sliceTrackBetween(shkGeo[splitCfg.leg2]?.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
+                  if (s2?.length >= 2) slicedLegs.push(s2);
+                } else {
+                  const headSt = idxA <= idxB ? firstSt : lastSt;
+                  const tailSt = idxA <= idxB ? lastSt : firstSt;
+                  const s1 = sliceTrackBetween(shkGeo[splitCfg.leg1]?.continuous, [headSt.lat, headSt.lng], [jSt.lat, jSt.lng]);
+                  const s2 = sliceTrackBetween(shkGeo[splitCfg.leg2]?.continuous, [jSt.lat, jSt.lng], [tailSt.lat, tailSt.lng]);
+                  if (s1?.length >= 2) slicedLegs.push(s1);
+                  if (s2?.length >= 2) slicedLegs.push(s2);
+                }
+              }
+            } else {
+              const s0 = sliceTrackBetween(shkGeo[code]?.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
+              if (s0?.length >= 2) slicedLegs.push(s0);
+            }
           }
         }
 
         if (!slicedLegs.length && shkGeo) {
-          const splitCfg = junctions[code];
-          if (splitCfg && !dep) {
-            const tokyoSt = SHINKANSEN_STATIONS.TOKYO;
-            const jSt = SHINKANSEN_STATIONS[splitCfg.junction];
-            const trunkSlice =
-              tokyoSt && jSt
-                ? sliceTrackBetween(shkGeo[splitCfg.leg1]?.continuous, [tokyoSt.lat, tokyoSt.lng], [jSt.lat, jSt.lng])
-                : null;
-            slicedLegs = [
-              ...(trunkSlice?.length >= 2 ? [trunkSlice] : []),
-              ...(shkGeo[code]?.segments || []),
-            ];
+          if (code === 'HOKURIKU') {
+            slicedLegs = sliceHokurikuLegs(SHINKANSEN_STATIONS.TOKYO, SHINKANSEN_STATIONS.TSURUGA);
           } else {
-            slicedLegs = shkGeo[code]?.segments || [];
+            const splitCfg = junctions[code];
+            if (splitCfg && !dep) {
+              const tokyoSt = SHINKANSEN_STATIONS.TOKYO;
+              const jSt = SHINKANSEN_STATIONS[splitCfg.junction];
+              const trunkSlice =
+                tokyoSt && jSt
+                  ? sliceTrackBetween(shkGeo[splitCfg.leg1]?.continuous, [tokyoSt.lat, tokyoSt.lng], [jSt.lat, jSt.lng])
+                  : null;
+              slicedLegs = [
+                ...(trunkSlice?.length >= 2 ? [trunkSlice] : []),
+                ...(shkGeo[code]?.segments || []),
+              ];
+            } else {
+              slicedLegs = shkGeo[code]?.segments || [];
+            }
           }
         }
         if (!slicedLegs.length && stopsToPlot.length >= 2) {
@@ -664,16 +756,16 @@ export default function App() {
           const { latitude, longitude } = pos.coords;
           const inJapan = latitude >= 24 && latitude <= 46 && longitude >= 122 && longitude <= 146;
           if (inJapan) {
-            setUserLocation({ lat: latitude, lng: longitude, label: lang === 'zh' ? 'GPS 實時位置' : 'Live GPS' });
+            setUserLocation({ lat: latitude, lng: longitude, label: tr(lang, 'GPS 實時位置', 'GPS 現在地', 'Live GPS') });
             setFlyTarget({ lat: latitude, lng: longitude, zoom: 11, ts: Date.now() });
           } else if (!userLocation) {
-            setUserLocation({ lat: 35.6812, lng: 139.7671, label: '東京・丸之內', simulated: true });
+            setUserLocation({ lat: 35.6812, lng: 139.7671, label: tr(lang, '東京・丸之內', '東京・丸の内', 'Tokyo Marunouchi'), simulated: true });
             setFlyTarget({ lat: 35.6812, lng: 139.7671, zoom: 11, ts: Date.now() });
           }
         },
         () => {
           if (!userLocation) {
-            setUserLocation({ lat: 35.6812, lng: 139.7671, label: '東京・丸之內', simulated: true });
+            setUserLocation({ lat: 35.6812, lng: 139.7671, label: tr(lang, '東京・丸之內', '東京・丸の内', 'Tokyo Marunouchi'), simulated: true });
             setFlyTarget({ lat: 35.6812, lng: 139.7671, zoom: 11, ts: Date.now() });
           }
         },
@@ -732,7 +824,8 @@ export default function App() {
     <div className="app-shell">
       <TopBar
         lang={lang}
-        onToggleLang={() => setLang((l) => (l === 'zh' ? 'en' : 'zh'))}
+        onSetLang={setLang}
+        onToggleLang={() => setLang((l) => (l === 'zh' ? 'ja' : l === 'ja' ? 'en' : 'zh'))}
         activeView={activeView}
         setActiveView={setActiveView}
         compareCount={compareIds.length}
@@ -817,6 +910,8 @@ export default function App() {
             allStationsData={allStationsData}
             loadingAllRail={loadingAllRail}
             onEnsureAllRailLoaded={ensureAllRailLoaded}
+            onEnsureSearchDataLoaded={handleEnsureSearchDataLoaded}
+            railGeo={railGeo}
             amenityData={amenityData}
             loadingAmenities={loadingAmenities}
             onEnsureAmenityLoaded={ensureAmenityLoaded}
@@ -944,35 +1039,37 @@ export default function App() {
                   preserveZoom: true,
                 });
               }}
-              onStartJourneyToPoi={(targetPoi, role = 'dest') => {
-                const placeSeed =
-                  targetPoi && Number.isFinite(targetPoi.lat) && Number.isFinite(targetPoi.lng)
-                    ? {
-                        id: `poi_${targetPoi.id || targetPoi.zh}`,
-                        type: 'city',
-                        zh: targetPoi.zh || targetPoi.name || '',
-                        en: targetPoi.en || targetPoi.zh || '',
-                        sub: targetPoi.routeName || targetPoi.category || '',
-                        lat: targetPoi.lat,
-                        lng: targetPoi.lng,
-                      }
-                    : null;
-                closeAllDrawers();
-                if (role === 'origin') {
-                  setJourneyInitOrigin(placeSeed);
-                  setJourneyInitDest(null);
-                } else {
-                  setJourneyInitOrigin(null);
-                  setJourneyInitDest(placeSeed);
-                }
-                setShowJourneyDrawer(true);
-              }}
-              onClose={() => {
-                setSelectedPoi(null);
-                setPoiExpanded(false);
-              }}
-            />
-                  )}
+                  onStartJourneyToPoi={(targetPoi, role = 'dest') => {
+                    const placeSeed =
+                      targetPoi && Number.isFinite(targetPoi.lat) && Number.isFinite(targetPoi.lng)
+                        ? {
+                            id: `poi_${targetPoi.id || targetPoi.zh}`,
+                            type: 'city',
+                            zh: targetPoi.zh || targetPoi.name || '',
+                            ja: targetPoi.ja || targetPoi.name || targetPoi.zh || '',
+                            en: targetPoi.en || targetPoi.zh || '',
+                            sub: targetPoi.routeName || targetPoi.category || '',
+                            lat: targetPoi.lat,
+                            lng: targetPoi.lng,
+                          }
+                        : null;
+                    closeAllDrawers();
+                    if (role === 'origin') {
+                      setJourneyInitOrigin(placeSeed);
+                      setJourneyInitDest(null);
+                    } else {
+                      setJourneyInitOrigin(null);
+                      setJourneyInitDest(placeSeed);
+                    }
+                    setShowJourneyDrawer(true);
+                  }}
+                  onCollapseToMap={() => setPoiExpanded(false)}
+                  onClose={() => {
+                    setSelectedPoi(null);
+                    setPoiExpanded(false);
+                  }}
+                />
+              )}
               </>
             );
           })()}
@@ -1000,6 +1097,7 @@ export default function App() {
               }}
               onFocusPoi={handleFocusPoi}
               onHighlightTrainRoute={handleHighlightTrainRoute}
+              onCollapseToMap={() => setPoiExpanded(false)}
               onClose={() => {
                 setSelectedStationId(null);
                 setPoiExpanded(false);
@@ -1300,7 +1398,7 @@ export default function App() {
           }}
         >
           <MapIcon size={18} />
-          <span>{lang === 'zh' ? '地圖' : 'Map'}</span>
+          <span>{tr(lang, '地圖', '地図', 'Map')}</span>
         </button>
 
         <button
@@ -1312,7 +1410,7 @@ export default function App() {
           }}
         >
           <Layers size={18} />
-          <span>{lang === 'zh' ? '圖層' : 'Layers'}</span>
+          <span>{tr(lang, '圖層', 'レイヤー', 'Layers')}</span>
           {activeLayerCount > 0 && <span className="mobile-nav-badge">{activeLayerCount}</span>}
         </button>
 
@@ -1328,7 +1426,7 @@ export default function App() {
           }}
         >
           <Newspaper size={18} />
-          <span>{lang === 'zh' ? '速報' : 'News'}</span>
+          <span>{tr(lang, '速報', '速報', 'News')}</span>
           {liveNewsCount > 0 && (
             <span className="mobile-nav-badge" style={{ background: '#4f46e5' }}>
               {liveNewsCount}
@@ -1347,7 +1445,7 @@ export default function App() {
           }}
         >
           <TrainFront size={18} />
-          <span>{lang === 'zh' ? '鐵路' : 'Rail'}</span>
+          <span>{tr(lang, '鐵路', '鉄道', 'Rail')}</span>
         </button>
 
         <button
@@ -1367,7 +1465,7 @@ export default function App() {
           }}
         >
           <BarChart3 size={18} />
-          <span>{lang === 'zh' ? '戰情' : 'Stats'}</span>
+          <span>{tr(lang, '戰情', '分析', 'Stats')}</span>
         </button>
       </nav>
 

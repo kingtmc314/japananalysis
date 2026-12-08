@@ -25,6 +25,7 @@ import {
   matchRailAlertsForLine,
   resolveOfficialLineColor,
 } from './jpRailTimetable';
+import { normalizeLang, pickName, tr, zhToJaText } from './i18n';
 import { haversineKm } from './metrics';
 
 function escHtml(v) {
@@ -52,9 +53,7 @@ export function sampleTrackAt(track, progress) {
   const segLens = [];
   let total = 0;
   for (let i = 0; i < track.length - 1; i++) {
-    const a = track[i];
-    const b = track[i + 1];
-    const d = Math.hypot((b[0] - a[0]) * 111, (b[1] - a[1]) * 91);
+    const d = haversineKm(track[i], track[i + 1]);
     segLens.push(d);
     total += d;
   }
@@ -71,6 +70,317 @@ export function sampleTrackAt(track, progress) {
     target -= segLens[i];
   }
   return track[track.length - 1];
+}
+
+function projectPtOnSeg(pt, a, b) {
+  const cos = Math.cos((pt[0] * Math.PI) / 180);
+  const dx = (b[1] - a[1]) * cos;
+  const dy = b[0] - a[0];
+  const px = (pt[1] - a[1]) * cos;
+  const py = pt[0] - a[0];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / len2)) : 0;
+  const proj = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+  return { t, proj, distKm: haversineKm(pt, proj) };
+}
+
+function computeStopFractions(stops) {
+  if (!stops || stops.length < 2) return [0, 1];
+  const cum = [0];
+  let total = 0;
+  for (let i = 0; i < stops.length - 1; i++) {
+    const a = stops[i];
+    const b = stops[i + 1];
+    const d =
+      Number.isFinite(a?.lat) && Number.isFinite(b?.lat)
+        ? Math.max(0.2, haversineKm([a.lat, a.lng], [b.lat, b.lng]))
+        : 5;
+    total += d;
+    cum.push(total);
+  }
+  return cum.map((x) => (total > 0 ? x / total : 0));
+}
+
+function slicePolylineByArc(pts, cumKm, startKm, endKm) {
+  const n = pts.length;
+  if (n < 2) return pts;
+  const sKm = Math.max(0, Math.min(cumKm[n - 1], startKm));
+  const eKm = Math.max(sKm, Math.min(cumKm[n - 1], endKm));
+  const interpAt = (kmVal) => {
+    for (let i = 0; i < n - 1; i++) {
+      if (kmVal <= cumKm[i + 1] + 1e-9 || i === n - 2) {
+        const span = cumKm[i + 1] - cumKm[i];
+        const r = span > 1e-9 ? Math.max(0, Math.min(1, (kmVal - cumKm[i]) / span)) : 0;
+        return {
+          idx: i,
+          pt: [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * r, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * r],
+        };
+      }
+    }
+    return { idx: n - 2, pt: pts[n - 1] };
+  };
+  const aInfo = interpAt(sKm);
+  const bInfo = interpAt(eKm);
+  const out = [aInfo.pt];
+  for (let i = aInfo.idx + 1; i <= bInfo.idx; i++) {
+    const p = pts[i];
+    const prev = out[out.length - 1];
+    if (Math.abs(p[0] - prev[0]) > 1e-6 || Math.abs(p[1] - prev[1]) > 1e-6) {
+      out.push(p);
+    }
+  }
+  const prevEnd = out[out.length - 1];
+  if (Math.abs(bInfo.pt[0] - prevEnd[0]) > 1e-6 || Math.abs(bInfo.pt[1] - prevEnd[1]) > 1e-6) {
+    out.push(bInfo.pt);
+  }
+  return out.length >= 2 ? out : [aInfo.pt, bInfo.pt];
+}
+
+export function buildContinuousTrackFromSegments(segments, stops) {
+  const valid = (segments || []).filter((s) => Array.isArray(s) && s.length >= 2);
+  if (!stops || stops.length < 2) return valid[0] || [];
+  if (!valid.length) return stops.map((s) => [s.lat, s.lng]);
+  if (valid.length === 1) return valid[0];
+
+  const s0 = [stops[0].lat, stops[0].lng];
+  const sMid = [stops[Math.floor(stops.length / 2)].lat, stops[Math.floor(stops.length / 2)].lng];
+  const sL = [stops[stops.length - 1].lat, stops[stops.length - 1].lng];
+  const endTol = Math.max(3.0, Math.min(8.0, 0.08 * Math.max(1, haversineKm(s0, sL))));
+
+  // Fast path: check if a single OSM segment covers start, mid, and end cleanly
+  let bestSingle = null;
+  let bestSingleScore = Infinity;
+  for (const seg of valid) {
+    let d0 = Infinity;
+    let dM = Infinity;
+    let dL = Infinity;
+    for (let i = 0; i < seg.length; i++) {
+      const p = seg[i];
+      const a0 = haversineKm(p, s0);
+      if (a0 < d0) d0 = a0;
+      const aM = haversineKm(p, sMid);
+      if (aM < dM) dM = aM;
+      const aL = haversineKm(p, sL);
+      if (aL < dL) dL = aL;
+    }
+    if (d0 <= endTol && dM <= Math.max(4.0, endTol) && dL <= endTol) {
+      const sc = d0 + dM + dL;
+      if (sc < bestSingleScore) {
+        bestSingleScore = sc;
+        bestSingle = seg;
+      }
+    }
+  }
+  if (bestSingle) return bestSingle;
+
+  const segMeta = valid.map((seg) => {
+    let minLa = Infinity, minLn = Infinity, maxLa = -Infinity, maxLn = -Infinity;
+    for (const p of seg) {
+      if (p[0] < minLa) minLa = p[0];
+      if (p[0] > maxLa) maxLa = p[0];
+      if (p[1] < minLn) minLn = p[1];
+      if (p[1] > maxLn) maxLn = p[1];
+    }
+    return { seg, minLa, minLn, maxLa, maxLn };
+  });
+
+  const full = [];
+  const pushPt = (p) => {
+    const prev = full[full.length - 1];
+    if (!prev || Math.abs(prev[0] - p[0]) > 1e-6 || Math.abs(prev[1] - p[1]) > 1e-6) {
+      full.push([p[0], p[1]]);
+    }
+  };
+
+  for (let i = 0; i < stops.length - 1; i++) {
+    const a = [stops[i].lat, stops[i].lng];
+    const b = [stops[i + 1].lat, stops[i + 1].lng];
+    const legKm = Math.max(0.25, haversineKm(a, b));
+    const endLim = Math.max(2.0, 0.35 * legKm);
+    const padDeg = endLim / 85 + 0.02;
+    const loLa = Math.min(a[0], b[0]) - padDeg;
+    const hiLa = Math.max(a[0], b[0]) + padDeg;
+    const loLn = Math.min(a[1], b[1]) - padDeg;
+    const hiLn = Math.max(a[1], b[1]) + padDeg;
+
+    let bestSlice = null;
+    let bestScore = Infinity;
+    for (const { seg, minLa, minLn, maxLa, maxLn } of segMeta) {
+      if (maxLa < loLa || minLa > hiLa || maxLn < loLn || minLn > hiLn) continue;
+      let ia = -1, da = Infinity, ib = -1, db = Infinity;
+      for (let k = 0; k < seg.length; k++) {
+        const d1 = haversineKm(seg[k], a);
+        if (d1 < da) { da = d1; ia = k; }
+        const d2 = haversineKm(seg[k], b);
+        if (d2 < db) { db = d2; ib = k; }
+      }
+      if (ia < 0 || ib < 0 || ia === ib || da > endLim || db > endLim) continue;
+      const slice = ia < ib ? seg.slice(ia, ib + 1) : seg.slice(ib, ia + 1).reverse();
+      let skm = 0;
+      for (let k = 1; k < slice.length; k++) skm += haversineKm(slice[k - 1], slice[k]);
+      if (skm > Math.max(2.8 * legKm, legKm + 8.0)) continue;
+      const score = da + db + skm * 0.04;
+      if (score < bestScore) {
+        bestScore = score;
+        bestSlice = slice;
+      }
+    }
+
+    if (bestSlice?.length >= 2) {
+      if (haversineKm(a, bestSlice[0]) > 0.35) pushPt(a);
+      bestSlice.forEach(pushPt);
+      if (haversineKm(b, bestSlice[bestSlice.length - 1]) > 0.35) pushPt(b);
+    } else {
+      pushPt(a);
+      pushPt(b);
+    }
+  }
+  return full.length >= 2 ? full : stops.map((s) => [s.lat, s.lng]);
+}
+
+export function alignTrackAndStops(rawTrack, stops) {
+  const validStops = (stops || []).filter((s) => Number.isFinite(s?.lat) && Number.isFinite(s?.lng));
+  const fbFromStops = () => {
+    if (validStops.length < 2) {
+      return { track: rawTrack || [[35.6812, 139.7671], [35.69, 139.77]], stopFracs: [0, 1], trackKm: 1 };
+    }
+    const fbPts = validStops.map((s) => [s.lat, s.lng]);
+    const cum = [0];
+    let tot = 0;
+    for (let i = 1; i < fbPts.length; i++) {
+      tot += Math.max(0.2, haversineKm(fbPts[i - 1], fbPts[i]));
+      cum.push(tot);
+    }
+    return {
+      track: fbPts,
+      stopFracs: cum.map((x, idx) => (idx === 0 ? 0 : idx === cum.length - 1 ? 1 : x / tot)),
+      trackKm: tot,
+    };
+  };
+
+  if (validStops.length < 2) {
+    const clean = (rawTrack || []).filter((p) => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1]));
+    return { track: clean.length >= 2 ? clean : fbFromStops().track, stopFracs: [0, 1], trackKm: 10 };
+  }
+
+  let pts = [];
+  for (const p of rawTrack || []) {
+    if (!Number.isFinite(p?.[0]) || !Number.isFinite(p?.[1])) continue;
+    const prev = pts[pts.length - 1];
+    if (!prev || Math.abs(p[0] - prev[0]) > 1e-6 || Math.abs(p[1] - prev[1]) > 1e-6) {
+      pts.push([p[0], p[1]]);
+    }
+  }
+  if (pts.length < 2) return fbFromStops();
+
+  const st0 = [validStops[0].lat, validStops[0].lng];
+  const stL = [validStops[validStops.length - 1].lat, validStops[validStops.length - 1].lng];
+  const isClosedLoop = validStops.length >= 3 && haversineKm(st0, stL) < 1.2;
+
+  if (isClosedLoop) {
+    // Rotate closed loop ring so index 0 is closest to stops[0] if track starts/ends near the same loop
+    if (haversineKm(pts[0], pts[pts.length - 1]) < 1.5 && haversineKm(pts[0], st0) > 1.0) {
+      let bestK = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const d = haversineKm(pts[i], st0);
+        if (d < bestD) { bestD = d; bestK = i; }
+      }
+      if (bestK > 0 && bestK < pts.length - 1) {
+        pts = [...pts.slice(bestK), ...pts.slice(0, bestK), pts[bestK]];
+      }
+    }
+    const buildCum = (arr) => {
+      const c = [0];
+      for (let i = 1; i < arr.length; i++) c.push(c[i - 1] + haversineKm(arr[i - 1], arr[i]));
+      return c;
+    };
+    const cTest = buildCum(pts);
+    const totTest = cTest[cTest.length - 1] || 1;
+    const approxArc = (st) => {
+      let bestA = 0, bestD = Infinity;
+      const p = [st.lat, st.lng];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const pr = projectPtOnSeg(p, pts[i], pts[i + 1]);
+        if (pr.distKm < bestD) {
+          bestD = pr.distKm;
+          bestA = cTest[i] + pr.t * (cTest[i + 1] - cTest[i]);
+        }
+      }
+      return bestA / totTest;
+    };
+    if (approxArc(validStops[1]) > approxArc(validStops[validStops.length - 2])) {
+      pts.reverse();
+    }
+  } else {
+    const dFwd = haversineKm(pts[0], st0) + haversineKm(pts[pts.length - 1], stL);
+    const dRev = haversineKm(pts[0], stL) + haversineKm(pts[pts.length - 1], st0);
+    if (dRev + 0.05 < dFwd) pts.reverse();
+  }
+
+  const cumKm = [0];
+  for (let i = 1; i < pts.length; i++) {
+    cumKm.push(cumKm[i - 1] + haversineKm(pts[i - 1], pts[i]));
+  }
+  const totalKm = cumKm[pts.length - 1];
+  if (totalKm <= 0.1) return fbFromStops();
+
+  // Monotonic stop projection along pts
+  const arcKm = [];
+  const projDists = [];
+  let minSegIdx = 0;
+  for (let sIdx = 0; sIdx < validStops.length; sIdx++) {
+    const target = [validStops[sIdx].lat, validStops[sIdx].lng];
+    let bestSeg = minSegIdx;
+    let bestArc = sIdx === 0 ? 0 : arcKm[sIdx - 1];
+    let bestDist = Infinity;
+
+    // On closed loop terminal stop, project near end of track
+    const searchStart =
+      isClosedLoop && sIdx === validStops.length - 1
+        ? Math.max(minSegIdx, Math.floor((pts.length - 1) * 0.65))
+        : minSegIdx;
+
+    for (let i = searchStart; i < pts.length - 1; i++) {
+      const pr = projectPtOnSeg(target, pts[i], pts[i + 1]);
+      if (pr.distKm < bestDist) {
+        bestDist = pr.distKm;
+        bestSeg = i;
+        bestArc = cumKm[i] + pr.t * (cumKm[i + 1] - cumKm[i]);
+      }
+    }
+    if (sIdx > 0 && bestArc < arcKm[sIdx - 1]) {
+      bestArc = arcKm[sIdx - 1];
+    }
+    minSegIdx = bestSeg;
+    arcKm.push(bestArc);
+    projDists.push(bestDist);
+  }
+
+  const startArc = arcKm[0];
+  const endArc = arcKm[arcKm.length - 1];
+  const coveredKm = endArc - startArc;
+  const maxProjDistKm = Math.max(...projDists);
+
+  if (coveredKm <= 0.1 || maxProjDistKm > Math.max(8.0, 0.28 * totalKm) || coveredKm < 0.4 * totalKm) {
+    return fbFromStops();
+  }
+
+  const trimmed =
+    startArc > 0.15 || endArc < totalKm - 0.15
+      ? slicePolylineByArc(pts, cumKm, startArc, endArc)
+      : pts;
+
+  const stopFracs = arcKm.map((a, idx) =>
+    idx === 0 ? 0 : idx === arcKm.length - 1 ? 1 : Math.max(0, Math.min(1, (a - startArc) / coveredKm))
+  );
+  // Guarantee non-decreasing stopFracs
+  for (let i = 1; i < stopFracs.length; i++) {
+    if (stopFracs[i] < stopFracs[i - 1]) stopFracs[i] = stopFracs[i - 1];
+  }
+  stopFracs[stopFracs.length - 1] = 1;
+
+  return { track: trimmed, stopFracs, trackKm: coveredKm };
 }
 
 function sliceContinuousBetween(pts, startPt, endPt) {
@@ -132,65 +442,115 @@ export const URBAN_RAIL_META = {
 
 export const URBAN_RAIL_STOPS = {
   YAMANOTE: [
-    { id: 'ym_tok', name: '東京', nameEn: 'Tokyo', lat: 35.6812, lng: 139.7671, isShk: true },
-    { id: 'ym_aki', name: '秋葉原', nameEn: 'Akihabara', lat: 35.6984, lng: 139.7731 },
-    { id: 'ym_uen', name: '上野', nameEn: 'Ueno', lat: 35.7138, lng: 139.7773, isShk: true },
-    { id: 'ym_ike', name: '池袋', nameEn: 'Ikebukuro', lat: 35.7295, lng: 139.7109 },
-    { id: 'ym_shj', name: '新宿', nameEn: 'Shinjuku', lat: 35.6896, lng: 139.7006 },
-    { id: 'ym_shb', name: '渋谷', nameEn: 'Shibuya', lat: 35.6580, lng: 139.7016 },
-    { id: 'ym_shg', name: '品川', nameEn: 'Shinagawa', lat: 35.6285, lng: 139.7388, isShk: true },
-    { id: 'ym_tok2', name: '東京', nameEn: 'Tokyo', lat: 35.6812, lng: 139.7671, isShk: true },
+    { id: 'ym_tok', name: '東京', nameEn: 'Tokyo', lat: 35.68061, lng: 139.76644, isShk: true },
+    { id: 'ym_yur', name: '有楽町', nameEn: 'Yurakucho', lat: 35.67546, lng: 139.76259 },
+    { id: 'ym_shb2', name: '新橋', nameEn: 'Shimbashi', lat: 35.66603, lng: 139.75908 },
+    { id: 'ym_ham', name: '浜松町', nameEn: 'Hamamatsucho', lat: 35.65511, lng: 139.75706 },
+    { id: 'ym_tam', name: '田町', nameEn: 'Tamachi', lat: 35.64574, lng: 139.74769 },
+    { id: 'ym_tkw', name: '高輪ゲートウェイ', nameEn: 'Takanawa Gateway', lat: 35.6354, lng: 139.74066 },
+    { id: 'ym_shg', name: '品川', nameEn: 'Shinagawa', lat: 35.62846, lng: 139.73908, isShk: true },
+    { id: 'ym_osa', name: '大崎', nameEn: 'Osaki', lat: 35.61939, lng: 139.72849 },
+    { id: 'ym_got', name: '五反田', nameEn: 'Gotanda', lat: 35.62616, lng: 139.72399 },
+    { id: 'ym_meg', name: '目黒', nameEn: 'Meguro', lat: 35.63329, lng: 139.71575 },
+    { id: 'ym_ebi', name: '恵比寿', nameEn: 'Ebisu', lat: 35.64671, lng: 139.70943 },
+    { id: 'ym_shb', name: '渋谷', nameEn: 'Shibuya', lat: 35.65871, lng: 139.70164 },
+    { id: 'ym_har', name: '原宿', nameEn: 'Harajuku', lat: 35.67021, lng: 139.70243 },
+    { id: 'ym_yoy', name: '代々木', nameEn: 'Yoyogi', lat: 35.68376, lng: 139.70184 },
+    { id: 'ym_shj', name: '新宿', nameEn: 'Shinjuku', lat: 35.69033, lng: 139.69978 },
+    { id: 'ym_sok', name: '新大久保', nameEn: 'Shin-Okubo', lat: 35.7013, lng: 139.70024 },
+    { id: 'ym_tak', name: '高田馬場', nameEn: 'Takadanobaba', lat: 35.7129, lng: 139.70418 },
+    { id: 'ym_mej', name: '目白', nameEn: 'Mejiro', lat: 35.72119, lng: 139.70646 },
+    { id: 'ym_ike', name: '池袋', nameEn: 'Ikebukuro', lat: 35.72996, lng: 139.71051 },
+    { id: 'ym_ots', name: '大塚', nameEn: 'Otsuka', lat: 35.73169, lng: 139.72859 },
+    { id: 'ym_sug', name: '巣鴨', nameEn: 'Sugamo', lat: 35.7336, lng: 139.73882 },
+    { id: 'ym_kom', name: '駒込', nameEn: 'Komagome', lat: 35.73629, lng: 139.747 },
+    { id: 'ym_tab', name: '田端', nameEn: 'Tabata', lat: 35.73737, lng: 139.76171 },
+    { id: 'ym_nnp', name: '西日暮里', nameEn: 'Nishi-Nippori', lat: 35.73284, lng: 139.76733 },
+    { id: 'ym_nip', name: '日暮里', nameEn: 'Nippori', lat: 35.72848, lng: 139.771 },
+    { id: 'ym_ugu', name: '鶯谷', nameEn: 'Uguisudani', lat: 35.7217, lng: 139.77792 },
+    { id: 'ym_uen', name: '上野', nameEn: 'Ueno', lat: 35.71231, lng: 139.77676, isShk: true },
+    { id: 'ym_oka', name: '御徒町', nameEn: 'Okachimachi', lat: 35.70695, lng: 139.77463 },
+    { id: 'ym_aki', name: '秋葉原', nameEn: 'Akihabara', lat: 35.69855, lng: 139.77428 },
+    { id: 'ym_kan', name: '神田', nameEn: 'Kanda', lat: 35.69275, lng: 139.7709 },
+    { id: 'ym_tok2', name: '東京', nameEn: 'Tokyo', lat: 35.68061, lng: 139.76644, isShk: true },
   ],
   OSAKA_LOOP: [
-    { id: 'ol_osa', name: '大阪', nameEn: 'Osaka', lat: 34.7025, lng: 135.4959 },
-    { id: 'ol_kyo', name: '京橋', nameEn: 'Kyobashi', lat: 34.6962, lng: 135.5342 },
-    { id: 'ol_tsr', name: '鶴橋', nameEn: 'Tsuruhashi', lat: 34.6652, lng: 135.5298 },
-    { id: 'ol_ten', name: '天王寺', nameEn: 'Tennoji', lat: 34.6470, lng: 135.5137 },
-    { id: 'ol_shin', name: '新今宮', nameEn: 'Shin-Imamiya', lat: 34.6500, lng: 135.5008 },
-    { id: 'ol_ben', name: '弁天町', nameEn: 'Bentencho', lat: 34.6694, lng: 135.4622 },
-    { id: 'ol_nis', name: '西九条', nameEn: 'Nishikujo', lat: 34.6828, lng: 135.4667 },
-    { id: 'ol_osa2', name: '大阪', nameEn: 'Osaka', lat: 34.7025, lng: 135.4959 },
+    { id: 'ol_osa', name: '大阪', nameEn: 'Osaka', lat: 34.70221, lng: 135.49557 },
+    { id: 'ol_tem', name: '天満', nameEn: 'Temma', lat: 34.70492, lng: 135.51232 },
+    { id: 'ol_sak', name: '桜ノ宮', nameEn: 'Sakuranomiya', lat: 34.70484, lng: 135.52029 },
+    { id: 'ol_kyo', name: '京橋', nameEn: 'Kyobashi', lat: 34.69688, lng: 135.53232 },
+    { id: 'ol_ojk', name: '大阪城公園', nameEn: 'Osakajokoen', lat: 34.68776, lng: 135.5344 },
+    { id: 'ol_mor', name: '森ノ宮', nameEn: 'Morinomiya', lat: 34.68137, lng: 135.53314 },
+    { id: 'ol_tam', name: '玉造', nameEn: 'Tamatsukuri', lat: 34.67391, lng: 135.53167 },
+    { id: 'ol_tsr', name: '鶴橋', nameEn: 'Tsuruhashi', lat: 34.66554, lng: 135.53 },
+    { id: 'ol_mom', name: '桃谷', nameEn: 'Momodani', lat: 34.65875, lng: 135.52806 },
+    { id: 'ol_ter', name: '寺田町', nameEn: 'Teradacho', lat: 34.64777, lng: 135.52332 },
+    { id: 'ol_ten', name: '天王寺', nameEn: 'Tennoji', lat: 34.64762, lng: 135.51468 },
+    { id: 'ol_shin', name: '新今宮', nameEn: 'Shin-Imamiya', lat: 34.65, lng: 135.50121 },
+    { id: 'ol_ima', name: '今宮', nameEn: 'Imamiya', lat: 34.65395, lng: 135.49303 },
+    { id: 'ol_ash', name: '芦原橋', nameEn: 'Ashiharabashi', lat: 34.6587, lng: 135.48916 },
+    { id: 'ol_tai', name: '大正', nameEn: 'Taisho', lat: 34.66553, lng: 135.47951 },
+    { id: 'ol_ben', name: '弁天町', nameEn: 'Bentencho', lat: 34.66936, lng: 135.46196 },
+    { id: 'ol_nis', name: '西九条', nameEn: 'Nishikujo', lat: 34.6825, lng: 135.46606 },
+    { id: 'ol_nod', name: '野田', nameEn: 'Noda', lat: 34.68908, lng: 135.47498 },
+    { id: 'ol_fuk', name: '福島', nameEn: 'Fukushima', lat: 34.69651, lng: 135.48725 },
+    { id: 'ol_osa2', name: '大阪', nameEn: 'Osaka', lat: 34.70221, lng: 135.49557 },
   ],
   NARITA_EXP: [
-    { id: 'nx_tok', name: '東京', nameEn: 'Tokyo', lat: 35.6812, lng: 139.7671, isShk: true },
-    { id: 'nx_fun', name: '船橋', nameEn: 'Funabashi', lat: 35.7017, lng: 139.9853 },
-    { id: 'nx_chb', name: '千葉', nameEn: 'Chiba', lat: 35.6132, lng: 140.1134 },
-    { id: 'nx_sak', name: '佐倉', nameEn: 'Sakura', lat: 35.7096, lng: 140.2259 },
-    { id: 'nx_nrt2', name: '空港第2ビル', nameEn: 'Narita Terminal 2·3', lat: 35.7731, lng: 140.3875 },
-    { id: 'nx_nrt1', name: '成田空港', nameEn: 'Narita Airport T1', lat: 35.7652, lng: 140.3863 },
+    { id: 'nx_tok', name: '東京', nameEn: 'Tokyo', lat: 35.68061, lng: 139.76644, isShk: true },
+    { id: 'nx_chb', name: '千葉', nameEn: 'Chiba', lat: 35.61292, lng: 140.11335 },
+    { id: 'nx_sak', name: '佐倉', nameEn: 'Sakura', lat: 35.70965, lng: 140.2261 },
+    { id: 'nx_nar', name: '成田', nameEn: 'Narita', lat: 35.77792, lng: 140.31405 },
+    { id: 'nx_nrt2', name: '空港第2ビル', nameEn: 'Narita Terminal 2·3', lat: 35.77323, lng: 140.38728 },
+    { id: 'nx_nrt1', name: '成田空港', nameEn: 'Narita Airport T1', lat: 35.76525, lng: 140.38597 },
   ],
   HARUKA: [
-    { id: 'hk_kyo', name: '京都', nameEn: 'Kyoto', lat: 34.9858, lng: 135.7588, isShk: true },
-    { id: 'hk_tkt', name: '高槻', nameEn: 'Takatsuki', lat: 34.8516, lng: 135.6177 },
-    { id: 'hk_sos', name: '新大阪', nameEn: 'Shin-Osaka', lat: 34.7335, lng: 135.5003, isShk: true },
-    { id: 'hk_osa', name: '大阪 (うめきた)', nameEn: 'Osaka', lat: 34.7040, lng: 135.4926 },
-    { id: 'hk_ten', name: '天王寺', nameEn: 'Tennoji', lat: 34.6470, lng: 135.5137 },
-    { id: 'hk_kix', name: '関西空港', nameEn: 'Kansai Airport', lat: 34.4342, lng: 135.2442 },
+    { id: 'hk_kyo', name: '京都', nameEn: 'Kyoto', lat: 34.98522, lng: 135.75873, isShk: true },
+    { id: 'hk_tkt', name: '高槻', nameEn: 'Takatsuki', lat: 34.85162, lng: 135.61767 },
+    { id: 'hk_sos', name: '新大阪', nameEn: 'Shin-Osaka', lat: 34.7335, lng: 135.5002, isShk: true },
+    { id: 'hk_osa', name: '大阪 (うめきた)', nameEn: 'Osaka', lat: 34.7037, lng: 135.4945 },
+    { id: 'hk_ten', name: '天王寺', nameEn: 'Tennoji', lat: 34.64762, lng: 135.51468 },
+    { id: 'hk_izf', name: '和泉府中', nameEn: 'Izumi-Fuchu', lat: 34.48795, lng: 135.42388 },
+    { id: 'hk_hin', name: '日根野', nameEn: 'Hineno', lat: 34.39086, lng: 135.33132 },
+    { id: 'hk_kix', name: '関西空港', nameEn: 'Kansai Airport', lat: 34.43586, lng: 135.24348 },
   ],
   SAPPORO_RAPID: [
-    { id: 'sr_sap', name: '札幌', nameEn: 'Sapporo', lat: 43.0686, lng: 141.3508 },
-    { id: 'sr_ssp', name: '新札幌', nameEn: 'Shin-Sapporo', lat: 43.0387, lng: 141.4725 },
-    { id: 'sr_kth', name: '北広島', nameEn: 'Kitahiroshima', lat: 42.9810, lng: 141.5630 },
-    { id: 'sr_enw', name: '恵庭', nameEn: 'Eniwa', lat: 42.8806, lng: 141.5778 },
-    { id: 'sr_cht', name: '千歳', nameEn: 'Chitose', lat: 42.8286, lng: 141.6522 },
-    { id: 'sr_mch', name: '南千歳', nameEn: 'Minami-Chitose', lat: 42.8058, lng: 141.6751 },
-    { id: 'sr_cts', name: '新千歳空港', nameEn: 'New Chitose Airport', lat: 42.7875, lng: 141.6814 },
+    { id: 'sr_sap', name: '札幌', nameEn: 'Sapporo', lat: 43.06864, lng: 141.35092 },
+    { id: 'sr_ssp', name: '新札幌', nameEn: 'Shin-Sapporo', lat: 43.0388, lng: 141.47251 },
+    { id: 'sr_kth', name: '北広島', nameEn: 'Kitahiroshima', lat: 42.97881, lng: 141.56324 },
+    { id: 'sr_enw', name: '恵庭', nameEn: 'Eniwa', lat: 42.8827, lng: 141.58681 },
+    { id: 'sr_cht', name: '千歳', nameEn: 'Chitose', lat: 42.82826, lng: 141.65186 },
+    { id: 'sr_mch', name: '南千歳', nameEn: 'Minami-Chitose', lat: 42.80853, lng: 141.67495 },
+    { id: 'sr_cts', name: '新千歳空港', nameEn: 'New Chitose Airport', lat: 42.78781, lng: 141.68087 },
   ],
   MEITETSU_AIR: [
-    { id: 'mt_nag', name: '名鉄名古屋', nameEn: 'Meitetsu Nagoya', lat: 35.1709, lng: 136.8815, isShk: true },
-    { id: 'mt_kan', name: '金山', nameEn: 'Kanayama', lat: 35.1430, lng: 136.9012 },
-    { id: 'mt_jin', name: '神宮前', nameEn: 'Jingumae', lat: 35.1257, lng: 136.9120 },
-    { id: 'mt_otg', name: '太田川', nameEn: 'Otagawa', lat: 35.0195, lng: 136.8906 },
-    { id: 'mt_tok', name: '常滑', nameEn: 'Tokoname', lat: 34.8906, lng: 136.8351 },
-    { id: 'mt_ngo', name: '中部国際空港', nameEn: 'Chubu Centrair Airport', lat: 34.8584, lng: 136.8054 },
+    { id: 'mt_nag', name: '名鉄名古屋', nameEn: 'Meitetsu Nagoya', lat: 35.16942, lng: 136.88394, isShk: true },
+    { id: 'mt_kan', name: '金山', nameEn: 'Kanayama', lat: 35.14326, lng: 136.90119 },
+    { id: 'mt_jin', name: '神宮前', nameEn: 'Jingumae', lat: 35.12558, lng: 136.91248 },
+    { id: 'mt_otg', name: '太田川', nameEn: 'Otagawa', lat: 35.02048, lng: 136.89272 },
+    { id: 'mt_tok', name: '常滑', nameEn: 'Tokoname', lat: 34.8906, lng: 136.83545 },
+    { id: 'mt_ngo', name: '中部国際空港', nameEn: 'Chubu Centrair Airport', lat: 34.85994, lng: 136.81618 },
   ],
   YUI_RAIL: [
-    { id: 'yr_oka', name: '那覇空港', nameEn: 'Naha Airport', lat: 26.2065, lng: 127.6522 },
-    { id: 'yr_kbr', name: '県庁前', nameEn: 'Kenchomae', lat: 26.2144, lng: 127.6793 },
-    { id: 'yr_mks', name: '牧志', nameEn: 'Makishi', lat: 26.2173, lng: 127.6924 },
-    { id: 'yr_omr', name: 'おもろまち', nameEn: 'Omoromachi', lat: 26.2227, lng: 127.6984 },
-    { id: 'yr_shr', name: '首里', nameEn: 'Shuri', lat: 26.2192, lng: 127.7254 },
-    { id: 'yr_tdk', name: 'てだこ浦西', nameEn: 'Tedako-Uranishi', lat: 26.2416, lng: 127.7419 },
+    { id: 'yr_oka', name: '那覇空港', nameEn: 'Naha Airport', lat: 26.20649, lng: 127.65221 },
+    { id: 'yr_aka', name: '赤嶺', nameEn: 'Akamine', lat: 26.19324, lng: 127.66049 },
+    { id: 'yr_oro', name: '小禄', nameEn: 'Oroku', lat: 26.19653, lng: 127.66703 },
+    { id: 'yr_ono', name: '奥武山公園', nameEn: 'Onoyama Park', lat: 26.20075, lng: 127.67533 },
+    { id: 'yr_tsu', name: '壺川', nameEn: 'Tsubogawa', lat: 26.2058, lng: 127.67839 },
+    { id: 'yr_asa', name: '旭橋', nameEn: 'Asahibashi', lat: 26.21185, lng: 127.67546 },
+    { id: 'yr_kbr', name: '県庁前', nameEn: 'Kenchomae', lat: 26.21438, lng: 127.67933 },
+    { id: 'yr_mie', name: '美栄橋', nameEn: 'Miebashi', lat: 26.21922, lng: 127.68439 },
+    { id: 'yr_mks', name: '牧志', nameEn: 'Makishi', lat: 26.21719, lng: 127.69259 },
+    { id: 'yr_ast', name: '安里', nameEn: 'Asato', lat: 26.2168, lng: 127.69576 },
+    { id: 'yr_omr', name: 'おもろまち', nameEn: 'Omoromachi', lat: 26.22277, lng: 127.69841 },
+    { id: 'yr_fur', name: '古島', nameEn: 'Furujima', lat: 26.23086, lng: 127.70305 },
+    { id: 'yr_byo', name: '市立病院前', nameEn: 'Naha City Hospital', lat: 26.22753, lng: 127.71005 },
+    { id: 'yr_gib', name: '儀保', nameEn: 'Gibo', lat: 26.22459, lng: 127.71908 },
+    { id: 'yr_shr', name: '首里', nameEn: 'Shuri', lat: 26.21917, lng: 127.72555 },
+    { id: 'yr_ish', name: '石嶺', nameEn: 'Ishimine', lat: 26.22701, lng: 127.72901 },
+    { id: 'yr_kyo', name: '経塚', nameEn: 'Kyozuka', lat: 26.23672, lng: 127.72852 },
+    { id: 'yr_ura', name: '浦添前田', nameEn: 'Urasoe-Maeda', lat: 26.24385, lng: 127.73227 },
+    { id: 'yr_tdk', name: 'てだこ浦西', nameEn: 'Tedako-Uranishi', lat: 26.24175, lng: 127.74192 },
   ],
 };
 
@@ -207,117 +567,120 @@ export const LIMITED_EXPRESS_META = {
 
 export const LIMITED_EXPRESS_STOPS = {
   lex_thunderbird: [
-    { id: 'tb_osa', name: '大阪', nameEn: 'Osaka', lat: 34.7025, lng: 135.4959 },
-    { id: 'tb_sos', name: '新大阪', nameEn: 'Shin-Osaka', lat: 34.7335, lng: 135.5003, isShk: true },
-    { id: 'tb_tak', name: '高槻', nameEn: 'Takatsuki', lat: 34.8516, lng: 135.6177 },
-    { id: 'tb_kyo', name: '京都', nameEn: 'Kyoto', lat: 34.9858, lng: 135.7588, isShk: true },
-    { id: 'tb_kat', name: '堅田', nameEn: 'Katata', lat: 35.1180, lng: 135.9203 },
-    { id: 'tb_omk', name: '近江今津', nameEn: 'Omi-Imazu', lat: 35.3991, lng: 136.0345 },
-    { id: 'tb_tsu', name: '敦賀', nameEn: 'Tsuruga', lat: 35.6447, lng: 136.0764, isShk: true },
+    { id: 'tb_osa', name: '大阪', nameEn: 'Osaka', lat: 34.70221, lng: 135.49557 },
+    { id: 'tb_sos', name: '新大阪', nameEn: 'Shin-Osaka', lat: 34.7335, lng: 135.5002, isShk: true },
+    { id: 'tb_tak', name: '高槻', nameEn: 'Takatsuki', lat: 34.85162, lng: 135.61767 },
+    { id: 'tb_kyo', name: '京都', nameEn: 'Kyoto', lat: 34.98522, lng: 135.75873, isShk: true },
+    { id: 'tb_kat', name: '堅田', nameEn: 'Katata', lat: 35.12089, lng: 135.91497 },
+    { id: 'tb_omk', name: '近江今津', nameEn: 'Omi-Imazu', lat: 35.39851, lng: 136.03239 },
+    { id: 'tb_tsu', name: '敦賀', nameEn: 'Tsuruga', lat: 35.64497, lng: 136.07722, isShk: true },
   ],
   lex_azusa: [
-    { id: 'az_shj', name: '新宿', nameEn: 'Shinjuku', lat: 35.6896, lng: 139.7006 },
-    { id: 'az_tac', name: '立川', nameEn: 'Tachikawa', lat: 35.6980, lng: 139.4137 },
-    { id: 'az_hac', name: '八王子', nameEn: 'Hachioji', lat: 35.6556, lng: 139.3389 },
-    { id: 'az_ots', name: '大月', nameEn: 'Otsuki', lat: 35.6132, lng: 138.9429 },
-    { id: 'az_kof', name: '甲府', nameEn: 'Kofu', lat: 35.6672, lng: 138.5689 },
-    { id: 'az_kob', name: '小淵沢', nameEn: 'Kobuchizawa', lat: 35.8644, lng: 138.3164 },
-    { id: 'az_chs', name: '茅野', nameEn: 'Chino', lat: 35.9942, lng: 138.1520 },
-    { id: 'az_kam', name: '上諏訪', nameEn: 'Kami-Suwa', lat: 36.0467, lng: 138.1167 },
-    { id: 'az_shj2', name: '塩尻', nameEn: 'Shiojiri', lat: 36.1142, lng: 137.9481 },
-    { id: 'az_mat', name: '松本', nameEn: 'Matsumoto', lat: 36.2308, lng: 137.9644 },
+    { id: 'az_shj', name: '新宿', nameEn: 'Shinjuku', lat: 35.69033, lng: 139.69978 },
+    { id: 'az_tac', name: '立川', nameEn: 'Tachikawa', lat: 35.69798, lng: 139.41355 },
+    { id: 'az_hac', name: '八王子', nameEn: 'Hachioji', lat: 35.65539, lng: 139.33947 },
+    { id: 'az_ots', name: '大月', nameEn: 'Otsuki', lat: 35.61313, lng: 138.94234 },
+    { id: 'az_kof', name: '甲府', nameEn: 'Kofu', lat: 35.66708, lng: 138.56939 },
+    { id: 'az_nir', name: '韮崎', nameEn: 'Nirasaki', lat: 35.71042, lng: 138.45089 },
+    { id: 'az_kob', name: '小淵沢', nameEn: 'Kobuchizawa', lat: 35.86392, lng: 138.31596 },
+    { id: 'az_chs', name: '茅野', nameEn: 'Chino', lat: 35.99434, lng: 138.15231 },
+    { id: 'az_kam', name: '上諏訪', nameEn: 'Kami-Suwa', lat: 36.04664, lng: 138.11626 },
+    { id: 'az_oka', name: '岡谷', nameEn: 'Okaya', lat: 36.05658, lng: 138.04476 },
+    { id: 'az_shj2', name: '塩尻', nameEn: 'Shiojiri', lat: 36.11438, lng: 137.94779 },
+    { id: 'az_mat', name: '松本', nameEn: 'Matsumoto', lat: 36.23073, lng: 137.96444 },
   ],
   lex_odoriko: [
-    { id: 'od_tok', name: '東京', nameEn: 'Tokyo', lat: 35.6812, lng: 139.7671, isShk: true },
-    { id: 'od_shg', name: '品川', nameEn: 'Shinagawa', lat: 35.6285, lng: 139.7388, isShk: true },
-    { id: 'od_yok', name: '横浜', nameEn: 'Yokohama', lat: 35.4658, lng: 139.6223 },
-    { id: 'od_oda', name: '小田原', nameEn: 'Odawara', lat: 35.2562, lng: 139.1556, isShk: true },
-    { id: 'od_ata', name: '熱海', nameEn: 'Atami', lat: 35.1036, lng: 139.0777, isShk: true },
-    { id: 'od_ito', name: '伊東', nameEn: 'Ito', lat: 34.9748, lng: 139.0921 },
-    { id: 'od_izk', name: '伊豆高原', nameEn: 'Izu-Kogen', lat: 34.8777, lng: 139.1083 },
-    { id: 'od_kaw', name: '河津', nameEn: 'Kawazu', lat: 34.7493, lng: 138.9959 },
-    { id: 'od_izs', name: '伊豆急下田', nameEn: 'Izukyu-Shimoda', lat: 34.6789, lng: 138.9447 },
+    { id: 'od_tok', name: '東京', nameEn: 'Tokyo', lat: 35.68061, lng: 139.76644, isShk: true },
+    { id: 'od_shg', name: '品川', nameEn: 'Shinagawa', lat: 35.62846, lng: 139.73908, isShk: true },
+    { id: 'od_yok', name: '横浜', nameEn: 'Yokohama', lat: 35.46579, lng: 139.62173 },
+    { id: 'od_ofu', name: '大船', nameEn: 'Ofuna', lat: 35.35333, lng: 139.5314 },
+    { id: 'od_oda', name: '小田原', nameEn: 'Odawara', lat: 35.25622, lng: 139.1555, isShk: true },
+    { id: 'od_yug', name: '湯河原', nameEn: 'Yugawara', lat: 35.14623, lng: 139.10219 },
+    { id: 'od_ata', name: '熱海', nameEn: 'Atami', lat: 35.10397, lng: 139.07795, isShk: true },
+    { id: 'od_ito', name: '伊東', nameEn: 'Ito', lat: 34.97558, lng: 139.09228 },
+    { id: 'od_izk', name: '伊豆高原', nameEn: 'Izu-Kogen', lat: 34.87775, lng: 139.10827 },
+    { id: 'od_iat', name: '伊豆熱川', nameEn: 'Izu-Atagawa', lat: 34.81704, lng: 139.0693 },
+    { id: 'od_iin', name: '伊豆稲取', nameEn: 'Izu-Inatori', lat: 34.77452, lng: 139.03714 },
+    { id: 'od_kaw', name: '河津', nameEn: 'Kawazu', lat: 34.74756, lng: 138.99597 },
+    { id: 'od_izs', name: '伊豆急下田', nameEn: 'Izukyu-Shimoda', lat: 34.67945, lng: 138.94432 },
   ],
   lex_kuroshio: [
-    { id: 'kr_sos', name: '新大阪', nameEn: 'Shin-Osaka', lat: 34.7335, lng: 135.5003, isShk: true },
-    { id: 'kr_ten', name: '天王寺', nameEn: 'Tennoji', lat: 34.6470, lng: 135.5137 },
-    { id: 'kr_hin', name: '日根野', nameEn: 'Hineno', lat: 34.3917, lng: 135.3311 },
-    { id: 'kr_wak', name: '和歌山', nameEn: 'Wakayama', lat: 34.2325, lng: 135.1917 },
-    { id: 'kr_gob', name: '御坊', nameEn: 'Gobo', lat: 33.8894, lng: 135.1617 },
-    { id: 'kr_tan', name: '紀伊田辺', nameEn: 'Kii-Tanabe', lat: 33.7337, lng: 135.3831 },
-    { id: 'kr_shh', name: '白浜', nameEn: 'Shirahama', lat: 33.6889, lng: 135.3447 },
-    { id: 'kr_kus', name: '串本', nameEn: 'Kushimoto', lat: 33.4750, lng: 135.7806 },
-    { id: 'kr_kkt', name: '紀伊勝浦', nameEn: 'Kii-Katsuura', lat: 33.6289, lng: 135.9414 },
-    { id: 'kr_shg', name: '新宮', nameEn: 'Shingu', lat: 33.7267, lng: 135.9936 },
+    { id: 'kr_sos', name: '新大阪', nameEn: 'Shin-Osaka', lat: 34.7335, lng: 135.5002, isShk: true },
+    { id: 'kr_osa', name: '大阪 (うめきた)', nameEn: 'Osaka', lat: 34.7037, lng: 135.4945 },
+    { id: 'kr_ten', name: '天王寺', nameEn: 'Tennoji', lat: 34.64762, lng: 135.51468 },
+    { id: 'kr_hin', name: '日根野', nameEn: 'Hineno', lat: 34.39086, lng: 135.33132 },
+    { id: 'kr_wak', name: '和歌山', nameEn: 'Wakayama', lat: 34.23221, lng: 135.19158 },
+    { id: 'kr_kai', name: '海南', nameEn: 'Kainan', lat: 34.15429, lng: 135.2144 },
+    { id: 'kr_yua', name: '湯浅', nameEn: 'Yuasa', lat: 34.03204, lng: 135.1797 },
+    { id: 'kr_gob', name: '御坊', nameEn: 'Gobo', lat: 33.90776, lng: 135.15888 },
+    { id: 'kr_min', name: '南部', nameEn: 'Minabe', lat: 33.76748, lng: 135.32439 },
+    { id: 'kr_tan', name: '紀伊田辺', nameEn: 'Kii-Tanabe', lat: 33.73288, lng: 135.38454 },
+    { id: 'kr_shh', name: '白浜', nameEn: 'Shirahama', lat: 33.67588, lng: 135.38731 },
+    { id: 'kr_sus', name: '周参見', nameEn: 'Susami', lat: 33.54676, lng: 135.49572 },
+    { id: 'kr_kus', name: '串本', nameEn: 'Kushimoto', lat: 33.47557, lng: 135.7817 },
+    { id: 'kr_koz', name: '古座', nameEn: 'Koza', lat: 33.51931, lng: 135.82091 },
+    { id: 'kr_tai', name: '太地', nameEn: 'Taiji', lat: 33.59095, lng: 135.92749 },
+    { id: 'kr_kkt', name: '紀伊勝浦', nameEn: 'Kii-Katsuura', lat: 33.62807, lng: 135.94156 },
+    { id: 'kr_shg', name: '新宮', nameEn: 'Shingu', lat: 33.72508, lng: 135.99408 },
   ],
   lex_yakumo: [
-    { id: 'yk_oka', name: '岡山', nameEn: 'Okayama', lat: 34.6665, lng: 133.9185, isShk: true },
-    { id: 'yk_kur', name: '倉敷', nameEn: 'Kurashiki', lat: 34.6018, lng: 133.7654 },
-    { id: 'yk_bic', name: '備中高梁', nameEn: 'Bitchu-Takahashi', lat: 34.7924, lng: 133.6186 },
-    { id: 'yk_ni', name: '新見', nameEn: 'Niimi', lat: 34.9750, lng: 133.4577 },
-    { id: 'yk_yon', name: '米子', nameEn: 'Yonago', lat: 35.4233, lng: 133.3367 },
-    { id: 'yk_yas', name: '安来', nameEn: 'Yasugi', lat: 35.4267, lng: 133.2558 },
-    { id: 'yk_mat', name: '松江', nameEn: 'Matsue', lat: 35.4642, lng: 133.0636 },
-    { id: 'yk_shm', name: '宍道', nameEn: 'Shinji', lat: 35.4050, lng: 132.9058 },
-    { id: 'yk_izm', name: '出雲市', nameEn: 'Izumoshi', lat: 35.3608, lng: 132.7556 },
+    { id: 'yk_oka', name: '岡山', nameEn: 'Okayama', lat: 34.66608, lng: 133.91805, isShk: true },
+    { id: 'yk_kur', name: '倉敷', nameEn: 'Kurashiki', lat: 34.60195, lng: 133.76578 },
+    { id: 'yk_soj', name: '総社', nameEn: 'Soja', lat: 34.67357, lng: 133.73807 },
+    { id: 'yk_bic', name: '備中高梁', nameEn: 'Bitchu-Takahashi', lat: 34.78861, lng: 133.61643 },
+    { id: 'yk_ni', name: '新見', nameEn: 'Niimi', lat: 34.9872, lng: 133.45674 },
+    { id: 'yk_neu', name: '根雨', nameEn: 'Neu', lat: 35.24162, lng: 133.44203 },
+    { id: 'yk_yon', name: '米子', nameEn: 'Yonago', lat: 35.4233, lng: 133.33678 },
+    { id: 'yk_yas', name: '安来', nameEn: 'Yasugi', lat: 35.42806, lng: 133.25925 },
+    { id: 'yk_mat', name: '松江', nameEn: 'Matsue', lat: 35.46401, lng: 133.06387 },
+    { id: 'yk_tmo', name: '玉造温泉', nameEn: 'Tamatsukuri-Onsen', lat: 35.43084, lng: 133.01219 },
+    { id: 'yk_shm', name: '宍道', nameEn: 'Shinji', lat: 35.40676, lng: 132.90887 },
+    { id: 'yk_izm', name: '出雲市', nameEn: 'Izumoshi', lat: 35.36076, lng: 132.75666 },
   ],
   lex_hokuto: [
-    { id: 'hkd_hkd', name: '函館', nameEn: 'Hakodate', lat: 41.7736, lng: 140.7264 },
-    { id: 'hkd_gor', name: '五稜郭', nameEn: 'Goryokaku', lat: 41.8034, lng: 140.7336 },
-    { id: 'hkd_shb', name: '新函館北斗', nameEn: 'Shin-Hakodate-Hokuto', lat: 41.9045, lng: 140.6482, isShk: true },
-    { id: 'hkd_onm', name: '大沼公園', nameEn: 'Onuma-Koen', lat: 41.9817, lng: 140.6708 },
-    { id: 'hkd_mor', name: '森', nameEn: 'Mori', lat: 42.1086, lng: 140.5736 },
-    { id: 'hkd_yak', name: '八雲', nameEn: 'Yakumo', lat: 42.2533, lng: 140.2706 },
-    { id: 'hkd_osh', name: '長万部', nameEn: 'Oshamambe', lat: 42.5127, lng: 140.3752 },
-    { id: 'hkd_toy', name: '洞爺', nameEn: 'Toya', lat: 42.5536, lng: 140.8186 },
-    { id: 'hkd_dat', name: '伊達紋別', nameEn: 'Date-Mombetsu', lat: 42.4733, lng: 140.8586 },
-    { id: 'hkd_hig', name: '東室蘭', nameEn: 'Higashi-Muroran', lat: 42.3469, lng: 141.0319 },
-    { id: 'hkd_nob', name: '登別', nameEn: 'Noboribetsu', lat: 42.4567, lng: 141.1167 },
-    { id: 'hkd_tom', name: '苫小牧', nameEn: 'Tomakomai', lat: 42.6394, lng: 141.5967 },
-    { id: 'hkd_mch', name: '南千歳', nameEn: 'Minami-Chitose', lat: 42.8058, lng: 141.6751 },
-    { id: 'hkd_ssp', name: '新札幌', nameEn: 'Shin-Sapporo', lat: 43.0387, lng: 141.4725 },
-    { id: 'hkd_sap', name: '札幌', nameEn: 'Sapporo', lat: 43.0686, lng: 141.3508 },
+    { id: 'hkd_hkd', name: '函館', nameEn: 'Hakodate', lat: 41.77434, lng: 140.72625 },
+    { id: 'hkd_gor', name: '五稜郭', nameEn: 'Goryokaku', lat: 41.80343, lng: 140.73364 },
+    { id: 'hkd_shb', name: '新函館北斗', nameEn: 'Shin-Hakodate-Hokuto', lat: 41.9048, lng: 140.64859, isShk: true },
+    { id: 'hkd_onm', name: '大沼公園', nameEn: 'Onuma-Koen', lat: 41.98085, lng: 140.67008 },
+    { id: 'hkd_mor', name: '森', nameEn: 'Mori', lat: 42.109, lng: 140.57339 },
+    { id: 'hkd_yak', name: '八雲', nameEn: 'Yakumo', lat: 42.25333, lng: 140.27326 },
+    { id: 'hkd_osh', name: '長万部', nameEn: 'Oshamambe', lat: 42.51277, lng: 140.37521 },
+    { id: 'hkd_toy', name: '洞爺', nameEn: 'Toya', lat: 42.55089, lng: 140.7635 },
+    { id: 'hkd_dat', name: '伊達紋別', nameEn: 'Date-Mombetsu', lat: 42.4693, lng: 140.85601 },
+    { id: 'hkd_hig', name: '東室蘭', nameEn: 'Higashi-Muroran', lat: 42.34907, lng: 141.02559 },
+    { id: 'hkd_nob', name: '登別', nameEn: 'Noboribetsu', lat: 42.45201, lng: 141.1808 },
+    { id: 'hkd_tom', name: '苫小牧', nameEn: 'Tomakomai', lat: 42.63982, lng: 141.59677 },
+    { id: 'hkd_mch', name: '南千歳', nameEn: 'Minami-Chitose', lat: 42.80853, lng: 141.67495 },
+    { id: 'hkd_ssp', name: '新札幌', nameEn: 'Shin-Sapporo', lat: 43.0388, lng: 141.47251 },
+    { id: 'hkd_sap', name: '札幌', nameEn: 'Sapporo', lat: 43.06864, lng: 141.35092 },
   ],
   lex_sonic: [
-    { id: 'sn_hak', name: '博多', nameEn: 'Hakata', lat: 33.5902, lng: 130.4207, isShk: true },
-    { id: 'sn_ori', name: '折尾', nameEn: 'Orio', lat: 33.8647, lng: 130.7131 },
-    { id: 'sn_kur', name: '黒崎', nameEn: 'Kurosaki', lat: 33.8669, lng: 130.7664 },
-    { id: 'sn_kok', name: '小倉', nameEn: 'Kokura', lat: 33.8868, lng: 130.8825, isShk: true },
-    { id: 'sn_yuk', name: '行橋', nameEn: 'Yukuhashi', lat: 33.7294, lng: 130.9722 },
-    { id: 'sn_nak', name: '中津', nameEn: 'Nakatsu', lat: 33.5976, lng: 131.1897 },
-    { id: 'sn_usa', name: '宇佐', nameEn: 'Usa', lat: 33.5539, lng: 131.3489 },
-    { id: 'sn_kit', name: '杵築', nameEn: 'Kitsuki', lat: 33.4281, lng: 131.5914 },
-    { id: 'sn_bep', name: '別府', nameEn: 'Beppu', lat: 33.2794, lng: 131.5003 },
-    { id: 'sn_oit', name: '大分', nameEn: 'Oita', lat: 33.2328, lng: 131.6064 },
+    { id: 'sn_hak', name: '博多', nameEn: 'Hakata', lat: 33.58999, lng: 130.42052, isShk: true },
+    { id: 'sn_ori', name: '折尾', nameEn: 'Orio', lat: 33.86422, lng: 130.71226 },
+    { id: 'sn_kur', name: '黒崎', nameEn: 'Kurosaki', lat: 33.867, lng: 130.76624 },
+    { id: 'sn_tob', name: '戸畑', nameEn: 'Tobata', lat: 33.89722, lng: 130.82061 },
+    { id: 'sn_kok', name: '小倉', nameEn: 'Kokura', lat: 33.88697, lng: 130.88263, isShk: true },
+    { id: 'sn_yuk', name: '行橋', nameEn: 'Yukuhashi', lat: 33.72871, lng: 130.97013 },
+    { id: 'sn_nak', name: '中津', nameEn: 'Nakatsu', lat: 33.5992, lng: 131.19089 },
+    { id: 'sn_yan', name: '柳ヶ浦', nameEn: 'Yanagigaura', lat: 33.56504, lng: 131.3626 },
+    { id: 'sn_usa', name: '宇佐', nameEn: 'Usa', lat: 33.53219, lng: 131.412 },
+    { id: 'sn_kit', name: '杵築', nameEn: 'Kitsuki', lat: 33.41113, lng: 131.57557 },
+    { id: 'sn_bep', name: '別府', nameEn: 'Beppu', lat: 33.27962, lng: 131.50031 },
+    { id: 'sn_oit', name: '大分', nameEn: 'Oita', lat: 33.23263, lng: 131.60603 },
   ],
   lex_yufuin: [
-    { id: 'yf_hak', name: '博多', nameEn: 'Hakata', lat: 33.5902, lng: 130.4207, isShk: true },
-    { id: 'yf_fut', name: '二日市', nameEn: 'Futsukaichi', lat: 33.4950, lng: 130.5172 },
-    { id: 'yf_tos', name: '鳥栖', nameEn: 'Tosu', lat: 33.3712, lng: 130.5197 },
-    { id: 'yf_kur', name: '久留米', nameEn: 'Kurume', lat: 33.3198, lng: 130.5015, isShk: true },
-    { id: 'yf_hit', name: '日田', nameEn: 'Hita', lat: 33.3177, lng: 130.9383 },
-    { id: 'yf_bun', name: '豊後森', nameEn: 'Bungo-Mori', lat: 33.2781, lng: 131.1558 },
-    { id: 'yf_yuf', name: '由布院', nameEn: 'Yufuin', lat: 33.2625, lng: 131.3547 },
-    { id: 'yf_bep', name: '別府', nameEn: 'Beppu', lat: 33.2794, lng: 131.5003 },
+    { id: 'yf_hak', name: '博多', nameEn: 'Hakata', lat: 33.58999, lng: 130.42052, isShk: true },
+    { id: 'yf_fut', name: '二日市', nameEn: 'Futsukaichi', lat: 33.49443, lng: 130.51876 },
+    { id: 'yf_tos', name: '鳥栖', nameEn: 'Tosu', lat: 33.37391, lng: 130.51988 },
+    { id: 'yf_kur', name: '久留米', nameEn: 'Kurume', lat: 33.32064, lng: 130.5014, isShk: true },
+    { id: 'yf_hit', name: '日田', nameEn: 'Hita', lat: 33.31711, lng: 130.93858 },
+    { id: 'yf_ama', name: '天ヶ瀬', nameEn: 'Amagase', lat: 33.2549, lng: 131.02402 },
+    { id: 'yf_bun', name: '豊後森', nameEn: 'Bungo-Mori', lat: 33.28285, lng: 131.15527 },
+    { id: 'yf_yuf', name: '由布院', nameEn: 'Yufuin', lat: 33.26245, lng: 131.355 },
+    { id: 'yf_oit', name: '大分', nameEn: 'Oita', lat: 33.23263, lng: 131.60603 },
+    { id: 'yf_bep', name: '別府', nameEn: 'Beppu', lat: 33.27962, lng: 131.50031 },
   ],
 };
-
-function computeStopFractions(stops) {
-  if (!stops || stops.length < 2) return [0, 1];
-  const cum = [0];
-  let total = 0;
-  for (let i = 0; i < stops.length - 1; i++) {
-    const a = stops[i];
-    const b = stops[i + 1];
-    const d =
-      Number.isFinite(a?.lat) && Number.isFinite(b?.lat)
-        ? Math.max(0.4, haversineKm([a.lat, a.lng], [b.lat, b.lng]))
-        : 5;
-    total += d;
-    cum.push(total);
-  }
-  return cum.map((x) => (total > 0 ? x / total : 0));
-}
 
 export function computeVehicleTelemetry(spec, nowMs = Date.now()) {
   const jst = getJstNow(new Date(nowMs));
@@ -341,7 +704,12 @@ export function computeVehicleTelemetry(spec, nowMs = Date.now()) {
           },
         ];
 
-  const stopFracs = computeStopFractions(dirStops);
+  const stopFracs =
+    Array.isArray(spec.stopFracs) && spec.stopFracs.length === dirStops.length
+      ? spec.dir < 0
+        ? spec.stopFracs.map((f) => 1 - f).reverse()
+        : spec.stopFracs
+      : computeStopFractions(dirStops);
   let segIdx = 0;
   for (let i = 0; i < stopFracs.length - 1; i++) {
     if (normProg >= stopFracs[i] && normProg <= stopFracs[i + 1]) {
@@ -361,6 +729,9 @@ export function computeVehicleTelemetry(spec, nowMs = Date.now()) {
   const remainTotalMin = Math.max(1, Math.round((1 - normProg) * realTripMin));
   const nextFrac = stopFracs[Math.min(stopFracs.length - 1, segIdx + 1)] ?? 1;
   const nextEtaMin = Math.max(1, Math.round((nextFrac - normProg) * realTripMin));
+  const elapsedNowMin = Math.round(normProg * realTripMin);
+  const originDepMin = (((jst.totalMin - elapsedNowMin) % 1440) + 1440) % 1440;
+  const originDepTimeStr = fmtJstHm(originDepMin);
 
   const maxSpd = spec.maxSpeedKmh || 80;
   let liveSpeedKmh = maxSpd;
@@ -410,6 +781,47 @@ export function computeVehicleTelemetry(spec, nowMs = Date.now()) {
     });
   }
 
+  const isBusMode = spec.modeKey === 'highway_bus';
+  const isFlightMode = spec.modeKey === 'flight';
+  const isMarineMode = spec.modeKey === 'ferry' || spec.modeKey === 'water_bus';
+  const isShkMode = spec.modeKey === 'shinkansen';
+  const basePlatSeed = String(spec.id || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+  const allRunStops = dirStops.map((s, j) => {
+    const fracJ = stopFracs[j] ?? (dirStops.length > 1 ? j / (dirStops.length - 1) : 0);
+    const elapsedMin = j === 0 ? 0 : j === dirStops.length - 1 ? realTripMin : Math.max(1, Math.round(fracJ * realTripMin));
+    const platNum = isShkMode
+      ? 11 + ((j + basePlatSeed + (spec.dir < 0 ? 2 : 0)) % 6)
+      : 1 + ((j + basePlatSeed + (spec.dir < 0 ? 1 : 0)) % 4);
+    const platTag = s.platform
+      ? s.platform
+      : isBusMode
+      ? `${1 + ((j + basePlatSeed) % 5)}番乗場`
+      : isFlightMode
+      ? `Gate ${1 + ((j + basePlatSeed) % 18)}`
+      : isMarineMode
+      ? `${1 + ((j + basePlatSeed) % 3)}番桟橋`
+      : `${platNum}番線`;
+    return {
+      id: s.id || `${spec.id}_run_${j}`,
+      idx: j,
+      name: s.name,
+      nameEn: s.nameEn || '',
+      lat: s.lat,
+      lng: s.lng,
+      isShk: Boolean(s.isShk),
+      lines: s.lines || [],
+      isStop: true,
+      isOrigin: j === 0,
+      isTerminus: j === dirStops.length - 1,
+      status: j < segIdx ? 'passed' : j === segIdx ? 'prev' : j === segIdx + 1 ? 'next' : 'upcoming',
+      elapsedMin,
+      timeStr: fmtJstHm(originDepMin + elapsedMin),
+      platform: platTag,
+      platNum: !isBusMode && !isFlightMode && !isMarineMode ? platNum : null,
+      xfer: s.lines?.length ? s.lines.slice(0, 2).join('・') : '',
+    };
+  });
+
   return {
     ...spec,
     lat,
@@ -417,6 +829,9 @@ export function computeVehicleTelemetry(spec, nowMs = Date.now()) {
     jst,
     originName: dirStops[0]?.name || '',
     destName: dirStops[dirStops.length - 1]?.name || '',
+    originDepTimeStr,
+    realTripMin,
+    segIdx,
     fromStop,
     toStop,
     nextStop: toStop,
@@ -431,22 +846,29 @@ export function computeVehicleTelemetry(spec, nowMs = Date.now()) {
     destEtaMin: remainTotalMin,
     destArrTimeStr: fmtJstHm(jst.totalMin + remainTotalMin),
     remainingStops,
+    allRunStops,
     trackProg,
   };
 }
 
-export function buildLiveVehiclePopupHtml(telemetry, isZh = true) {
+export function buildLiveVehiclePopupHtml(telemetry, langOrBool = 'zh') {
   if (!telemetry) return '';
+  const L = normalizeLang(langOrBool);
   const color = telemetry.color || '#0b5cab';
   const txtCol = telemetry.textColor || getContrastTextColor(color);
-  const badgeText = isZh ? telemetry.modeBadgeZh : telemetry.modeBadgeEn;
+  const badgeText = tr(
+    L,
+    telemetry.modeBadgeZh,
+    telemetry.modeBadgeJa || zhToJaText(telemetry.modeBadgeZh),
+    telemetry.modeBadgeEn
+  );
   const isSusp = telemetry.alertStatus === 'suspended';
   const isDel = telemetry.alertStatus === 'delayed';
   const statusPill = isSusp
-    ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;">⚠ ${isZh ? '停駛注意' : 'Suspended'}</span>`
+    ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;">⚠ ${tr(L, '停駛注意', '運転見合わせ', 'Suspended')}</span>`
     : isDel
-    ? `<span style="background:#fff7ed;color:#ea580c;border:1px solid #fed7aa;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '延誤影響' : 'Delayed'}</span>`
-    : `<span style="background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '準點運行' : 'On Time'}</span>`;
+    ? `<span style="background:#fff7ed;color:#ea580c;border:1px solid #fed7aa;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${tr(L, '延誤影響', '遅延あり', 'Delayed')}</span>`
+    : `<span style="background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${tr(L, '準點運行', '定刻運行', 'On Time')}</span>`;
 
   const speedText =
     telemetry.modeKey === 'flight'
@@ -459,24 +881,26 @@ export function buildLiveVehiclePopupHtml(telemetry, isZh = true) {
   const stopsHtml = nextPreview.length
     ? `<div class="popup-tt-box">
         <div class="popup-tt-hdr">
-          <span>🧭 ${isZh ? '前方停靠站預告' : 'Upcoming Stops'}</span>
-          <span class="num">${isZh ? `全線 ${telemetry.corridorPct}%` : `${telemetry.corridorPct}%`}</span>
+          <span>🧭 ${tr(L, '前方停靠站預告', '今後の停車駅', 'Upcoming Stops')}</span>
+          <span class="num">${tr(L, `全線 ${telemetry.corridorPct}%`, `進捗 ${telemetry.corridorPct}%`, `${telemetry.corridorPct}%`)}</span>
         </div>
         ${nextPreview
           .map((st, idx) => {
             const isTerm = idx === nextPreview.length - 1 && telemetry.remainingStops.length <= 3;
+            const stName = L === 'en' && st.nameEn ? st.nameEn : st.name;
+            const etaMin = L === 'en' ? `${st.offsetMin}m` : `${st.offsetMin}分`;
             return `<div class="popup-tt-row" style="grid-template-columns:auto minmax(0,1fr) auto auto;">
               <span style="width:7px;height:7px;border-radius:999px;background:${escHtml(idx === 0 ? color : '#94a3b8')};display:inline-block;"></span>
-              <span class="popup-tt-dest">${escHtml(st.name)}${isTerm ? ` (${isZh ? '終點' : 'End'})` : ''}</span>
+              <span class="popup-tt-dest">${escHtml(stName)}${isTerm ? ` (${tr(L, '終點', '終点', 'End')})` : ''}</span>
               <span class="popup-tt-time num">${escHtml(st.timeStr)}</span>
-              <span class="popup-tt-eta num">${idx === 0 ? `${st.offsetMin}分` : `+${st.offsetMin}分`}</span>
+              <span class="popup-tt-eta num">${idx === 0 ? etaMin : `+${etaMin}`}</span>
             </div>`;
           })
           .join('')}
       </div>`
     : '';
 
-  return `<div style="min-width:245px;max-width:300px;font-family:Inter,'Noto Sans TC',sans-serif;">
+  return `<div style="min-width:245px;max-width:300px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px;flex-wrap:wrap;">
       <div style="display:flex;align-items:center;gap:4px;min-width:0;">
         <span style="background:${escHtml(color)};color:${escHtml(txtCol)};font-size:9.8px;font-weight:800;padding:1px 6px;border-radius:999px;white-space:nowrap;">${escHtml(badgeText)}</span>
@@ -492,40 +916,37 @@ export function buildLiveVehiclePopupHtml(telemetry, isZh = true) {
     </div>
     <div style="margin-top:6px;padding:6px 8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;">
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;color:#0f172a;gap:6px;">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(telemetry.fromStop?.name || telemetry.originName)}</span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml((L === 'en' && telemetry.fromStop?.nameEn) || telemetry.fromStop?.name || telemetry.originName)}</span>
         <span style="font-size:10px;color:#64748b;flex-shrink:0;">▶ ${telemetry.segmentPct}% ▶</span>
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;">${escHtml(telemetry.toStop?.name || telemetry.destName)}</span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;">${escHtml((L === 'en' && telemetry.toStop?.nameEn) || telemetry.toStop?.name || telemetry.destName)}</span>
       </div>
       <div style="height:5px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-top:4px;">
         <div style="width:${telemetry.segmentPct}%;height:100%;background:${escHtml(color)};border-radius:999px;"></div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.3px;color:#475569;margin-top:4px;">
         <span class="num">⚡ ${escHtml(speedText)}</span>
-        <span class="num">${isZh ? `終點 ${telemetry.destArrTimeStr}着` : `Dest ${telemetry.destArrTimeStr}`}</span>
+        <span class="num">${tr(L, `終點 ${telemetry.destArrTimeStr}着`, `終点 ${telemetry.destArrTimeStr}着`, `Dest ${telemetry.destArrTimeStr}`)}</span>
       </div>
     </div>
     ${stopsHtml}
   </div>`;
 }
 
-export function buildTransportRoutePopupHtml({ item, mode, isZh = true, nowDate = new Date() }) {
+export function buildTransportRoutePopupHtml({ item, mode, lang, isZh = true, nowDate = new Date() }) {
   if (!item) return '';
+  const L = normalizeLang(lang ?? isZh);
   const jst = getJstNow(nowDate);
   const color = item.color || (mode === 'domestic_flights' ? '#0369a1' : mode === 'ferries' ? '#0284c7' : '#059669');
   const txtCol = getContrastTextColor(color);
 
   const badgeMap = {
-    highway_buses: isZh ? '🚌 高速巴士' : '🚌 Highway Bus',
-    domestic_flights: isZh ? '✈️ 國內航線' : '✈️ Domestic Flight',
-    ferries: isZh ? '⛴️ 跨海渡輪' : '⛴️ Maritime Ferry',
+    highway_buses: tr(L, '🚌 高速巴士', '🚌 高速バス', '🚌 Highway Bus'),
+    domestic_flights: tr(L, '✈️ 國內航線', '✈️ 国内線', '✈️ Domestic Flight'),
+    ferries: tr(L, '⛴️ 跨海渡輪', '⛴️ フェリー', '⛴️ Maritime Ferry'),
     city_water_transit:
       item.subMode === 'water_bus'
-        ? isZh
-          ? '🛥️ 水上巴士'
-          : '🛥️ Water Bus'
-        : isZh
-        ? '🚎 觀光循環巴士'
-        : '🚎 Sightseeing Bus',
+        ? tr(L, '🛥️ 水上巴士', '🛥️ 水上バス', '🛥️ Water Bus')
+        : tr(L, '🚎 觀光循環巴士', '🚎 周遊バス', '🚎 Sightseeing Bus'),
   };
 
   const titleEmoji =
@@ -570,7 +991,7 @@ export function buildTransportRoutePopupHtml({ item, mode, isZh = true, nowDate 
 
   const dirGroupsHtml = uniqueDirs
     .map((destName, dirIdx) => {
-      const dirTitle = isZh ? `▸ 往 ${destName}` : `▸ For ${destName}`;
+      const dirTitle = tr(L, `▸ 往 ${destName}`, `▸ ${destName}方面`, `▸ For ${destName}`);
       const stagger = dirIdx === 0 ? 0 : Math.round(hw * 0.45);
       const dirStart = aligned + stagger;
       const dRows = [];
@@ -589,9 +1010,15 @@ export function buildTransportRoutePopupHtml({ item, mode, isZh = true, nowDate 
             : `#${seqNum + 1}`;
         dRows.push({
           svcCode,
-          dest: `${destName}${isZh ? '行' : ''}`,
+          dest: tr(L, `${destName}行`, `${destName}行き`, destName),
           timeStr: fmtJstHm(isNextDay ? firstMin + stagger + i * hw : depM),
-          eta: isNextDay ? (isZh ? '明首班' : 'Next') : waitM <= 2 ? (isZh ? '即將開出' : 'Due') : `${waitM}分`,
+          eta: isNextDay
+            ? tr(L, '明首班', '翌始発', 'Next')
+            : waitM <= 2
+            ? tr(L, '即將開出', 'まもなく', 'Due')
+            : L === 'en'
+            ? `${waitM}m`
+            : `${waitM}分`,
         });
       }
       return `<div class="popup-tt-dir-hdr">${escHtml(dirTitle)}</div>${dRows
@@ -607,21 +1034,21 @@ export function buildTransportRoutePopupHtml({ item, mode, isZh = true, nowDate 
     })
     .join('');
 
-  return `<div style="min-width:240px;max-width:295px;font-family:Inter,'Noto Sans TC',sans-serif;">
+  return `<div style="min-width:240px;max-width:295px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px;flex-wrap:wrap;">
       <span style="background:${escHtml(color)};color:${escHtml(txtCol)};font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">${escHtml(badgeMap[mode] || mode)}</span>
       <span style="font-size:10.8px;color:#475569;">${escHtml(item.operator || item.airlines || '')}</span>
     </div>
-    <div style="font-size:13.8px;font-weight:800;color:#0f172a;line-height:1.25;">${titleEmoji} ${escHtml(isZh ? item.zh : item.en)}</div>
+    <div style="font-size:13.8px;font-weight:800;color:#0f172a;line-height:1.25;">${titleEmoji} ${escHtml(pickName(item, L))}</div>
     <div class="popup-spec-grid">
       ${durationText ? `<span class="popup-spec-pill num">⏱ ${escHtml(durationText)}</span>` : ''}
       ${item.fareJpy ? `<span class="popup-spec-pill num">💴 ¥${item.fareJpy.toLocaleString()}</span>` : ''}
-      ${item.dailyFlights ? `<span class="popup-spec-pill num">🛫 每日 ${item.dailyFlights}班</span>` : ''}
+      ${item.dailyFlights ? `<span class="popup-spec-pill num">${escHtml(tr(L, `🛫 每日 ${item.dailyFlights}班`, `🛫 1日${item.dailyFlights}便`, `🛫 ${item.dailyFlights}/day`))}</span>` : ''}
       ${item.busTypeZh || item.vesselOrBusZh || item.aircraft ? `<span class="popup-spec-pill">${escHtml(item.busTypeZh || item.vesselOrBusZh || item.aircraft)}</span>` : ''}
     </div>
     <div class="popup-tt-box">
       <div class="popup-tt-hdr">
-        <span>🕐 ${isZh ? '最近班次預告（按方向）' : 'Next Departures (By Dir)'}</span>
+        <span>🕐 ${tr(L, '最近班次預告（按方向）', '直近の発車案内（方面別）', 'Next Departures (By Dir)')}</span>
         <span class="num">JST ${escHtml(jst.timeStr)}</span>
       </div>
       ${dirGroupsHtml}
@@ -685,22 +1112,36 @@ export function buildLiveTransitSpecs({
         .map((s) => ({ id: s.id, name: s.zh, nameEn: s.en, lat: s.lat, lng: s.lng, isShk: true, lines: s.lines }));
       if (sts.length < 2) return;
 
-      // Join TOHOKU trunk slice if branch Shinkansen runs through Tokyo
       const branchCont = railGeo?.shinkansen?.[line.code]?.continuous;
       const tohokuCont = railGeo?.shinkansen?.TOHOKU?.continuous;
+      const joetsuCont = railGeo?.shinkansen?.JOETSU?.continuous;
       const jId = SHK_TRUNK_JUNCTION[line.code];
-      let track = null;
-      if (jId && SHINKANSEN_STATIONS[jId] && SHINKANSEN_STATIONS.TOKYO && tohokuCont?.length && branchCont?.length) {
+      const tSt = SHINKANSEN_STATIONS.TOKYO;
+      const lastSt = sts[sts.length - 1];
+      let rawTrack = null;
+
+      if (line.code === 'HOKURIKU' && tSt && SHINKANSEN_STATIONS.OMIYA && SHINKANSEN_STATIONS.TAKASAKI && tohokuCont?.length && joetsuCont?.length && branchCont?.length) {
+        const leg1 = sliceContinuousBetween(tohokuCont, [tSt.lat, tSt.lng], [SHINKANSEN_STATIONS.OMIYA.lat, SHINKANSEN_STATIONS.OMIYA.lng]);
+        const leg2 = sliceContinuousBetween(joetsuCont, [SHINKANSEN_STATIONS.OMIYA.lat, SHINKANSEN_STATIONS.OMIYA.lng], [SHINKANSEN_STATIONS.TAKASAKI.lat, SHINKANSEN_STATIONS.TAKASAKI.lng]);
+        const leg3 = sliceContinuousBetween(branchCont, [SHINKANSEN_STATIONS.TAKASAKI.lat, SHINKANSEN_STATIONS.TAKASAKI.lng], [lastSt.lat, lastSt.lng]) || branchCont;
+        if (leg1?.length && leg2?.length && leg3?.length) {
+          rawTrack = [...leg1, ...leg2.slice(1), ...leg3.slice(1)];
+        }
+      } else if (jId && SHINKANSEN_STATIONS[jId] && tSt && tohokuCont?.length && branchCont?.length) {
         const jSt = SHINKANSEN_STATIONS[jId];
-        const tSt = SHINKANSEN_STATIONS.TOKYO;
         const trunkLeg = sliceContinuousBetween(tohokuCont, [tSt.lat, tSt.lng], [jSt.lat, jSt.lng]);
-        if (trunkLeg?.length) {
-          track = [...trunkLeg, ...branchCont.slice(1)];
+        const branchLeg = sliceContinuousBetween(branchCont, [jSt.lat, jSt.lng], [lastSt.lat, lastSt.lng]) || branchCont;
+        if (trunkLeg?.length && branchLeg?.length) {
+          rawTrack = [...trunkLeg, ...branchLeg.slice(1)];
         }
       }
-      if (!track?.length) {
-        track = branchCont?.length >= 2 ? branchCont : sts.map((s) => [s.lat, s.lng]);
+      if (!rawTrack?.length) {
+        rawTrack = branchCont?.length >= 2 ? branchCont : sts.map((s) => [s.lat, s.lng]);
       }
+
+      const aligned = alignTrackAndStops(rawTrack, sts);
+      const track = aligned.track;
+      const stopFracs = aligned.stopFracs;
 
       const totalKm = Math.round(
         sts.reduce((acc, s, idx) => (idx === 0 ? 0 : acc + haversineKm([sts[idx - 1].lat, sts[idx - 1].lng], [s.lat, s.lng]) * 1.15), 0)
@@ -747,6 +1188,7 @@ export function buildLiveTransitSpecs({
           alerts: lineAlerts,
           alertStatus,
           track,
+          stopFracs,
           stops: sts,
           dir,
           speedCycle: Math.max(480, Math.round(realTripMin * 60)),
@@ -840,6 +1282,8 @@ export function buildLiveTransitSpecs({
               { name: `${ln.n} 終着`, lat: bestSeg[bestSeg.length - 1][0], lng: bestSeg[bestSeg.length - 1][1] },
             ];
 
+      const stitchedTrack = buildContinuousTrackFromSegments(ln.s, stops);
+      const aligned = alignTrackAndStops(stitchedTrack, stops);
       const col = resolveOfficialLineColor(ln.n, ln.col, ln.c);
       const profile = getRailLineProfile(ln, 'all_railways');
       const isTram = ln.c === 'lrt_tram';
@@ -893,7 +1337,8 @@ export function buildLiveTransitSpecs({
         platformHint: `${1 + (idx % 6)}番線`,
         alerts: lineAlerts,
         alertStatus,
-        track: bestSeg,
+        track: aligned.track,
+        stopFracs: aligned.stopFracs,
         stops,
         dir,
         speedCycle: Math.max(480, Math.round(realTripMin * 60)),
@@ -928,16 +1373,22 @@ export function buildLiveTransitSpecs({
   if (overlays.urban_rail) {
     URBAN_RAIL_LINES.forEach((line, idx) => {
       if (isUrbanCoveredByOsm(line)) return;
-      const segs = railGeo?.urban?.[line.code]?.segments;
-      const track = segs?.[0] || line.coords;
-      if (!track?.length || track.length < 2) return;
-      if (!inBounds(track[Math.floor(track.length / 2)][0], track[Math.floor(track.length / 2)][1], 1.5)) return;
+      const urbGeo = railGeo?.urban?.[line.code];
+      const rawTrack =
+        urbGeo?.continuous?.length >= 2
+          ? urbGeo.continuous
+          : urbGeo?.segments?.[0]?.length >= 2
+          ? urbGeo.segments[0]
+          : line.coords;
+      if (!rawTrack?.length || rawTrack.length < 2) return;
+      if (!inBounds(rawTrack[Math.floor(rawTrack.length / 2)][0], rawTrack[Math.floor(rawTrack.length / 2)][1], 1.5)) return;
       const profile = getRailLineProfile(line, 'urban_rail');
       const uMeta = URBAN_RAIL_META[line.code] || {};
       const uStops = URBAN_RAIL_STOPS[line.code] || [
-        { name: `${uMeta.short || line.zh} 始発`, lat: track[0][0], lng: track[0][1] },
-        { name: `${uMeta.short || line.zh} 終着`, lat: track[track.length - 1][0], lng: track[track.length - 1][1] },
+        { name: `${uMeta.short || line.zh} 始発`, lat: rawTrack[0][0], lng: rawTrack[0][1] },
+        { name: `${uMeta.short || line.zh} 終着`, lat: rawTrack[rawTrack.length - 1][0], lng: rawTrack[rawTrack.length - 1][1] },
       ];
+      const aligned = alignTrackAndStops(rawTrack, uStops);
       const col = resolveOfficialLineColor(line.zh, line.color, profile.categoryKey);
       const dir = idx % 2 === 0 ? 1 : -1;
       const trNo = generateTrainNumber({
@@ -954,7 +1405,7 @@ export function buildLiveTransitSpecs({
         modeKey: profile.categoryKey,
         modeBadgeZh: profile.categoryLabelZh,
         modeBadgeEn: profile.categoryLabelEn,
-        pinType: line.code === 'YUI_RAIL' ? 'train_live' : 'train_live',
+        pinType: 'train_live',
         pinSize: 20,
         shortLabel: uMeta.short || line.zh.replace(/(JR|電車|環狀線|特急)/g, '').trim().slice(0, 5),
         lineName: line.zh,
@@ -969,7 +1420,8 @@ export function buildLiveTransitSpecs({
         platformHint: `${2 + (idx % 4)}番線`,
         alerts: matchRailAlertsForLine(line.zh, alerts),
         alertStatus: 'on_time',
-        track,
+        track: aligned.track,
+        stopFracs: aligned.stopFracs,
         stops: uStops,
         dir,
         speedCycle: Math.max(480, Math.round(realTripMin * 60)),
@@ -981,15 +1433,21 @@ export function buildLiveTransitSpecs({
 
   if (overlays.limited_express) {
     JP_LIMITED_EXPRESS.forEach((line, idx) => {
-      const segs = railGeo?.limited_express?.[line.id]?.segments;
-      const track = segs?.[0] || line.coords;
-      if (!track?.length || track.length < 2) return;
+      const lexGeo = railGeo?.limited_express?.[line.id];
+      const rawTrack =
+        lexGeo?.continuous?.length >= 2
+          ? lexGeo.continuous
+          : lexGeo?.segments?.[0]?.length >= 2
+          ? lexGeo.segments[0]
+          : line.coords;
+      if (!rawTrack?.length || rawTrack.length < 2) return;
       const dir = idx % 2 === 0 ? 1 : -1;
       const lMeta = LIMITED_EXPRESS_META[line.id] || {};
       const lStops = LIMITED_EXPRESS_STOPS[line.id] || [
-        { name: `${lMeta.short || line.zh} 始発`, lat: track[0][0], lng: track[0][1] },
-        { name: `${lMeta.short || line.zh} 終着`, lat: track[track.length - 1][0], lng: track[track.length - 1][1] },
+        { name: `${lMeta.short || line.zh} 始発`, lat: rawTrack[0][0], lng: rawTrack[0][1] },
+        { name: `${lMeta.short || line.zh} 終着`, lat: rawTrack[rawTrack.length - 1][0], lng: rawTrack[rawTrack.length - 1][1] },
       ];
+      const aligned = alignTrackAndStops(rawTrack, lStops);
       const realTripMin = lMeta.tripMin || 135;
       specs.push({
         id: `live_lex_${line.id}`,
@@ -1011,7 +1469,8 @@ export function buildLiveTransitSpecs({
         platformHint: `${3 + (idx % 5)}番線`,
         alerts: matchRailAlertsForLine(line.zh, alerts),
         alertStatus: 'on_time',
-        track,
+        track: aligned.track,
+        stopFracs: aligned.stopFracs,
         stops: lStops,
         dir,
         speedCycle: Math.max(480, Math.round(realTripMin * 60)),
@@ -1021,11 +1480,12 @@ export function buildLiveTransitSpecs({
     });
   }
 
-  // 4. Highway Express Buses
+  // 4. Highway Express Buses (curved corridor geometry routed via railGeo.highway_buses)
   if (overlays.highway_buses) {
     JP_HIGHWAY_BUSES.forEach((bus, idx) => {
-      const expSegs = expresswaysGeo?.[bus.expresswayId]?.segments;
-      const track = expSegs?.[0]?.length >= 2 ? expSegs[0] : bus.coords;
+      const busCont = railGeo?.highway_buses?.[bus.id]?.continuous;
+      const rawTrack = busCont?.length >= 2 ? busCont : bus.coords;
+      const aligned = alignTrackAndStops(rawTrack, bus.stops);
       const dir = idx % 2 === 0 ? 1 : -1;
       const realTripMin = bus.durationMin || 180;
       specs.push({
@@ -1048,7 +1508,8 @@ export function buildLiveTransitSpecs({
         platformHint: '高速巴士總站',
         alerts: [],
         alertStatus: 'on_time',
-        track,
+        track: aligned.track,
+        stopFracs: aligned.stopFracs,
         stops: bus.stops,
         dir,
         speedCycle: Math.max(480, Math.round(realTripMin * 60)),
@@ -1063,6 +1524,11 @@ export function buildLiveTransitSpecs({
     JP_FERRIES.forEach((f, idx) => {
       const dir = idx % 2 === 0 ? 1 : -1;
       const realTripMin = 60;
+      const fStops = [
+        { name: f.coords[0] ? `${f.zh.match(/\(([^–↔]+)/)?.[1]?.trim() || '出港埠'}` : '出港', lat: f.coords[0][0], lng: f.coords[0][1] },
+        { name: f.zh.match(/[–↔]([^)]+)\)/)?.[1]?.trim() || '對岸港', lat: f.coords[f.coords.length - 1][0], lng: f.coords[f.coords.length - 1][1] },
+      ];
+      const aligned = alignTrackAndStops(f.coords, fStops);
       specs.push({
         id: `live_ferry_${f.id}`,
         modeKey: 'ferry',
@@ -1083,11 +1549,9 @@ export function buildLiveTransitSpecs({
         platformHint: '渡輪碼頭',
         alerts: [],
         alertStatus: 'on_time',
-        track: f.coords,
-        stops: [
-          { name: f.coords[0] ? `${f.zh.match(/\(([^–↔]+)/)?.[1]?.trim() || '出港埠'}` : '出港', lat: f.coords[0][0], lng: f.coords[0][1] },
-          { name: f.zh.match(/[–↔]([^)]+)\)/)?.[1]?.trim() || '對岸港', lat: f.coords[f.coords.length - 1][0], lng: f.coords[f.coords.length - 1][1] },
-        ],
+        track: aligned.track,
+        stopFracs: aligned.stopFracs,
+        stops: fStops,
         dir,
         speedCycle: Math.max(480, Math.round(realTripMin * 60)),
         realTripMin,
@@ -1102,6 +1566,7 @@ export function buildLiveTransitSpecs({
       const isWater = cw.subMode === 'water_bus';
       const dir = idx % 2 === 0 ? 1 : -1;
       const realTripMin = cw.durationMin || 40;
+      const aligned = alignTrackAndStops(cw.coords, cw.stops);
       specs.push({
         id: `live_cw_${cw.id}`,
         modeKey: cw.subMode,
@@ -1122,7 +1587,8 @@ export function buildLiveTransitSpecs({
         platformHint: isWater ? '水陸棧橋' : '觀光停靠站',
         alerts: [],
         alertStatus: 'on_time',
-        track: cw.coords,
+        track: aligned.track,
+        stopFracs: aligned.stopFracs,
         stops: cw.stops,
         dir,
         speedCycle: Math.max(480, Math.round(realTripMin * 60)),
@@ -1140,6 +1606,11 @@ export function buildLiveTransitSpecs({
       const prefix = fl.flightPrefixes?.[0] || 'NH';
       const flNum = `${prefix}${51 + idx * 2}`;
       const realTripMin = fl.durationMin || 90;
+      const flStops = [
+        { name: `${fl.fromZh} (${fl.fromIata})`, lat: fl.fromCoords[0], lng: fl.fromCoords[1] },
+        { name: `${fl.toZh} (${fl.toIata})`, lat: fl.toCoords[0], lng: fl.toCoords[1] },
+      ];
+      const aligned = alignTrackAndStops(arc, flStops);
       specs.push({
         id: `live_fl_${fl.id}`,
         modeKey: 'flight',
@@ -1161,11 +1632,9 @@ export function buildLiveTransitSpecs({
         platformHint: `${fl.fromIata} 國內線航廈`,
         alerts: [],
         alertStatus: 'on_time',
-        track: arc,
-        stops: [
-          { name: `${fl.fromZh} (${fl.fromIata})`, lat: fl.fromCoords[0], lng: fl.fromCoords[1] },
-          { name: `${fl.toZh} (${fl.toIata})`, lat: fl.toCoords[0], lng: fl.toCoords[1] },
-        ],
+        track: aligned.track,
+        stopFracs: aligned.stopFracs,
+        stops: flStops,
         dir,
         speedCycle: Math.max(480, Math.round(realTripMin * 60)),
         realTripMin,

@@ -307,7 +307,7 @@ export async function fetchJapanMarineLive(marinePoints = []) {
   if (!marinePoints.length) return {};
   const lats = marinePoints.map((m) => m.lat.toFixed(2)).join(',');
   const lngs = marinePoints.map((m) => m.lng.toFixed(2)).join(',');
-  const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lats}&longitude=${lngs}&current=wave_height,wave_period,sea_surface_temperature`;
+  const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lats}&longitude=${lngs}&current=wave_height,wave_period,sea_surface_temperature&timezone=Asia%2FTokyo`;
   try {
     const res = await fetchJsonSafe(url, 9000);
     const arr = Array.isArray(res) ? res : [res];
@@ -371,7 +371,7 @@ export async function fetchLiveJpyRates(fallback = null) {
 export async function fetchAllJpRealtimeData(snapshotFallback = null) {
   const latList = JP_PREFECTURES.map((p) => p.lat.toFixed(2)).join(',');
   const lngList = JP_PREFECTURES.map((p) => p.lng.toFixed(2)).join(',');
-  const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latList}&longitude=${lngList}&current=pm2_5,us_aqi,uv_index`;
+  const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latList}&longitude=${lngList}&current=pm2_5,us_aqi,uv_index&timezone=Asia%2FTokyo`;
 
   const [
     quakesRes,

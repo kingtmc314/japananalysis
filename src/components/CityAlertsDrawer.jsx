@@ -12,13 +12,15 @@ import {
 } from 'lucide-react';
 import { PREF_BY_ID } from '../data/jpData';
 import { getShindoMeta, getVolcanoLevelStyle } from '../utils/metrics';
+import { normalizeLang, tr } from '../utils/i18n';
+import { formatIsoToJst } from '../utils/jpRailTimetable';
 
 const NEWS_CAT_META = {
-  disaster: { zh: '地震/防災', en: 'Disaster', bg: '#fef2f2', color: '#dc2626' },
-  weather: { zh: '氣象警報', en: 'Weather', bg: '#eff6ff', color: '#0284c7' },
-  transit: { zh: '交通新幹線', en: 'Transit', bg: '#fff7ed', color: '#ea580c' },
-  economy: { zh: '日本經濟', en: 'Economy', bg: '#f0fdf4', color: '#15803d' },
-  civic: { zh: '日本綜合', en: 'General', bg: '#f8fafc', color: '#475569' },
+  disaster: { zh: '地震/防災', ja: '地震・防災', en: 'Disaster', bg: '#fef2f2', color: '#dc2626' },
+  weather: { zh: '氣象警報', ja: '気象警報', en: 'Weather', bg: '#eff6ff', color: '#0284c7' },
+  transit: { zh: '交通新幹線', ja: '鉄道・新幹線', en: 'Transit', bg: '#fff7ed', color: '#ea580c' },
+  economy: { zh: '日本經濟', ja: '経済', en: 'Economy', bg: '#f0fdf4', color: '#15803d' },
+  civic: { zh: '日本綜合', ja: '総合', en: 'General', bg: '#f8fafc', color: '#475569' },
 };
 
 export default function CityAlertsDrawer({
@@ -30,7 +32,7 @@ export default function CityAlertsDrawer({
   onRefreshAll,
   onClose,
 }) {
-  const isZh = lang === 'zh';
+  const L = normalizeLang(lang);
   const [tab, setTab] = useState(initialTab || 'news'); // 'news' | 'quakes' | 'rail' | 'warnings' | 'volcanoes'
   const [newsLocOnly, setNewsLocOnly] = useState(false);
 
@@ -56,10 +58,15 @@ export default function CityAlertsDrawer({
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0f172a', fontWeight: 700 }}>
             <Newspaper size={13} color="#4f46e5" />
-            {isZh ? '日本即時速報 · 地震 · 鐵路延誤 · 氣象警報' : 'Japan Live News · Quakes · Rail & Warnings'}
+            {tr(
+              L,
+              '日本即時速報 · 地震 · 鐵路延誤 · 氣象警報',
+              '日本速報・地震・運行情報・気象警報',
+              'Japan Live News · Quakes · Rail & Warnings'
+            )}
           </span>
           <div style={{ display: 'flex', gap: 4 }}>
-            <button type="button" className="btn btn-sm" onClick={onRefreshAll} style={{ padding: '2px 6px' }} title="Refresh">
+            <button type="button" className="btn btn-sm" onClick={onRefreshAll} style={{ padding: '2px 6px' }} title={tr(L, '重新整理', '更新', 'Refresh')}>
               <RefreshCw size={12} />
             </button>
             <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
@@ -69,16 +76,16 @@ export default function CityAlertsDrawer({
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 16 }}>
-          {isZh ? '日本即時新聞與城市突發' : 'Japan Live News & Alerts'}
+          {tr(L, '日本即時新聞與城市突發', '日本ライブニュース・警報', 'Japan Live News & Alerts')}
         </h2>
 
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 8 }}>
           {[
-            { id: 'news', zh: `NHK新聞 (${liveNews.length})`, en: `News (${liveNews.length})` },
-            { id: 'quakes', zh: `地震 (${quakes.length})`, en: `Quakes (${quakes.length})` },
-            { id: 'rail', zh: `鐵路延誤 (${railAlerts.length})`, en: `Rail (${railAlerts.length})` },
-            { id: 'warnings', zh: `氣象警報 (${warningsList.length})`, en: `JMA (${warningsList.length})` },
-            { id: 'volcanoes', zh: `火山警戒 (${elevatedVolcanoes.length})`, en: `Volc (${elevatedVolcanoes.length})` },
+            { id: 'news', zh: `NHK新聞 (${liveNews.length})`, ja: `NHKニュース (${liveNews.length})`, en: `News (${liveNews.length})` },
+            { id: 'quakes', zh: `地震 (${quakes.length})`, ja: `地震 (${quakes.length})`, en: `Quakes (${quakes.length})` },
+            { id: 'rail', zh: `鐵路延誤 (${railAlerts.length})`, ja: `鉄道遅延 (${railAlerts.length})`, en: `Rail (${railAlerts.length})` },
+            { id: 'warnings', zh: `氣象警報 (${warningsList.length})`, ja: `気象警報 (${warningsList.length})`, en: `JMA (${warningsList.length})` },
+            { id: 'volcanoes', zh: `火山警戒 (${elevatedVolcanoes.length})`, ja: `火山警戒 (${elevatedVolcanoes.length})`, en: `Volc (${elevatedVolcanoes.length})` },
           ].map((t) => (
             <button
               key={t.id}
@@ -87,7 +94,7 @@ export default function CityAlertsDrawer({
               onClick={() => setTab(t.id)}
               style={{ fontSize: 10.6, padding: '2px 8px' }}
             >
-              {isZh ? t.zh : t.en}
+              {tr(L, t.zh, t.ja, t.en)}
             </button>
           ))}
         </div>
@@ -104,7 +111,7 @@ export default function CityAlertsDrawer({
                   onClick={() => setNewsLocOnly(false)}
                   style={{ fontSize: 10.5, padding: '2px 8px' }}
                 >
-                  {isZh ? `全部 (${liveNews.length})` : `All (${liveNews.length})`}
+                  {tr(L, `全部 (${liveNews.length})`, `すべて (${liveNews.length})`, `All (${liveNews.length})`)}
                 </button>
                 <button
                   type="button"
@@ -113,17 +120,17 @@ export default function CityAlertsDrawer({
                   style={{ fontSize: 10.5, padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: 3 }}
                 >
                   <MapPin size={10} />
-                  {isZh ? `有地圖位置 (${geoNewsCount})` : `On Map (${geoNewsCount})`}
+                  {tr(L, `有地圖位置 (${geoNewsCount})`, `位置情報あり (${geoNewsCount})`, `On Map (${geoNewsCount})`)}
                 </button>
               </div>
               <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                {isZh ? '來源：NHK News RSS' : 'NHK News RSS'}
+                {tr(L, '來源：NHK News RSS', '提供：NHK News RSS', 'NHK News RSS')}
               </span>
             </div>
 
             {shownNews.length === 0 ? (
               <div className="stat-card" style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
-                {isZh ? '正在載入 NHK 日本即時新聞…' : 'Loading live NHK news…'}
+                {tr(L, '正在載入 NHK 日本即時新聞…', 'NHKニュースを読み込み中…', 'Loading live NHK news…')}
               </div>
             ) : (
               shownNews.map((n) => {
@@ -133,7 +140,7 @@ export default function CityAlertsDrawer({
                   <div key={n.id} className="stat-card" style={{ padding: '9px 10px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', marginBottom: 4 }}>
                       <span style={{ background: cm.bg, color: cm.color, fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 4 }}>
-                        {isZh ? cm.zh : cm.en}
+                        {tr(L, cm.zh, cm.ja, cm.en)}
                       </span>
                       <span style={{ fontSize: 10, color: '#64748b' }}>{n.source}</span>
                       {n.locationZh && (
@@ -148,7 +155,7 @@ export default function CityAlertsDrawer({
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, gap: 6 }}>
                       <span className="num" style={{ fontSize: 10, color: '#64748b' }}>
-                        {n.pubDate ? new Date(n.pubDate).toLocaleString() : ''}
+                        {n.pubDate ? formatIsoToJst(n.pubDate, { withDate: true }) : ''}
                       </span>
                       <div style={{ display: 'flex', gap: 5 }}>
                         {canLocate && (
@@ -158,7 +165,7 @@ export default function CityAlertsDrawer({
                             style={{ padding: '2px 7px', fontSize: 10.5 }}
                             onClick={() => onFocusPoi({ ...n, category: 'live_news', zh: n.title }, 'live_news')}
                           >
-                            <MapPin size={10} /> {isZh ? '定位' : 'Locate'}
+                            <MapPin size={10} /> {tr(L, '定位', '地図で見る', 'Locate')}
                           </button>
                         )}
                         {n.link && (
@@ -189,15 +196,22 @@ export default function CityAlertsDrawer({
                 <div key={q.id} className="stat-card" style={{ padding: '9px 10px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                     <span style={{ background: sm.bg, color: sm.color, fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
-                      {isZh ? sm.zh : sm.en}
+                      {tr(L, sm.zh, sm.ja || sm.zh, sm.en)}
                     </span>
-                    <span className="num" style={{ fontSize: 10.5, color: '#64748b' }}>{q.time}</span>
+                    <span className="num" style={{ fontSize: 10.5, color: '#64748b' }}>
+                      {formatIsoToJst(q.time, { withDate: true })}
+                    </span>
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 700, marginTop: 5, color: '#0f172a' }}>
                     {q.hypocenter} · M{q.magnitude?.toFixed(1)}
                   </div>
                   <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
-                    {isZh ? `震源深度 ${q.depthKm} km · 海嘯風險: ${q.tsunami === 'None' ? '無' : q.tsunami}` : `Depth ${q.depthKm} km · Tsunami: ${q.tsunami}`}
+                    {tr(
+                      L,
+                      `震源深度 ${q.depthKm} km · 海嘯風險: ${q.tsunami === 'None' ? '無' : q.tsunami}`,
+                      `震源の深さ ${q.depthKm} km · 津波の心配: ${q.tsunami === 'None' ? 'なし' : q.tsunami}`,
+                      `Depth ${q.depthKm} km · Tsunami: ${q.tsunami}`
+                    )}
                   </div>
                   <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
                     <button
@@ -206,7 +220,7 @@ export default function CityAlertsDrawer({
                       style={{ padding: '2px 8px', fontSize: 10.8 }}
                       onClick={() => onFocusPoi({ ...q, category: 'earthquakes', zh: `${q.hypocenter} M${q.magnitude}` }, 'earthquakes')}
                     >
-                      <Activity size={11} /> {isZh ? '定位震央' : 'Locate Epicenter'}
+                      <Activity size={11} /> {tr(L, '定位震央', '震源地へ移動', 'Locate Epicenter')}
                     </button>
                   </div>
                 </div>
@@ -219,7 +233,7 @@ export default function CityAlertsDrawer({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
             {railAlerts.length === 0 ? (
               <div className="stat-card" style={{ textAlign: 'center', fontSize: 12, color: '#15803d' }}>
-                ✅ {isZh ? '目前日本主要新幹線及鐵路運行大致正常' : 'No active major rail disruptions reported'}
+                ✅ {tr(L, '目前日本主要新幹線及鐵路運行大致正常', '新幹線・主要鉄道は概ね平常通りです', 'No active major rail disruptions reported')}
               </div>
             ) : (
               railAlerts.map((r) => (
@@ -248,7 +262,7 @@ export default function CityAlertsDrawer({
                       style={{ padding: '2px 8px', fontSize: 10.5 }}
                       onClick={() => onFocusPoi({ ...r, category: 'rail_alerts', zh: r.line }, 'rail_alerts')}
                     >
-                      <TrainFront size={11} /> {isZh ? '地圖定位' : 'Locate'}
+                      <TrainFront size={11} /> {tr(L, '地圖定位', '地図で見る', 'Locate')}
                     </button>
                   </div>
                 </div>
@@ -261,17 +275,18 @@ export default function CityAlertsDrawer({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
             {warningsList.length === 0 ? (
               <div className="stat-card" style={{ textAlign: 'center', fontSize: 12, color: '#15803d' }}>
-                ✅ {isZh ? '目前全國無特別警報或警報級氣象威脅' : 'No active JMA warnings or emergency alerts'}
+                ✅ {tr(L, '目前全國無特別警報或警報級氣象威脅', '現在、全国で特別警報・警報は発表されていません', 'No active JMA warnings or emergency alerts')}
               </div>
             ) : (
               warningsList.map((w) => {
                 const pref = PREF_BY_ID[w.prefId];
                 if (!pref) return null;
+                const pName = L === 'en' ? pref.name_en : L === 'ja' ? pref.name_ja || pref.name_zh : pref.name_zh;
                 return (
                   <div key={w.prefId} className="stat-card" style={{ padding: '9px 10px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
-                        {isZh ? pref.name_zh : pref.name_en}
+                        {pName}
                       </span>
                       <button
                         type="button"
@@ -283,6 +298,8 @@ export default function CityAlertsDrawer({
                               id: `warn_${pref.id}`,
                               category: 'jma_warnings',
                               zh: `${pref.name_zh} 氣象警報`,
+                              ja: `${pref.name_ja || pref.name_zh} 気象警報`,
+                              en: `${pref.name_en} JMA Warning`,
                               lat: pref.lat,
                               lng: pref.lng,
                               prefId: pref.id,
@@ -292,18 +309,18 @@ export default function CityAlertsDrawer({
                           )
                         }
                       >
-                        <AlertTriangle size={10} /> {isZh ? '查看' : 'Focus'}
+                        <AlertTriangle size={10} /> {tr(L, '查看', '確認', 'Focus')}
                       </button>
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
                       {w.special.map((s) => (
                         <span key={s.code} style={{ background: '#7f1d1d', color: '#fff', fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 4 }}>
-                          {s.label}
+                          {L === 'en' ? s.en || s.label : s.label}
                         </span>
                       ))}
                       {w.warnings.map((s) => (
                         <span key={s.code} style={{ background: '#fef2f2', color: '#dc2626', fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 4 }}>
-                          {s.label}
+                          {L === 'en' ? s.en || s.label : s.label}
                         </span>
                       ))}
                     </div>
@@ -323,10 +340,13 @@ export default function CityAlertsDrawer({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: 13, fontWeight: 700 }}>{v.zh} ({v.en})</span>
                     <span style={{ background: vs.bg, color: vs.color, fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999 }}>
-                      {isZh ? vs.zh : vs.en}
+                      {tr(L, vs.zh, vs.ja || vs.zh, vs.en)}
                     </span>
                   </div>
-                  <div style={{ fontSize: 11.2, color: '#475569', marginTop: 3 }}>{v.statusName} · {v.condition}</div>
+                  <div style={{ fontSize: 11.2, color: '#475569', marginTop: 3 }}>
+                    {v.statusName} · {v.condition}
+                    {v.reportDatetime ? ` · ${formatIsoToJst(v.reportDatetime, { withDate: true })}` : ''}
+                  </div>
                   <div style={{ marginTop: 5, display: 'flex', justifyContent: 'flex-end' }}>
                     <button
                       type="button"
@@ -334,7 +354,7 @@ export default function CityAlertsDrawer({
                       style={{ padding: '2px 8px', fontSize: 10.5 }}
                       onClick={() => onFocusPoi({ ...v, category: 'volcanoes' }, 'volcanoes')}
                     >
-                      <Flame size={10} /> {isZh ? '定位火山' : 'Locate'}
+                      <Flame size={10} /> {tr(L, '定位火山', '火山位置へ', 'Locate')}
                     </button>
                   </div>
                 </div>

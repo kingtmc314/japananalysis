@@ -25,6 +25,7 @@ import {
   matchRailAlertsForLine,
   resolveOfficialLineColor,
 } from './jpRailTimetable';
+import { jpSearchIncludes, jpStationMatchRank, normalizeJpSearch } from './jpSearch';
 import { haversineKm } from './metrics';
 
 function fmtHm(totalMin) {
@@ -83,9 +84,11 @@ export function buildPlaceIndex(allStationsData = null) {
     const key = `${clean}_${cellLat}_${cellLng}`;
     if (nameGrid.has(key)) return;
     nameGrid.set(key, true);
+    const searchRaw = `${place.zh} ${place.en || ''} ${place.iata || ''} ${place.sub || ''}`;
     out.push({
       ...place,
-      searchKey: `${place.zh} ${place.en || ''} ${place.sub || ''}`.toLowerCase(),
+      searchKey: searchRaw.toLowerCase(),
+      searchKeyNorm: normalizeJpSearch(searchRaw),
     });
   };
 
@@ -153,29 +156,25 @@ export function buildPlaceIndex(allStationsData = null) {
 }
 
 export function searchPlaces(placeIndex, query, limit = 14) {
-  const q = String(query || '').trim().toLowerCase();
-  if (!q) return placeIndex.slice(0, limit);
-  const exact = [];
-  const prefix = [];
-  const contains = [];
+  const nq = normalizeJpSearch(query, { stripStationSuffix: true });
+  if (!nq) return placeIndex.slice(0, limit);
+  const buckets = [[], [], []];
   for (let i = 0; i < placeIndex.length; i++) {
     const p = placeIndex[i];
-    const cleanZh = p.zh.replace(/(駅|站)$/g, '').toLowerCase();
-    if (cleanZh === q || (p.iata && p.iata.toLowerCase() === q)) {
-      exact.push(p);
-    } else if (cleanZh.startsWith(q) || (p.en || '').toLowerCase().startsWith(q)) {
-      prefix.push(p);
-    } else if (p.searchKey.includes(q)) {
-      contains.push(p);
+    const r = jpStationMatchRank([p.zh, p.en, p.iata], nq);
+    if (r >= 0) {
+      buckets[r].push(p);
+    } else if (p.searchKeyNorm ? p.searchKeyNorm.includes(nq) : jpSearchIncludes(p.searchKey, nq)) {
+      buckets[2].push(p);
     }
-    if (exact.length + prefix.length >= limit * 2) break;
+    if (buckets[0].length + buckets[1].length >= limit * 3) break;
   }
   const typeBoost = { shk: 0, city: 1, airport: 2, osm: 3 };
   const cmp = (a, b) => (typeBoost[a.type] ?? 9) - (typeBoost[b.type] ?? 9) || (b.lines?.length || 0) - (a.lines?.length || 0);
-  exact.sort(cmp);
-  prefix.sort(cmp);
-  contains.sort(cmp);
-  return [...exact, ...prefix, ...contains].slice(0, limit);
+  buckets[0].sort(cmp);
+  buckets[1].sort(cmp);
+  buckets[2].sort(cmp);
+  return [...buckets[0], ...buckets[1], ...buckets[2]].slice(0, limit);
 }
 
 // Lazy cached Shinkansen Shortest-Path Graph

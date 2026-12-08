@@ -2,15 +2,16 @@ import { useMemo, useState } from 'react';
 import { Calendar, Flower2, MapPin, Sparkles, X } from 'lucide-react';
 import { JP_PREFECTURES, PREF_BY_ID } from '../data/jpData';
 import { ALL_JP_EVENTS } from '../data/jpPoisData';
+import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 
 const CAT_LABELS = [
-  { id: 'all', zh: '全部盛事', en: 'All' },
-  { id: 'sakura', zh: '🌸 賞櫻', en: 'Sakura' },
-  { id: 'koyo', zh: '🍁 紅葉', en: 'Autumn' },
-  { id: 'festival', zh: '🏮 祭典', en: 'Festivals' },
-  { id: 'fireworks', zh: '🎆 花火', en: 'Fireworks' },
-  { id: 'winter', zh: '❄️ 雪祭燈飾', en: 'Winter' },
-  { id: 'sports', zh: '🏃 馬拉松/F1', en: 'Sports' },
+  { id: 'all', zh: '全部盛事', ja: 'すべて', en: 'All' },
+  { id: 'sakura', zh: '🌸 賞櫻', ja: '🌸 桜名所', en: 'Sakura' },
+  { id: 'koyo', zh: '🍁 紅葉', ja: '🍁 紅葉名所', en: 'Autumn' },
+  { id: 'festival', zh: '🏮 祭典', ja: '🏮 お祭り', en: 'Festivals' },
+  { id: 'fireworks', zh: '🎆 花火', ja: '🎆 花火大会', en: 'Fireworks' },
+  { id: 'winter', zh: '❄️ 雪祭燈飾', ja: '❄️ 雪まつり・イルミ', en: 'Winter' },
+  { id: 'sports', zh: '🏃 馬拉松/F1', ja: '🏃 スポーツ', en: 'Sports' },
 ];
 
 export default function EventsDrawer({
@@ -20,7 +21,7 @@ export default function EventsDrawer({
   onSelectPrefecture,
   onClose,
 }) {
-  const isZh = lang === 'zh';
+  const L = normalizeLang(lang);
   const [tab, setTab] = useState('events'); // 'events' | 'sakura_koyo'
   const [cat, setCat] = useState('all');
 
@@ -42,7 +43,7 @@ export default function EventsDrawer({
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#db2777', fontWeight: 700 }}>
             <Sparkles size={13} />
-            {isZh ? `日本祭典・花火・47縣櫻楓前線 (${ALL_JP_EVENTS.length})` : `JP Events & Sakura Front (${ALL_JP_EVENTS.length})`}
+            {tr(L, `日本祭典・花火・47縣櫻楓前線 (${ALL_JP_EVENTS.length})`, `日本の祭り・花火・桜前線 (${ALL_JP_EVENTS.length})`, `JP Events & Sakura Front (${ALL_JP_EVENTS.length})`)}
           </span>
           <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
             <X size={14} />
@@ -50,15 +51,15 @@ export default function EventsDrawer({
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 16 }}>
-          {isZh ? '🌸 日本四季盛事與櫻花・紅葉前線' : '🌸 Festivals, Sakura & Koyo Front'}
+          {tr(L, '🌸 日本四季盛事與櫻花・紅葉前線', '🌸 日本の四季イベント・桜前線・紅葉', '🌸 Festivals, Sakura & Koyo Front')}
         </h2>
 
         <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
           <button type="button" className={`pill-btn ${tab === 'events' ? 'active' : ''}`} onClick={() => setTab('events')}>
-            <Calendar size={11} /> {isZh ? `四季盛事 (${ALL_JP_EVENTS.length})` : `Events (${ALL_JP_EVENTS.length})`}
+            <Calendar size={11} /> {tr(L, `四季盛事 (${ALL_JP_EVENTS.length})`, `イベント (${ALL_JP_EVENTS.length})`, `Events (${ALL_JP_EVENTS.length})`)}
           </button>
           <button type="button" className={`pill-btn ${tab === 'sakura_koyo' ? 'active' : ''}`} onClick={() => setTab('sakura_koyo')}>
-            <Flower2 size={11} /> {isZh ? '47縣櫻楓開花日曆' : '47-Pref Sakura/Koyo'}
+            <Flower2 size={11} /> {tr(L, '47縣櫻楓開花日曆', '47都道府県 桜・紅葉', '47-Pref Sakura/Koyo')}
           </button>
           <button
             type="button"
@@ -66,7 +67,7 @@ export default function EventsDrawer({
             style={{ marginLeft: 'auto', fontSize: 10.5 }}
             onClick={() => onEnableLayer?.(tab === 'events' ? 'events' : 'sakura_koyo')}
           >
-            {isZh ? '顯示圖層' : 'Map Layer'}
+            {tr(L, '顯示圖層', '地図表示', 'Map Layer')}
           </button>
         </div>
       </div>
@@ -83,7 +84,7 @@ export default function EventsDrawer({
                   onClick={() => setCat(c.id)}
                   style={{ fontSize: 10.5, padding: '2px 7px' }}
                 >
-                  {isZh ? c.zh : c.en}
+                  {pickName(c, L)}
                 </button>
               ))}
             </div>
@@ -93,12 +94,14 @@ export default function EventsDrawer({
                 <div key={ev.id} className="stat-card" style={{ padding: '8px 10px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: '#db2777', background: '#fdf2f8', padding: '1px 6px', borderRadius: 999 }}>
-                      {isZh ? ev.seasonZh : ev.seasonEn}
+                      {L === 'en' ? ev.seasonEn : L === 'ja' ? zhToJaText(ev.seasonZh) : ev.seasonZh}
                     </span>
-                    <span style={{ fontSize: 10.5, color: '#64748b' }}>{pref?.name_zh}</span>
+                    <span style={{ fontSize: 10.5, color: '#64748b' }}>
+                      {pref ? (L === 'en' ? pref.name_en : L === 'ja' ? zhToJaText(pref.name_zh) : pref.name_zh) : ''}
+                    </span>
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4, color: '#0f172a' }}>
-                    {isZh ? ev.zh : ev.en}
+                    {pickName(ev, L)}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 5 }}>
                     <button
@@ -110,7 +113,7 @@ export default function EventsDrawer({
                         onFocusPoi({ ...ev, category: 'events' }, 'events');
                       }}
                     >
-                      <MapPin size={10} /> {isZh ? '定位會場' : 'Locate'}
+                      <MapPin size={10} /> {tr(L, '定位會場', '会場を表示', 'Locate')}
                     </button>
                   </div>
                 </div>
@@ -120,9 +123,12 @@ export default function EventsDrawer({
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div className="stat-card" style={{ fontSize: 11.2, color: '#475569', padding: '7px 10px' }}>
-              {isZh
-                ? '依開花前線由南（1月沖繩）向北（4月底北海道）排列：顯示各縣平年櫻花開花及紅葉最佳觀賞期。'
-                : 'Sorted South-to-North along Japan Sakura & Autumn Koyo fronts across all 47 prefectures.'}
+              {tr(
+                L,
+                '依開花前線由南（1月沖繩）向北（4月底北海道）排列：顯示各縣平年櫻花開花及紅葉最佳觀賞期。',
+                '桜前線に沿って南（1月沖縄）から北（4月末北海道）へ配列：各都道府県の平年開花・紅葉見頃時期を表示。',
+                'Sorted South-to-North along Japan Sakura & Autumn Koyo fronts across all 47 prefectures.'
+              )}
             </div>
             {sortedFront.map((p) => (
               <div
@@ -132,8 +138,12 @@ export default function EventsDrawer({
                 onClick={() => onSelectPrefecture?.(p.id)}
               >
                 <div>
-                  <div style={{ fontSize: 12.8, fontWeight: 700 }}>{isZh ? p.name_zh : p.name_en}</div>
-                  <div style={{ fontSize: 10.5, color: '#64748b' }}>{p.capital_zh}</div>
+                  <div style={{ fontSize: 12.8, fontWeight: 700 }}>
+                    {L === 'en' ? p.name_en : L === 'ja' ? zhToJaText(p.name_zh) : p.name_zh}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: '#64748b' }}>
+                    {L === 'en' ? p.capital_en : L === 'ja' ? zhToJaText(p.capital_zh) : p.capital_zh}
+                  </div>
                 </div>
                 <div className="num" style={{ display: 'flex', gap: 6, fontSize: 11 }}>
                   <span style={{ background: '#fdf2f8', color: '#db2777', padding: '2px 7px', borderRadius: 6, fontWeight: 700 }}>

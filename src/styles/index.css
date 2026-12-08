@@ -61,6 +61,11 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+html[lang='ja'] body,
+html[lang='ja'] .leaflet-popup-content {
+  font-family: 'Inter', 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+}
+
 button,
 input,
 select {
@@ -282,6 +287,53 @@ select {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.lang-dropdown-wrap {
+  position: relative;
+}
+
+.lang-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 132px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-med);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 2200;
+}
+
+.lang-dropdown-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.lang-dropdown-item:hover {
+  background: var(--bg-subtle);
+}
+
+.lang-dropdown-item.active {
+  background: var(--bg-active);
+  color: var(--accent-primary);
 }
 
 .btn {
@@ -5292,4 +5344,420 @@ select {
     min-width: 34px !important;
     min-height: 34px !important;
   }
+}
+
+/* v2.5.2 Train Run Detail Timeline Card (車次完整詳情) */
+.trd-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trd-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.trd-topbar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.trd-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.trd-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trd-back-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.trd-topbar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.trd-map-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trd-close-btn {
+  width: 24px;
+  height: 24px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.trd-hero {
+  border-radius: 12px;
+  padding: 12px 13px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trd-hero-row1,
+.trd-hero-row3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.2px;
+  font-weight: 600;
+}
+
+.trd-hero-row2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 2px 0;
+}
+
+.trd-hero-train {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.trd-hero-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.trd-hero-timerange {
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.trd-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.trd-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.trd-pass-toggle {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trd-pass-toggle.active {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.trd-cta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.trd-locate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #93c5fd;
+  background: #eff6ff;
+  color: #0b5cab;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trd-locate-btn:hover {
+  background: #dbeafe;
+}
+
+.trd-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 19px;
+  margin-top: 2px;
+}
+
+.trd-timeline::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 14px;
+  bottom: 14px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--trd-color, #ea580c);
+  opacity: 0.35;
+}
+
+.trd-stop-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
+.trd-dot {
+  position: absolute;
+  left: -19px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 2.5px solid var(--trd-color, #ea580c);
+  background: #ffffff;
+  z-index: 1;
+}
+
+.trd-dot.solid {
+  width: 11px;
+  height: 11px;
+  left: -19.5px;
+  background: var(--trd-color, #ea580c);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
+.trd-dot.pass {
+  width: 7px;
+  height: 7px;
+  left: -17.5px;
+  border-width: 1.5px;
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.trd-stop-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.trd-stop-card:hover:not(:disabled) {
+  border-color: #93c5fd;
+  background: #f8fafc;
+}
+
+.trd-stop-card:disabled {
+  cursor: default;
+}
+
+.trd-stop-card.is-passed {
+  background: #ffffff;
+  border-color: #e2e8f0;
+}
+
+.trd-stop-card.is-passed .trd-st-name {
+  color: #94a3b8;
+}
+
+.trd-stop-card.is-passed .trd-time-col {
+  color: #64748b;
+}
+
+.trd-stop-card.is-prev {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.trd-stop-card.is-active {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.trd-stop-card.is-pass {
+  border-style: dashed;
+  background: #f8fafc;
+  padding: 5px 10px;
+  opacity: 0.85;
+}
+
+.trd-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.trd-card-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.trd-st-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.trd-stop-card.is-prev .trd-st-name,
+.trd-stop-card.is-active .trd-st-name {
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.trd-pill {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.trd-pill.origin {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.trd-pill.terminus {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.trd-pill.prev {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.trd-pill.next {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.trd-pill.passed {
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+
+.trd-pill.pass {
+  background: #e2e8f0;
+  color: #64748b;
+}
+
+.trd-card-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.trd-plat-pill {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--trd-color, #ea580c);
+  border: 1px solid var(--trd-color, #ea580c);
+  border-radius: 6px;
+  padding: 1px 6px;
+  background: #ffffff;
+}
+
+.trd-offset {
+  font-size: 10.5px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.trd-xfer {
+  font-size: 10px;
+  color: #64748b;
+}
+
+.trd-time-col {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  flex-shrink: 0;
+  color: #0f172a;
+}
+
+.trd-time-val {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.trd-time-sfx {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #64748b;
 }

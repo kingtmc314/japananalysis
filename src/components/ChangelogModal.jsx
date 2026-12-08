@@ -6,11 +6,13 @@ import {
   CHANGELOG_RELEASES,
   QUICK_GUIDE_SECTIONS,
 } from '../data/changelogData';
+import { normalizeLang, tr, zhToJaText } from '../utils/i18n';
+import { formatIsoToJst } from '../utils/jpRailTimetable';
 
 const TYPE_STYLE = {
-  feat: { zh: '新功能', en: 'Feature', bg: '#dcfce7', color: '#15803d', border: '#86efac' },
-  improve: { zh: '優化', en: 'Improve', bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc' },
-  fix: { zh: '修復', en: 'Fix', bg: '#fef3c7', color: '#b45309', border: '#fde68a' },
+  feat: { zh: '新功能', ja: '新機能', en: 'Feature', bg: '#dcfce7', color: '#15803d', border: '#86efac' },
+  improve: { zh: '優化', ja: '改善', en: 'Improve', bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc' },
+  fix: { zh: '修復', ja: '修正', en: 'Fix', bg: '#fef3c7', color: '#b45309', border: '#fde68a' },
 };
 
 export default function ChangelogModal({
@@ -20,7 +22,7 @@ export default function ChangelogModal({
   initialTab = 'changelog',
   liveUpdatedAt,
 }) {
-  const isZh = lang === 'zh';
+  const L = normalizeLang(lang);
   const [tab, setTab] = useState(initialTab);
   const [filterType, setFilterType] = useState('all');
 
@@ -44,7 +46,7 @@ export default function ChangelogModal({
       className="changelog-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={isZh ? '版本歷程與使用說明書' : 'Version History & User Guide'}
+      aria-label={tr(L, '版本歷程與使用說明書', '更新履歴・操作ガイド', 'Version History & User Guide')}
       onClick={onClose}
     >
       <div className="changelog-modal" onClick={(e) => e.stopPropagation()}>
@@ -69,13 +71,16 @@ export default function ChangelogModal({
                   {APP_VERSION}
                 </span>
                 <span className="num" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  {isZh ? `最新更新：${APP_RELEASE_DATE}` : `Updated ${APP_RELEASE_DATE}`}
+                  {tr(L, `最新更新：${APP_RELEASE_DATE}`, `最終更新：${APP_RELEASE_DATE}`, `Updated ${APP_RELEASE_DATE}`)}
                 </span>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-                {isZh
-                  ? '日本全能實時地理數據、防災地震與交通監察平台 — 版本更新歷程及操作手冊'
-                  : 'Japan Real-Time GIS, Disaster & Transit Monitor — Release Notes & User Guide'}
+                {tr(
+                  L,
+                  '日本全能實時地理數據、防災地震與交通監察平台 — 版本更新歷程及操作手冊',
+                  '日本全国リアルタイムGIS・防災・交通モニター — 更新履歴＆操作ガイド',
+                  'Japan Real-Time GIS, Disaster & Transit Monitor — Release Notes & User Guide'
+                )}
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
@@ -102,7 +107,7 @@ export default function ChangelogModal({
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
             >
               <History size={12} />
-              {isZh ? '更新日誌' : 'Changelog'}
+              {tr(L, '更新日誌', '更新履歴', 'Changelog')}
             </button>
             <button
               type="button"
@@ -111,11 +116,11 @@ export default function ChangelogModal({
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
             >
               <BookOpen size={12} />
-              {isZh ? '操作說明書' : 'User Guide'}
+              {tr(L, '操作說明書', '操作ガイド', 'User Guide')}
             </button>
             {liveUpdatedAt && (
               <span className="num" style={{ marginLeft: 'auto', fontSize: 10.5, color: '#0d9468', fontWeight: 600 }}>
-                LIVE: {new Date(liveUpdatedAt).toLocaleTimeString()}
+                LIVE: {formatIsoToJst(liveUpdatedAt, { withSeconds: true })}
               </span>
             )}
           </div>
@@ -133,7 +138,7 @@ export default function ChangelogModal({
                     onClick={() => setFilterType(ft)}
                     style={{ fontSize: 10.5 }}
                   >
-                    {ft === 'all' ? (isZh ? '全部變更' : 'All') : isZh ? TYPE_STYLE[ft].zh : TYPE_STYLE[ft].en}
+                    {ft === 'all' ? tr(L, '全部變更', 'すべて', 'All') : tr(L, TYPE_STYLE[ft].zh, TYPE_STYLE[ft].ja, TYPE_STYLE[ft].en)}
                   </button>
                 ))}
               </div>
@@ -166,7 +171,7 @@ export default function ChangelogModal({
                         {rel.version}
                       </span>
                       <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
-                        {isZh ? rel.titleZh : rel.titleEn}
+                        {tr(L, rel.titleZh, rel.titleJa || zhToJaText(rel.titleZh), rel.titleEn)}
                       </span>
                       <span className="num" style={{ marginLeft: 'auto', fontSize: 10.5, color: '#64748b' }}>
                         {rel.date}
@@ -190,9 +195,11 @@ export default function ChangelogModal({
                                 marginTop: 1,
                               }}
                             >
-                              {isZh ? st.zh : st.en}
+                              {tr(L, st.zh, st.ja, st.en)}
                             </span>
-                            <span style={{ color: '#334155', lineHeight: 1.45 }}>{isZh ? it.zh : it.en}</span>
+                            <span style={{ color: '#334155', lineHeight: 1.45 }}>
+                              {tr(L, it.zh, it.ja || zhToJaText(it.zh), it.en)}
+                            </span>
                           </div>
                         );
                       })}
@@ -215,17 +222,20 @@ export default function ChangelogModal({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, fontWeight: 700, color: '#0b5cab', marginBottom: 4 }}>
                     <Sparkles size={14} />
-                    <span>{isZh ? sec.titleZh : sec.titleEn}</span>
+                    <span>{tr(L, sec.titleZh, sec.titleJa || zhToJaText(sec.titleZh), sec.titleEn)}</span>
                   </div>
                   <p style={{ margin: 0, fontSize: 12.2, color: '#334155', lineHeight: 1.55 }}>
-                    {isZh ? sec.bodyZh : sec.bodyEn}
+                    {tr(L, sec.bodyZh, sec.bodyJa || zhToJaText(sec.bodyZh), sec.bodyEn)}
                   </p>
                 </div>
               ))}
               <div style={{ fontSize: 11.5, color: '#64748b', lineHeight: 1.5 }}>
-                {isZh
-                  ? '資料來源：日本氣象廳 (JMA BOSAI / AMeDAS / 火山 / 降水雷達)、P2P地震情報、NHK 即時新聞 RSS、Yahoo!路線情報、AviationWeather METAR、國土地理院 (GSI)、Open-Meteo。'
-                  : 'Data Sources: Japan Meteorological Agency (JMA BOSAI/AMeDAS/Volcano/Radar), P2PQuake, NHK Live RSS, Yahoo Transit, AviationWeather METAR, GSI Maps, Open-Meteo.'}
+                {tr(
+                  L,
+                  '資料來源：日本氣象廳 (JMA BOSAI / AMeDAS / 火山 / 降水雷達)、P2P地震情報、NHK 即時新聞 RSS、Yahoo!路線情報、AviationWeather METAR、國土地理院 (GSI)、Open-Meteo。',
+                  'データ提供：気象庁 (JMA 防災 / アメダス / 火山 / レーダー)、P2P地震情報、NHK ニュース RSS、Yahoo!路線情報、AviationWeather METAR、国土地理院 (GSI)、Open-Meteo。',
+                  'Data Sources: Japan Meteorological Agency (JMA BOSAI/AMeDAS/Volcano/Radar), P2PQuake, NHK Live RSS, Yahoo Transit, AviationWeather METAR, GSI Maps, Open-Meteo.'
+                )}
               </div>
             </div>
           )}

@@ -3,6 +3,7 @@
 
 import { PREF_BY_ID } from '../data/jpData';
 import { REGIONAL_FUEL_PRICES } from '../data/jpExtendedData';
+import { normalizeLang, pickName, tr, zhToJaText } from './i18n';
 
 function escHtml(v) {
   return String(v ?? '')
@@ -424,8 +425,9 @@ export function parseAmenityRow(layerKey, row, dataset, idx) {
   return null;
 }
 
-export function buildAmenityPopupHtml(poi, isZh = true) {
+export function buildAmenityPopupHtml(poi, langOrBool = 'zh') {
   if (!poi) return '';
+  const L = normalizeLang(langOrBool);
   const pills = [];
   let badge = '';
   let subBadge = '';
@@ -433,135 +435,140 @@ export function buildAmenityPopupHtml(poi, isZh = true) {
   let subline = '';
 
   if (poi.category === 'michi_no_eki') {
-    badge = isZh ? '道之駅 Michi-no-Eki' : 'Michi-no-Eki';
+    badge = tr(L, '道之駅 Michi-no-Eki', '道の駅', 'Michi-no-Eki');
     badgeColor = '#d97706';
     const pref = poi.prefId ? PREF_BY_ID[poi.prefId] : null;
-    if (pref) pills.push(isZh ? pref.name_zh : pref.name_en);
-    if (poi.has24hParking) pills.push(isZh ? '🅿 24h停車' : '24h Parking');
-    if (poi.hasToilets) pills.push(isZh ? '🚻 廁所' : 'Toilets');
-    if (poi.hasEv) pills.push('⚡ EV充電');
-    if (poi.hasOnsen) pills.push(isZh ? '♨ 溫泉' : 'Onsen');
-    if (poi.hasShopFood) pills.push(isZh ? '🍱 農產餐飲' : 'Food & Market');
-    if (poi.hasWheelchair) pills.push('♿ 無障礙');
+    if (pref) pills.push(pickName(pref, L));
+    if (poi.has24hParking) pills.push(tr(L, '🅿 24h停車', '🅿 24h駐車場', '24h Parking'));
+    if (poi.hasToilets) pills.push(tr(L, '🚻 廁所', '🚻 トイレ', 'Toilets'));
+    if (poi.hasEv) pills.push(tr(L, '⚡ EV充電', '⚡ EV充電', '⚡ EV Charge'));
+    if (poi.hasOnsen) pills.push(tr(L, '♨ 溫泉', '♨ 温泉', 'Onsen'));
+    if (poi.hasShopFood) pills.push(tr(L, '🍱 農產餐飲', '🍱 直売・食事', 'Food & Market'));
+    if (poi.hasWheelchair) pills.push(tr(L, '♿ 無障礙', '♿ バリアフリー', '♿ Accessible'));
     if (poi.hours) subline = `🕐 ${poi.hours}`;
   } else if (poi.category === 'fuel_stations') {
-    badge = poi.brand || (isZh ? '油站' : 'Fuel');
+    badge = poi.brand || tr(L, '油站', 'ガソリンスタンド', 'Fuel');
     badgeColor = getFuelBrandColor(poi.brand);
     if (poi.is24h) pills.push('🕐 24H');
-    if (poi.isSelf) pills.push(isZh ? '⛽ セルフ自助' : 'Self-Service');
-    if (poi.hasDiesel) pills.push(isZh ? '🛢 輕油' : 'Diesel');
+    if (poi.isSelf) pills.push(tr(L, '⛽ セルフ自助', '⛽ セルフ', 'Self-Service'));
+    if (poi.hasDiesel) pills.push(tr(L, '🛢 輕油', '🛢 軽油', 'Diesel'));
     if (poi.hasHighOct) pills.push('⚡ ハイオク');
-    if (poi.hasKerosene) pills.push(isZh ? '🔥 燈油' : 'Kerosene');
-    if (poi.hasWash) pills.push(isZh ? '🚿 洗車' : 'Car Wash');
+    if (poi.hasKerosene) pills.push(tr(L, '🔥 燈油', '🔥 灯油', 'Kerosene'));
+    if (poi.hasWash) pills.push(tr(L, '🚿 洗車', '🚿 洗車', 'Car Wash'));
     if (poi.regionalFuel) {
-      subline = isZh
-        ? `參考油價：普通 ¥${poi.regionalFuel.reg}/L · 輕油 ¥${poi.regionalFuel.diesel}/L`
-        : `Avg Price: Reg ¥${poi.regionalFuel.reg}/L · Diesel ¥${poi.regionalFuel.diesel}/L`;
+      subline = tr(
+        L,
+        `參考油價：普通 ¥${poi.regionalFuel.reg}/L · 輕油 ¥${poi.regionalFuel.diesel}/L`,
+        `参考価格：レギュラー ¥${poi.regionalFuel.reg}/L · 軽油 ¥${poi.regionalFuel.diesel}/L`,
+        `Avg Price: Reg ¥${poi.regionalFuel.reg}/L · Diesel ¥${poi.regionalFuel.diesel}/L`
+      );
     } else if (poi.hours) {
       subline = `🕐 ${poi.hours}`;
     }
   } else if (poi.category === 'ev_chargers') {
-    badge = poi.operator || 'EV Charger';
+    badge = poi.operator || tr(L, 'EV 充電站', 'EV充電器', 'EV Charger');
     badgeColor = getEvOpColor(poi.operator);
-    if (poi.hasChademo) pills.push('⚡ CHAdeMO 快充');
+    if (poi.hasChademo) pills.push(tr(L, '⚡ CHAdeMO 快充', '⚡ CHAdeMO 急速', '⚡ CHAdeMO Fast'));
     if (poi.hasTesla) pills.push('TESLA');
-    if (poi.hasAc) pills.push('🔌 200V 普通充電');
+    if (poi.hasAc) pills.push(tr(L, '🔌 200V 普通充電', '🔌 200V 普通充電', '🔌 200V Normal'));
     if (poi.kw > 0) pills.push(`${poi.kw} kW`);
-    if (poi.cap > 0) pills.push(`${poi.cap}${isZh ? '台車位' : ' bays'}`);
+    if (poi.cap > 0) pills.push(tr(L, `${poi.cap}台車位`, `${poi.cap}基`, `${poi.cap} bays`));
     if (poi.is24h) pills.push('🕐 24H');
-    if (poi.isFree) pills.push(isZh ? '🆓 免費' : 'Free');
+    if (poi.isFree) pills.push(tr(L, '🆓 免費', '🆓 無料', 'Free'));
     if (poi.hours && !poi.is24h) subline = `🕐 ${poi.hours}`;
   } else if (poi.category === 'public_toilets') {
-    badge = isZh ? '公眾廁所' : 'Public Toilet';
+    badge = tr(L, '公眾廁所', '公衆トイレ', 'Public Toilet');
     badgeColor = '#0284c7';
-    pills.push(poi.isPaid ? (isZh ? '🪙 付費清潔' : 'Paid') : (isZh ? '🆓 免費開放' : 'Free'));
-    if (poi.hasWheelchair) pills.push(isZh ? '♿ 多功能無障礙' : 'Wheelchair');
-    if (poi.hasDiaper) pills.push(isZh ? '👶 尿布台' : 'Baby Changing');
+    pills.push(poi.isPaid ? tr(L, '🪙 付費清潔', '🪙 有料', 'Paid') : tr(L, '🆓 免費開放', '🆓 無料', 'Free'));
+    if (poi.hasWheelchair) pills.push(tr(L, '♿ 多功能無障礙', '♿ 多目的トイレ', 'Wheelchair'));
+    if (poi.hasDiaper) pills.push(tr(L, '👶 尿布台', '👶 オムツ交換台', 'Baby Changing'));
     if (poi.is24h) pills.push('🕐 24H');
-    if (poi.isIndoor) pills.push(isZh ? '🏠 室內' : 'Indoor');
+    if (poi.isIndoor) pills.push(tr(L, '🏠 室內', '🏠 屋内', 'Indoor'));
     if (poi.hours && !poi.is24h) subline = `🕐 ${poi.hours}`;
   } else if (poi.category === 'water_stations') {
-    badge = poi.isSpring ? (isZh ? '天然湧泉水站' : 'Spring Water') : (isZh ? '免費飲水站' : 'Drinking Water');
+    badge = poi.isSpring
+      ? tr(L, '天然湧泉水站', '天然湧水', 'Spring Water')
+      : tr(L, '免費飲水站', '給水スポット', 'Drinking Water');
     badgeColor = '#06b6d4';
-    pills.push(isZh ? '💧 可免費取水' : 'Free Potable');
-    if (poi.hasBottle) pills.push(isZh ? '🧴 支援自帶水壺' : 'Bottle Refill');
-    if (poi.isSpring) pills.push(isZh ? '⛰ 天然名水' : 'Natural Spring');
-    if (poi.hasWheelchair) pills.push('♿ 無障礙');
+    pills.push(tr(L, '💧 可免費取水', '💧 無料給水可', 'Free Potable'));
+    if (poi.hasBottle) pills.push(tr(L, '🧴 支援自帶水壺', '🧴 マイボトル可', 'Bottle Refill'));
+    if (poi.isSpring) pills.push(tr(L, '⛰ 天然名水', '⛰ 名水', 'Natural Spring'));
+    if (poi.hasWheelchair) pills.push(tr(L, '♿ 無障礙', '♿ バリアフリー', '♿ Accessible'));
     if (poi.is24h) pills.push('🕐 24H');
     if (poi.hours) subline = `🕐 ${poi.hours}`;
   } else if (poi.category === 'shopping_malls') {
-    badge = poi.subType || '購物商場';
+    badge = tr(L, poi.subType || '購物商場', zhToJaText(poi.subType || 'ショッピングモール'), poi.subType || 'Shopping Mall');
     badgeColor = getMallBrandColor(poi.brand, poi.tIdx);
     if (poi.brand && poi.brand !== '地方商場/百貨') subBadge = poi.brand;
     const pref = poi.prefId ? PREF_BY_ID[poi.prefId] : null;
-    if (pref) pills.push(isZh ? pref.name_zh : pref.name_en);
+    if (pref) pills.push(pickName(pref, L));
     if (poi.levels > 0) pills.push(`🏢 ${poi.levels}F`);
-    if (poi.isTaxFree) pills.push('🛂 免稅');
-    if (poi.hasFoodCourt) pills.push('🍽 美食/超市');
-    if (poi.hasToilets) pills.push('🚻 廁所');
-    if (poi.hasParking) pills.push('🅿 停車');
+    if (poi.isTaxFree) pills.push(tr(L, '🛂 免稅', '🛂 免税', '🛂 Tax-Free'));
+    if (poi.hasFoodCourt) pills.push(tr(L, '🍽 美食/超市', '🍽 飲食・食品', '🍽 Dining/Food'));
+    if (poi.hasToilets) pills.push(tr(L, '🚻 廁所', '🚻 トイレ', '🚻 Toilets'));
+    if (poi.hasParking) pills.push(tr(L, '🅿 停車', '🅿 駐車場', '🅿 Parking'));
     if (poi.hasWifi) pills.push('📶 Wi-Fi');
-    if (poi.hasWheelchair) pills.push('♿ 無障礙');
+    if (poi.hasWheelchair) pills.push(tr(L, '♿ 無障礙', '♿ バリアフリー', '♿ Accessible'));
     subline = poi.hours ? `🕐 ${poi.hours}` : poi.phone ? `📞 ${poi.phone}` : '';
   } else if (poi.category === 'hotels_stays') {
-    badge = poi.subType || '酒店/旅館';
+    badge = tr(L, poi.subType || '酒店/旅館', zhToJaText(poi.subType || 'ホテル・旅館'), poi.subType || 'Hotel/Ryokan');
     badgeColor = getHotelBrandColor(poi.brand, poi.tIdx);
     if (poi.stars > 0) subBadge = `${'★'.repeat(poi.stars)}`;
     else if (poi.brand && poi.brand !== '獨立酒店/旅館') subBadge = poi.brand;
     const pref = poi.prefId ? PREF_BY_ID[poi.prefId] : null;
-    if (pref) pills.push(isZh ? pref.name_zh : pref.name_en);
-    if (poi.hasOnsenBath) pills.push('♨ 溫泉/大浴場');
+    if (pref) pills.push(pickName(pref, L));
+    if (poi.hasOnsenBath) pills.push(tr(L, '♨ 溫泉/大浴場', '♨ 温泉・大浴場', '♨ Onsen/Bath'));
     if (poi.hasWifi) pills.push('📶 Wi-Fi');
-    if (poi.hasRestaurant) pills.push('🍳 餐飲');
-    if (poi.hasParking) pills.push('🅿 停車');
-    if (poi.hasWheelchair) pills.push('♿ 無障礙');
-    if (poi.has24hDesk) pills.push('🛎 24H櫃檯');
+    if (poi.hasRestaurant) pills.push(tr(L, '🍳 餐飲', '🍳 レストラン', '🍳 Dining'));
+    if (poi.hasParking) pills.push(tr(L, '🅿 停車', '🅿 駐車場', '🅿 Parking'));
+    if (poi.hasWheelchair) pills.push(tr(L, '♿ 無障礙', '♿ バリアフリー', '♿ Accessible'));
+    if (poi.has24hDesk) pills.push(tr(L, '🛎 24H櫃檯', '🛎 24Hフロント', '🛎 24h Desk'));
     subline = poi.phone ? `📞 ${poi.phone}` : '';
   } else if (poi.category === 'convenience_stores') {
-    badge = poi.brand || '便利店';
+    badge = poi.brand || tr(L, '便利店', 'コンビニ', 'Konbini');
     badgeColor = getKonbiniBrandColor(poi.brand);
     if (poi.is24h) pills.push('🕐 24H');
     if (poi.hasAtm) pills.push('🏧 ATM');
-    if (poi.hasToilets) pills.push('🚻 廁所');
-    if (poi.hasEatIn) pills.push('🪑 內用座');
-    if (poi.hasCardIc) pills.push('💳 IC/電子支付');
-    if (poi.hasParking) pills.push('🅿 停車');
+    if (poi.hasToilets) pills.push(tr(L, '🚻 廁所', '🚻 トイレ', '🚻 Toilets'));
+    if (poi.hasEatIn) pills.push(tr(L, '🪑 內用座', '🪑 イートイン', '🪑 Eat-in'));
+    if (poi.hasCardIc) pills.push(tr(L, '💳 IC/電子支付', '💳 IC/電子決済', '💳 IC/Card'));
+    if (poi.hasParking) pills.push(tr(L, '🅿 停車', '🅿 駐車場', '🅿 Parking'));
     if (poi.hasWifi) pills.push('📶 Wi-Fi');
     if (poi.hours && !poi.is24h) subline = `🕐 ${poi.hours}`;
   } else if (poi.category === 'restaurants_dining') {
-    badge = poi.cuisine || poi.subType || '餐飲';
+    badge = tr(L, poi.cuisine || poi.subType || '餐飲', zhToJaText(poi.cuisine || poi.subType || '飲食店'), poi.cuisine || poi.subType || 'Dining');
     badgeColor = getRestaurantColor(poi.cuisine, poi.tIdx);
     if (poi.brand) subBadge = poi.brand;
-    else if (poi.subType && poi.subType !== poi.cuisine) subBadge = poi.subType;
-    if (poi.hasTakeaway) pills.push('🥡 外帶');
-    if (poi.hasCardIc) pills.push('💳 刷卡/IC');
-    if (poi.isNonSmoking) pills.push('🚭 禁菸');
-    if (poi.hasWheelchair) pills.push('♿ 無障礙');
+    else if (poi.subType && poi.subType !== poi.cuisine) subBadge = tr(L, poi.subType, zhToJaText(poi.subType), poi.subType);
+    if (poi.hasTakeaway) pills.push(tr(L, '🥡 外帶', '🥡 テイクアウト', '🥡 Takeaway'));
+    if (poi.hasCardIc) pills.push(tr(L, '💳 刷卡/IC', '💳 カード/IC', '💳 Card/IC'));
+    if (poi.isNonSmoking) pills.push(tr(L, '🚭 禁菸', '🚭 禁煙', '🚭 Non-Smoking'));
+    if (poi.hasWheelchair) pills.push(tr(L, '♿ 無障礙', '♿ バリアフリー', '♿ Accessible'));
     if (poi.hasWifi) pills.push('📶 Wi-Fi');
-    if (poi.isLateOr24h) pills.push('🌙 24H/深夜');
-    if (poi.hasVeg) pills.push('🥗 素食友善');
+    if (poi.isLateOr24h) pills.push(tr(L, '🌙 24H/深夜', '🌙 24H/深夜', '🌙 Late/24h'));
+    if (poi.hasVeg) pills.push(tr(L, '🥗 素食友善', '🥗 ベジタリアン対応', '🥗 Veg-Friendly'));
     subline = poi.hours ? `🕐 ${poi.hours}` : poi.phone ? `📞 ${poi.phone}` : '';
   } else if (poi.category === 'cafes_sweets') {
-    badge = poi.subType || '咖啡/甜點';
+    badge = tr(L, poi.subType || '咖啡/甜點', zhToJaText(poi.subType || 'カフェ・スイーツ'), poi.subType || 'Cafe/Sweets');
     badgeColor = getCafeBrandColor(poi.brand, poi.tIdx);
     if (poi.brand) subBadge = poi.brand;
-    if (poi.hasSeating) pills.push('☕ 內用座位');
-    if (poi.hasTakeaway) pills.push('🥤 外帶');
+    if (poi.hasSeating) pills.push(tr(L, '☕ 內用座位', '☕ イートイン', '☕ Seating'));
+    if (poi.hasTakeaway) pills.push(tr(L, '🥤 外帶', '🥤 テイクアウト', '🥤 Takeaway'));
     if (poi.hasWifi) pills.push('📶 Wi-Fi');
-    if (poi.isNonSmoking) pills.push('🚭 禁菸');
-    if (poi.hasOutdoor) pills.push('🌿 露天座');
-    if (poi.hasCardIc) pills.push('💳 刷卡/IC');
+    if (poi.isNonSmoking) pills.push(tr(L, '🚭 禁菸', '🚭 禁煙', '🚭 Non-Smoking'));
+    if (poi.hasOutdoor) pills.push(tr(L, '🌿 露天座', '🌿 テラス席', '🌿 Outdoor'));
+    if (poi.hasCardIc) pills.push(tr(L, '💳 刷卡/IC', '💳 カード/IC', '💳 Card/IC'));
     subline = poi.hours ? `🕐 ${poi.hours}` : poi.phone ? `📞 ${poi.phone}` : '';
   } else if (poi.category === 'supermarkets_drugs') {
-    badge = poi.subType || '超市/藥妝';
+    badge = tr(L, poi.subType || '超市/藥妝', zhToJaText(poi.subType || 'スーパー・ドラッグストア'), poi.subType || 'Supermarket');
     badgeColor = getSuperDrugColor(poi.brand, poi.tIdx);
     if (poi.brand) subBadge = poi.brand;
-    if (poi.isTaxFree) pills.push('🛂 免稅 Tax-Free');
-    if (poi.hasDispensing) pills.push('💊 調劑藥局');
-    if (poi.hasCardIc) pills.push('💳 刷卡/IC');
-    if (poi.hasParking) pills.push('🅿 停車');
-    if (poi.hasWheelchair) pills.push('♿ 無障礙');
-    if (poi.isLateOr24h) pills.push('🌙 深夜/24H');
+    if (poi.isTaxFree) pills.push(tr(L, '🛂 免稅 Tax-Free', '🛂 免税対応', '🛂 Tax-Free'));
+    if (poi.hasDispensing) pills.push(tr(L, '💊 調劑藥局', '💊 調剤薬局', '💊 Pharmacy'));
+    if (poi.hasCardIc) pills.push(tr(L, '💳 刷卡/IC', '💳 カード/IC', '💳 Card/IC'));
+    if (poi.hasParking) pills.push(tr(L, '🅿 停車', '🅿 駐車場', '🅿 Parking'));
+    if (poi.hasWheelchair) pills.push(tr(L, '♿ 無障礙', '♿ バリアフリー', '♿ Accessible'));
+    if (poi.isLateOr24h) pills.push(tr(L, '🌙 深夜/24H', '🌙 深夜/24H', '🌙 Late/24h'));
     subline = poi.hours ? `🕐 ${poi.hours}` : poi.phone ? `📞 ${poi.phone}` : '';
   }
 
@@ -570,12 +577,12 @@ export function buildAmenityPopupHtml(poi, isZh = true) {
     .map((p) => `<span class="popup-spec-pill">${escHtml(p)}</span>`)
     .join('');
 
-  return `<div style="min-width:210px;max-width:268px;font-family:Inter,'Noto Sans TC',sans-serif;">
+  return `<div style="min-width:210px;max-width:268px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
     <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px;flex-wrap:wrap;">
       <span style="background:${escHtml(badgeColor)};color:#fff;font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;">${escHtml(badge)}</span>
       ${subBadge ? `<span class="popup-spec-pill">${escHtml(subBadge)}</span>` : ''}
     </div>
-    <div style="font-size:13.5px;font-weight:800;color:#0f172a;line-height:1.3;">${escHtml(isZh ? poi.zh : poi.en)}</div>
+    <div style="font-size:13.5px;font-weight:800;color:#0f172a;line-height:1.3;">${escHtml(pickName(poi, L))}</div>
     ${pillsHtml ? `<div class="popup-spec-grid">${pillsHtml}</div>` : ''}
     ${subline ? `<div style="font-size:10.8px;color:#475569;margin-top:5px;">${escHtml(subline)}</div>` : ''}
   </div>`;

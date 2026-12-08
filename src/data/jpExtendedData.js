@@ -176,14 +176,14 @@ export const JP_SA_PA = [
 ];
 
 export const JP_LIMITED_EXPRESS = [
-  { id: 'lex_thunderbird', zh: 'JR 特急雷鳥號 Thunderbird (大阪 ↔ 京都 ↔ 敦賀)', en: 'JR Thunderbird (Osaka–Tsuruga)', color: '#0284c7', coords: [[34.7025, 135.4959], [34.9858, 135.7588], [35.0045, 135.8686], [35.3350, 136.0200], [35.6447, 136.0764]] },
-  { id: 'lex_azusa', zh: 'JR 特急梓號 Azusa (新宿 ↔ 甲府 ↔ 松本 ↔ 白馬)', en: 'JR Azusa (Shinjuku–Matsumoto)', color: '#7c3aed', coords: [[35.6896, 139.7006], [35.6580, 139.3389], [35.6672, 138.5689], [36.0467, 138.1167], [36.2308, 137.9644]] },
-  { id: 'lex_odoriko', zh: 'JR Saphir / 舞孃號 Odoriko (東京 ↔ 熱海 ↔ 伊豆急下田)', en: 'JR Saphir Odoriko (Tokyo–Izu Shimoda)', color: '#0ea5e9', coords: [[35.6812, 139.7671], [35.4658, 139.6223], [35.1036, 139.0777], [34.9717, 139.0956], [34.6789, 138.9447]] },
-  { id: 'lex_kuroshio', zh: 'JR 黑潮號 Kuroshio (新大阪 ↔ 和歌山 ↔ 白濱 ↔ 新宮)', en: 'JR Kuroshio (Osaka–Shirahama–Shingu)', color: '#0d9488', coords: [[34.7335, 135.5003], [34.2325, 135.1917], [33.6889, 135.3447], [33.4856, 135.7806], [33.7267, 135.9936]] },
-  { id: 'lex_yakumo', zh: 'JR 八雲號 Yakumo (岡山 ↔ 倉敷 ↔ 米子 ↔ 松江 ↔ 出雲市)', en: 'JR Yakumo (Okayama–Izumo)', color: '#dc2626', coords: [[34.6665, 133.9185], [34.9750, 133.5450], [35.4233, 133.3367], [35.4642, 133.0636], [35.3608, 132.7556]] },
-  { id: 'lex_hokuto', zh: 'JR 北斗號 Hokuto (函館 ↔ 新函館北斗 ↔ 洞爺 ↔ 登別 ↔ 札幌)', en: 'JR Hokuto (Hakodate–Sapporo)', color: '#16a34a', coords: [[41.7736, 140.7264], [41.9045, 140.6482], [42.5536, 140.8186], [42.4567, 141.1167], [42.6394, 141.5967], [43.0686, 141.3508]] },
-  { id: 'lex_sonic', zh: 'JR 音速號 Sonic (博多 ↔ 小倉 ↔ 別府 ↔ 大分)', en: 'JR Sonic (Hakata–Beppu–Oita)', color: '#2563eb', coords: [[33.5902, 130.4207], [33.8868, 130.8825], [33.5950, 131.1900], [33.2794, 131.5003], [33.2328, 131.6064]] },
-  { id: 'lex_yufuin', zh: 'JR 由布院之森 Yufuin no Mori (博多 ↔ 日田 ↔ 由布院 ↔ 別府)', en: 'JR Yufuin no Mori (Hakata–Yufuin)', color: '#15803d', coords: [[33.5902, 130.4207], [33.3198, 130.5015], [33.3208, 130.9383], [33.2625, 131.3547], [33.2794, 131.5003]] },
+  { id: 'lex_thunderbird', zh: 'JR 特急雷鳥號 Thunderbird (大阪 ↔ 京都 ↔ 敦賀)', ja: 'JR 特急サンダーバード (大阪 ↔ 京都 ↔ 敦賀)', en: 'JR Thunderbird (Osaka–Tsuruga)', color: '#0284c7', coords: [[34.7025, 135.4959], [34.9858, 135.7588], [35.0045, 135.8686], [35.3350, 136.0200], [35.6447, 136.0764]] },
+  { id: 'lex_azusa', zh: 'JR 特急梓號 Azusa (新宿 ↔ 甲府 ↔ 松本 ↔ 白馬)', ja: 'JR 特急あずさ (新宿 ↔ 甲府 ↔ 松本 ↔ 白馬)', en: 'JR Azusa (Shinjuku–Matsumoto)', color: '#7c3aed', coords: [[35.6896, 139.7006], [35.6580, 139.3389], [35.6672, 138.5689], [36.0467, 138.1167], [36.2308, 137.9644]] },
+  { id: 'lex_odoriko', zh: 'JR Saphir / 舞孃號 Odoriko (東京 ↔ 熱海 ↔ 伊豆急下田)', ja: 'JR サフィール踊り子 (東京 ↔ 熱海 ↔ 伊豆急下田)', en: 'JR Saphir Odoriko (Tokyo–Izu Shimoda)', color: '#0ea5e9', coords: [[35.6812, 139.7671], [35.4658, 139.6223], [35.1036, 139.0777], [34.9717, 139.0956], [34.6789, 138.9447]] },
+  { id: 'lex_kuroshio', zh: 'JR 黑潮號 Kuroshio (新大阪 ↔ 和歌山 ↔ 白濱 ↔ 新宮)', ja: 'JR 特急くろしお (新大阪 ↔ 和歌山 ↔ 白浜 ↔ 新宮)', en: 'JR Kuroshio (Osaka–Shirahama–Shingu)', color: '#0d9488', coords: [[34.7335, 135.5003], [34.2325, 135.1917], [33.6889, 135.3447], [33.4856, 135.7806], [33.7267, 135.9936]] },
+  { id: 'lex_yakumo', zh: 'JR 八雲號 Yakumo (岡山 ↔ 倉敷 ↔ 米子 ↔ 松江 ↔ 出雲市)', ja: 'JR 特急やくも (岡山 ↔ 倉敷 ↔ 米子 ↔ 松江 ↔ 出雲市)', en: 'JR Yakumo (Okayama–Izumo)', color: '#dc2626', coords: [[34.6665, 133.9185], [34.9750, 133.5450], [35.4233, 133.3367], [35.4642, 133.0636], [35.3608, 132.7556]] },
+  { id: 'lex_hokuto', zh: 'JR 北斗號 Hokuto (函館 ↔ 新函館北斗 ↔ 洞爺 ↔ 登別 ↔ 札幌)', ja: 'JR 特急北斗 (函館 ↔ 新函館北斗 ↔ 洞爺 ↔ 登別 ↔ 札幌)', en: 'JR Hokuto (Hakodate–Sapporo)', color: '#16a34a', coords: [[41.7736, 140.7264], [41.9045, 140.6482], [42.5536, 140.8186], [42.4567, 141.1167], [42.6394, 141.5967], [43.0686, 141.3508]] },
+  { id: 'lex_sonic', zh: 'JR 音速號 Sonic (博多 ↔ 小倉 ↔ 別府 ↔ 大分)', ja: 'JR 特急ソニック (博多 ↔ 小倉 ↔ 別府 ↔ 大分)', en: 'JR Sonic (Hakata–Beppu–Oita)', color: '#2563eb', coords: [[33.5902, 130.4207], [33.8868, 130.8825], [33.5950, 131.1900], [33.2794, 131.5003], [33.2328, 131.6064]] },
+  { id: 'lex_yufuin', zh: 'JR 由布院之森 Yufuin no Mori (博多 ↔ 日田 ↔ 由布院 ↔ 別府)', ja: 'JR 特急ゆふいんの森 (博多 ↔ 日田 ↔ 由布院 ↔ 別府)', en: 'JR Yufuin no Mori (Hakata–Yufuin)', color: '#15803d', coords: [[33.5902, 130.4207], [33.3198, 130.5015], [33.3208, 130.9383], [33.2625, 131.3547], [33.2794, 131.5003]] },
 ];
 
 const UNI = (prefId, zh, en, lat, lng, kind = '國立大學') => ({

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ExternalLink, MapPin, Plane, TrainFront, X } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Map, MapPin, Plane, TrainFront, X } from 'lucide-react';
 import { PREF_BY_ID } from '../data/jpData';
 import { ALL_JP_AIRPORTS } from '../data/jpPoisData';
 import { SHINKANSEN_STATIONS, SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
@@ -7,6 +7,7 @@ import {
   buildLineDirectionLabels,
   buildStationTimetable,
   findNearestStationOnLine,
+  formatIsoToJst,
   getContrastTextColor,
   getJstNow,
   getOrderedStationsForLine,
@@ -18,61 +19,63 @@ import {
   URBAN_RAIL_STOPS,
   computeVehicleTelemetry,
 } from '../utils/jpLiveTransit';
+import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 import { formatJpy, getShindoMeta, getVolcanoLevelStyle, haversineKm } from '../utils/metrics';
+import TrainRunDetailCard from './TrainRunDetailCard';
 import TrainTimetableBoard, { LineRouteDiagram } from './TrainTimetableBoard';
 
 const CAT_LABELS = {
-  earthquakes: { zh: '地震震央實況', en: 'Earthquake Epicenter', color: '#dc2626' },
-  volcanoes: { zh: '活火山警戒資訊', en: 'Active Volcano', color: '#ea580c' },
-  jma_warnings: { zh: '氣象廳警報區域', en: 'JMA Warning Area', color: '#d97706' },
-  amedas: { zh: 'AMeDAS 氣象觀測站', en: 'AMeDAS Station', color: '#0284c7' },
-  nuclear: { zh: '核電廠監測站點', en: 'Nuclear Power Plant', color: '#ca8a04' },
-  hospitals: { zh: '基幹災害據點醫院', en: 'Disaster Hospital', color: '#b91c1c' },
-  evacuation_shelters: { zh: '47縣廣域災害避難樞紐', en: 'Wide-Area Evacuation Site', color: '#dc2626' },
-  power_grid: { zh: '地域電力電網 (50/60Hz)', en: 'Regional Power Grid', color: '#eab308' },
-  aqi_stations: { zh: '空氣質素與 PM2.5 站點', en: 'Air Quality & PM2.5', color: '#16a34a' },
-  marine_buoys: { zh: '海洋海峽浪高水溫站', en: 'Marine Wave & SST Buoy', color: '#0284c7' },
-  rail_alerts: { zh: 'Yahoo! 鐵路運行警報', en: 'Rail Operation Alert', color: '#dc2626' },
-  shinkansen_line: { zh: '日本新幹線幹線', en: 'Shinkansen Line', color: '#0066cc' },
-  urban_rail: { zh: '都市環狀・機場鐵道線', en: 'Metro / Airport Line', color: '#16a34a' },
-  all_railways: { zh: '日本鐵路路線 (OSM 實測曲線)', en: 'Japan Railway Line (OSM)', color: '#059669' },
-  lrt_tram: { zh: '輕軌・市電・路面電車路線', en: 'LRT / City Tram Line', color: '#ec4899' },
-  monorail_agt: { zh: '單軌電車・AGT・新交通路線', en: 'Monorail / AGT Line', color: '#0891b2' },
-  cable_lrt_other: { zh: '索道纜車・登山鐵道', en: 'Ropeway / Cableway', color: '#d97706' },
-  all_rail_stations: { zh: '日本鐵路車站 (OSM 實測點)', en: 'Japan Rail Station (OSM)', color: '#0f766e' },
-  limited_express: { zh: 'JR 特急・觀光列車走廊', en: 'JR Limited Express', color: '#7c3aed' },
-  expressways: { zh: '高速道路 / 大橋 / 隧道', en: 'Expressway / Crossing', color: '#0d9488' },
-  sa_pa: { zh: '高速公路服務區 SA / PA', en: 'Expressway SA / PA', color: '#0f766e' },
-  michi_no_eki: { zh: '全國道之駅 (道の駅)', en: 'Michi-no-Eki Roadside Station', color: '#d97706' },
-  fuel_stations: { zh: '全國加油站 (OSM)', en: 'Fuel / Gas Station', color: '#ea580c' },
-  ev_chargers: { zh: '全國 EV 電動車充電站', en: 'EV Charging Station', color: '#10b981' },
-  airports: { zh: '日本空港 & METAR 氣象', en: 'Airport & METAR', color: '#0369a1' },
-  ferries: { zh: '渡輪航線', en: 'Maritime Ferry', color: '#0284c7' },
-  cruise_ports: { zh: '國際郵輪與出入境港', en: 'Cruise & Maritime Port', color: '#1d4ed8' },
-  ev_energy: { zh: 'EV 快充與加油油價樞紐', en: 'EV & Fuel Benchmark', color: '#10b981' },
-  public_toilets: { zh: '公眾廁所 / 多功能洗手間', en: 'Public Restroom', color: '#0284c7' },
-  water_stations: { zh: '免費飲水站 / 天然湧泉', en: 'Drinking Water & Spring', color: '#06b6d4' },
-  shopping_malls: { zh: '全國購物商場・百貨・Outlets (OSM)', en: 'Shopping Mall / Dept Store', color: '#db2777' },
-  hotels_stays: { zh: '全國酒店・商務飯店・溫泉旅館 (OSM)', en: 'Hotel / Ryokan / Stay', color: '#4f46e5' },
-  convenience_stores: { zh: '全國便利商店 (7-Eleven / Lawson / FamilyMart)', en: 'Convenience Store (Konbini)', color: '#16a34a' },
-  restaurants_dining: { zh: '全國餐廳・拉麵・壽司・居酒屋 (OSM)', en: 'Restaurant & Dining', color: '#ea580c' },
-  cafes_sweets: { zh: '全國咖啡廳・烘焙麵包・甜點 (OSM)', en: 'Cafe, Bakery & Sweets', color: '#b45309' },
-  supermarkets_drugs: { zh: '全國超市・藥妝店・百元店・藥局 (OSM)', en: 'Supermarket & Drugstore', color: '#0284c7' },
-  live_news: { zh: 'NHK 即時新聞定位', en: 'NHK Live News', color: '#4f46e5' },
-  live_webcams: { zh: '日本實時實景攝影機', en: 'Japan Live Webcam', color: '#7c3aed' },
-  universities: { zh: '47縣代表國公立/名門大學', en: 'Flagship University', color: '#1e3a8a' },
-  shopping_districts: { zh: '日本商圈百貨 / Premium Outlets', en: 'Shopping & Outlets', color: '#db2777' },
-  gourmet_markets: { zh: '47縣代表美食市場與名物', en: 'Regional Gourmet Market', color: '#ea580c' },
-  attractions: { zh: '世界遺產・現存12天守・名勝', en: 'UNESCO, Castles & Sights', color: '#2563eb' },
-  onsen_ski: { zh: '名湯溫泉 / 粉雪滑雪場', en: 'Onsen / Ski Resort', color: '#db2777' },
-  mountains: { zh: '百名山 / 全國 34 國立公園', en: 'Hyakumeizan & National Parks', color: '#15803d' },
-  events: { zh: '四季祭典・櫻楓盛事', en: 'Seasonal Event', color: '#e11d48' },
-  outdoor_trails: { zh: '單車・跑步・世界遺產健行道', en: 'Outdoor Trail', color: '#16a34a' },
-  sakura_koyo: { zh: '47縣櫻花・紅葉前線', en: 'Sakura & Koyo Front', color: '#db2777' },
-  live_vehicle: { zh: '全交通實時動態遙測', en: 'Live Vehicle Telemetry', color: '#0284c7' },
-  highway_buses: { zh: '全國高速巴士・夜行巴士', en: 'Highway Express Bus', color: '#059669' },
-  domestic_flights: { zh: '日本國內航空幹線', en: 'Domestic Air Corridor', color: '#0369a1' },
-  city_water_transit: { zh: '水上巴士・觀光周遊巴士', en: 'Water & Sightseeing Bus', color: '#06b6d4' },
+  earthquakes: { zh: '地震震央實況', ja: '地震・震源情報', en: 'Earthquake Epicenter', color: '#dc2626' },
+  volcanoes: { zh: '活火山警戒資訊', ja: '活火山・噴火警戒', en: 'Active Volcano', color: '#ea580c' },
+  jma_warnings: { zh: '氣象廳警報區域', ja: '気象庁 警報・注意報', en: 'JMA Warning Area', color: '#d97706' },
+  amedas: { zh: 'AMeDAS 氣象觀測站', ja: 'アメダス気象観測所', en: 'AMeDAS Station', color: '#0284c7' },
+  nuclear: { zh: '核電廠監測站點', ja: '原子力発電所モニター', en: 'Nuclear Power Plant', color: '#ca8a04' },
+  hospitals: { zh: '基幹災害據點醫院', ja: '災害拠点病院', en: 'Disaster Hospital', color: '#b91c1c' },
+  evacuation_shelters: { zh: '47縣廣域災害避難樞紐', ja: '広域災害避難拠点', en: 'Wide-Area Evacuation Site', color: '#dc2626' },
+  power_grid: { zh: '地域電力電網 (50/60Hz)', ja: '電力エリア・周波数 (50/60Hz)', en: 'Regional Power Grid', color: '#eab308' },
+  aqi_stations: { zh: '空氣質素與 PM2.5 站點', ja: '大気汚染・PM2.5 観測点', en: 'Air Quality & PM2.5', color: '#16a34a' },
+  marine_buoys: { zh: '海洋海峽浪高水溫站', ja: '沿岸波浪・水温ブイ', en: 'Marine Wave & SST Buoy', color: '#0284c7' },
+  rail_alerts: { zh: 'Yahoo! 鐵路運行警報', ja: '鉄道運行・遅延情報', en: 'Rail Operation Alert', color: '#dc2626' },
+  shinkansen_line: { zh: '日本新幹線幹線', ja: '新幹線路線', en: 'Shinkansen Line', color: '#0066cc' },
+  urban_rail: { zh: '都市環狀・機場鐵道線', ja: '都市鉄道・空港アクセス線', en: 'Metro / Airport Line', color: '#16a34a' },
+  all_railways: { zh: '日本鐵路路線 (OSM 實測曲線)', ja: '鉄道路線 (OSM実測)', en: 'Japan Railway Line (OSM)', color: '#059669' },
+  lrt_tram: { zh: '輕軌・市電・路面電車路線', ja: '路面電車・LRT路線', en: 'LRT / City Tram Line', color: '#ec4899' },
+  monorail_agt: { zh: '單軌電車・AGT・新交通路線', ja: 'モノレール・新交通', en: 'Monorail / AGT Line', color: '#0891b2' },
+  cable_lrt_other: { zh: '索道纜車・登山鐵道', ja: 'ロープウェイ・ケーブルカー', en: 'Ropeway / Cableway', color: '#d97706' },
+  all_rail_stations: { zh: '日本鐵路車站 (OSM 實測點)', ja: '鉄道駅 (OSM実測)', en: 'Japan Rail Station (OSM)', color: '#0f766e' },
+  limited_express: { zh: 'JR 特急・觀光列車走廊', ja: 'JR特急・観光列車', en: 'JR Limited Express', color: '#7c3aed' },
+  expressways: { zh: '高速道路 / 大橋 / 隧道', ja: '高速道路・大橋・トンネル', en: 'Expressway / Crossing', color: '#0d9488' },
+  sa_pa: { zh: '高速公路服務區 SA / PA', ja: '高速道路 SA・PA', en: 'Expressway SA / PA', color: '#0f766e' },
+  michi_no_eki: { zh: '全國道之駅 (道の駅)', ja: '全国の道の駅', en: 'Michi-no-Eki Roadside Station', color: '#d97706' },
+  fuel_stations: { zh: '全國加油站 (OSM)', ja: 'ガソリンスタンド (OSM)', en: 'Fuel / Gas Station', color: '#ea580c' },
+  ev_chargers: { zh: '全國 EV 電動車充電站', ja: 'EV充電スタンド', en: 'EV Charging Station', color: '#10b981' },
+  airports: { zh: '日本空港 & METAR 氣象', ja: '国内・国際空港 & METAR', en: 'Airport & METAR', color: '#0369a1' },
+  ferries: { zh: '渡輪航線', ja: 'フェリー航路', en: 'Maritime Ferry', color: '#0284c7' },
+  cruise_ports: { zh: '國際郵輪與出入境港', ja: 'クルーズ・国際港湾', en: 'Cruise & Maritime Port', color: '#1d4ed8' },
+  ev_energy: { zh: 'EV 快充與加油油價樞紐', ja: 'EV急速充電・燃料拠点', en: 'EV & Fuel Benchmark', color: '#10b981' },
+  public_toilets: { zh: '公眾廁所 / 多功能洗手間', ja: '公衆トイレ・多目的トイレ', en: 'Public Restroom', color: '#0284c7' },
+  water_stations: { zh: '免費飲水站 / 天然湧泉', ja: '無料給水スポット・湧水', en: 'Drinking Water & Spring', color: '#06b6d4' },
+  shopping_malls: { zh: '全國購物商場・百貨・Outlets (OSM)', ja: 'ショッピングモール・百貨店', en: 'Shopping Mall / Dept Store', color: '#db2777' },
+  hotels_stays: { zh: '全國酒店・商務飯店・溫泉旅館 (OSM)', ja: 'ホテル・旅館・宿泊施設', en: 'Hotel / Ryokan / Stay', color: '#4f46e5' },
+  convenience_stores: { zh: '全國便利商店 (7-Eleven / Lawson / FamilyMart)', ja: 'コンビニエンスストア', en: 'Convenience Store (Konbini)', color: '#16a34a' },
+  restaurants_dining: { zh: '全國餐廳・拉麵・壽司・居酒屋 (OSM)', ja: 'レストラン・グルメ・居酒屋', en: 'Restaurant & Dining', color: '#ea580c' },
+  cafes_sweets: { zh: '全國咖啡廳・烘焙麵包・甜點 (OSM)', ja: 'カフェ・ベーカリー・スイーツ', en: 'Cafe, Bakery & Sweets', color: '#b45309' },
+  supermarkets_drugs: { zh: '全國超市・藥妝店・百元店・藥局 (OSM)', ja: 'スーパー・ドラッグストア', en: 'Supermarket & Drugstore', color: '#0284c7' },
+  live_news: { zh: 'NHK 即時新聞定位', ja: 'NHK リアルタイムニュース', en: 'NHK Live News', color: '#4f46e5' },
+  live_webcams: { zh: '日本實時實景攝影機', ja: 'ライブカメラ映像', en: 'Japan Live Webcam', color: '#7c3aed' },
+  universities: { zh: '47縣代表國公立/名門大學', ja: '主要国公立・名門大学', en: 'Flagship University', color: '#1e3a8a' },
+  shopping_districts: { zh: '日本商圈百貨 / Premium Outlets', ja: '繁華街・アウトレット', en: 'Shopping & Outlets', color: '#db2777' },
+  gourmet_markets: { zh: '47縣代表美食市場與名物', ja: 'ご当地グルメ・市場', en: 'Regional Gourmet Market', color: '#ea580c' },
+  attractions: { zh: '世界遺產・現存12天守・名勝', ja: '世界遺産・名城・観光名勝', en: 'UNESCO, Castles & Sights', color: '#2563eb' },
+  onsen_ski: { zh: '名湯溫泉 / 粉雪滑雪場', ja: '名湯温泉・スキー場', en: 'Onsen / Ski Resort', color: '#db2777' },
+  mountains: { zh: '百名山 / 全國 34 國立公園', ja: '日本百名山・国立公園', en: 'Hyakumeizan & National Parks', color: '#15803d' },
+  events: { zh: '四季祭典・櫻楓盛事', ja: '季節の祭り・桜紅葉', en: 'Seasonal Event', color: '#e11d48' },
+  outdoor_trails: { zh: '單車・跑步・世界遺產健行道', ja: 'サイクリング・ランニング・登山道', en: 'Outdoor Trail', color: '#16a34a' },
+  sakura_koyo: { zh: '47縣櫻花・紅葉前線', ja: '桜・紅葉前線モニター', en: 'Sakura & Koyo Front', color: '#db2777' },
+  live_vehicle: { zh: '全交通實時動態遙測', ja: 'リアルタイム運行テレメトリ', en: 'Live Vehicle Telemetry', color: '#0284c7' },
+  highway_buses: { zh: '全國高速巴士・夜行巴士', ja: '高速バス・夜行バス', en: 'Highway Express Bus', color: '#059669' },
+  domestic_flights: { zh: '日本國內航空幹線', ja: '国内航空路線', en: 'Domestic Air Corridor', color: '#0369a1' },
+  city_water_transit: { zh: '水上巴士・觀光周遊巴士', ja: '水上バス・観光周遊バス', en: 'Water & Sightseeing Bus', color: '#06b6d4' },
 };
 
 export default function PoiDetailDrawer({
@@ -91,9 +94,10 @@ export default function PoiDetailDrawer({
   onHighlightTrainRoute,
   onHighlightLiveVehicle,
   onStartJourneyToPoi,
+  onCollapseToMap,
   onClose,
 }) {
-  const isZh = lang === 'zh';
+  const L = normalizeLang(lang);
   const [nowTs, setNowTs] = useState(() => Date.now());
   const bodyRef = useRef(null);
   const poiKey = `${poi?.category || ''}_${poi?.id || ''}_${poi?.n || poi?.zh || poi?.code || ''}`;
@@ -272,8 +276,16 @@ export default function PoiDetailDrawer({
   }, [poi]);
 
   if (!poi) return null;
-  const meta = CAT_LABELS[poi.category] || { zh: '地點詳情', en: 'Location Details', color: '#0b5cab' };
+  const meta = CAT_LABELS[poi.category] || { zh: '地點詳情', ja: 'スポット詳細', en: 'Location Details', color: '#0b5cab' };
   const pref = poi.prefId ? PREF_BY_ID[poi.prefId] : null;
+  const prefDisplay = pref
+    ? L === 'en'
+      ? pref.name_en
+      : L === 'ja'
+      ? zhToJaText(pref.name_zh)
+      : pref.name_zh
+    : '';
+  const poiMainTitle = pickName(poi, L) || poi.title || poi.line || poi.kjName;
 
   return (
     <aside className="inspector" aria-label="Japan POI Detail Drawer">
@@ -281,18 +293,31 @@ export default function PoiDetailDrawer({
       <div className="inspector-header">
         <div className="inspector-breadcrumb">
           <span style={{ color: meta.color, fontWeight: 700 }}>
-            {isZh ? meta.zh : meta.en}
-            {pref ? ` · ${isZh ? pref.name_zh : pref.name_en}` : ''}
+            {meta[L] || meta.zh}
+            {prefDisplay ? ` · ${prefDisplay}` : ''}
           </span>
-          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
-            <X size={14} />
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            {onCollapseToMap && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={onCollapseToMap}
+                style={{ padding: '2px 7px', fontSize: 10.5 }}
+                title={tr(L, '縮細睇地圖', '地図を広げる', 'Shrink to Map')}
+              >
+                <Map size={12} /> {tr(L, '縮細地圖', '地図へ', 'Map')}
+              </button>
+            )}
+            <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
+              <X size={14} />
+            </button>
+          </div>
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 16.5 }}>
-          {isZh ? poi.zh || poi.title || poi.line || poi.kjName : poi.en || poi.zh || poi.title || poi.line}
+          {poiMainTitle}
         </h2>
-        {poi.en && poi.zh && poi.en !== poi.zh && (
+        {poi.en && poiMainTitle !== poi.en && (
           <div className="inspector-subtitle">{poi.en}</div>
         )}
       </div>
@@ -301,7 +326,7 @@ export default function PoiDetailDrawer({
         {poi.category === 'earthquakes' && (
           <div className="stat-grid" style={{ marginBottom: 10 }}>
             <div className="stat-card">
-              <div className="stat-card-label">{isZh ? '最大震度' : 'Max Shindo'}</div>
+              <div className="stat-card-label">{tr(L, '最大震度', '最大震度', 'Max Shindo')}</div>
               <div className="stat-card-val">
                 <span
                   style={{
@@ -312,18 +337,30 @@ export default function PoiDetailDrawer({
                     fontSize: 13,
                   }}
                 >
-                  {isZh ? getShindoMeta(poi.maxScale).zh : getShindoMeta(poi.maxScale).en}
+                  {L === 'en'
+                    ? getShindoMeta(poi.maxScale).en
+                    : L === 'ja'
+                    ? zhToJaText(getShindoMeta(poi.maxScale).zh)
+                    : getShindoMeta(poi.maxScale).zh}
                 </span>
               </div>
+              {poi.time && (
+                <div className="stat-card-meta num">
+                  {formatIsoToJst(poi.time, { withDate: true })}
+                </div>
+              )}
             </div>
             <div className="stat-card">
-              <div className="stat-card-label">{isZh ? '規模 / 深度' : 'Mag / Depth'}</div>
+              <div className="stat-card-label">{tr(L, '規模 / 深度', '規模 / 深さ', 'Mag / Depth')}</div>
               <div className="stat-card-val num">M{poi.magnitude?.toFixed(1)} · {poi.depthKm}km</div>
-              <div className="stat-card-meta">海嘯: {poi.tsunami === 'None' ? '無' : poi.tsunami}</div>
+              <div className="stat-card-meta">
+                {tr(L, '海嘯', '津波', 'Tsunami')}:{' '}
+                {poi.tsunami === 'None' ? tr(L, '無', 'なし', 'None') : poi.tsunami}
+              </div>
             </div>
             {poi.points?.length > 0 && (
               <div className="stat-card" style={{ gridColumn: '1 / -1' }}>
-                <div className="stat-card-label">{isZh ? '主要觀測震度地區' : 'Observed Intensities'}</div>
+                <div className="stat-card-label">{tr(L, '主要觀測震度地區', '各地の震度観測', 'Observed Intensities')}</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
                   {poi.points.slice(0, 10).map((pt, i) => (
                     <span key={i} style={{ fontSize: 10.5, background: '#f1f5f9', padding: '2px 6px', borderRadius: 4 }}>
@@ -339,7 +376,7 @@ export default function PoiDetailDrawer({
         {poi.category === 'volcanoes' && (
           <div className="stat-card" style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="stat-card-label">{isZh ? '噴火警戒等級' : 'Eruption Alert Level'}</span>
+              <span className="stat-card-label">{tr(L, '噴火警戒等級', '噴火警戒レベル', 'Eruption Alert Level')}</span>
               <span
                 style={{
                   background: getVolcanoLevelStyle(poi.alertLevel).bg,
@@ -350,25 +387,34 @@ export default function PoiDetailDrawer({
                   borderRadius: 999,
                 }}
               >
-                {isZh ? getVolcanoLevelStyle(poi.alertLevel).zh : getVolcanoLevelStyle(poi.alertLevel).en}
+                {L === 'en'
+                  ? getVolcanoLevelStyle(poi.alertLevel).en
+                  : L === 'ja'
+                  ? zhToJaText(getVolcanoLevelStyle(poi.alertLevel).zh)
+                  : getVolcanoLevelStyle(poi.alertLevel).zh}
               </span>
             </div>
             <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 6 }}>{poi.statusName} ({poi.condition})</div>
+            {poi.reportDatetime && (
+              <div className="num" style={{ fontSize: 10.8, color: '#64748b', marginTop: 4 }}>
+                {tr(L, '發表時間', '発表時刻', 'Issued')}: {formatIsoToJst(poi.reportDatetime, { withDate: true })}
+              </div>
+            )}
           </div>
         )}
 
         {poi.category === 'amedas' && (
           <div className="stat-grid" style={{ marginBottom: 10 }}>
             <div className="stat-card">
-              <div className="stat-card-label">{isZh ? '即時氣溫' : 'Temp'}</div>
+              <div className="stat-card-label">{tr(L, '即時氣溫', '現在気温', 'Temp')}</div>
               <div className="stat-card-val num">{poi.temp != null ? `${poi.temp.toFixed(1)}°C` : '—'}</div>
             </div>
             <div className="stat-card">
-              <div className="stat-card-label">{isZh ? '1h雨量 / 風速' : 'Rain / Wind'}</div>
+              <div className="stat-card-label">{tr(L, '1h雨量 / 風速', '1h降水量 / 風速', 'Rain / Wind')}</div>
               <div className="stat-card-val num" style={{ fontSize: 13.5 }}>
                 {poi.rain1h ?? 0}mm · {poi.wind ?? '—'}m/s
               </div>
-              <div className="stat-card-meta">標高 {poi.altM}m</div>
+              <div className="stat-card-meta">{tr(L, `標高 ${poi.altM}m`, `標高 ${poi.altM}m`, `Elev ${poi.altM}m`)}</div>
             </div>
           </div>
         )}
@@ -376,13 +422,13 @@ export default function PoiDetailDrawer({
         {poi.category === 'marine_buoys' && (
           <div className="stat-grid" style={{ marginBottom: 10 }}>
             <div className="stat-card">
-              <div className="stat-card-label">{isZh ? '實時浪高' : 'Wave Height'}</div>
+              <div className="stat-card-label">{tr(L, '實時浪高', 'リアルタイム波高', 'Wave Height')}</div>
               <div className="stat-card-val num" style={{ color: '#0284c7' }}>
                 {poi.waveHeightM != null ? `${poi.waveHeightM.toFixed(2)} m` : '—'}
               </div>
             </div>
             <div className="stat-card">
-              <div className="stat-card-label">{isZh ? '湧浪週期 / 海溫' : 'Period / SST'}</div>
+              <div className="stat-card-label">{tr(L, '湧浪週期 / 海溫', '周期 / 海面水温', 'Period / SST')}</div>
               <div className="stat-card-val num" style={{ fontSize: 13.5 }}>
                 {poi.wavePeriodS != null ? `${poi.wavePeriodS.toFixed(1)}s` : '—'} ·{' '}
                 {poi.seaTempC != null ? `${poi.seaTempC.toFixed(1)}°C` : '—'}
@@ -394,31 +440,39 @@ export default function PoiDetailDrawer({
         {poi.category === 'power_grid' && (
           <div className="stat-card" style={{ marginBottom: 10 }}>
             <div style={{ fontSize: 13, fontWeight: 700 }}>
-              ⚡ {poi.freq} · 裝機容量 ~{poi.capGw} GW
+              ⚡ {poi.freq} · {tr(L, `裝機容量 ~${poi.capGw} GW`, `設備容量 ~${poi.capGw} GW`, `Capacity ~${poi.capGw} GW`)}
             </div>
-            <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{isZh ? poi.noteZh : poi.noteEn}</div>
+            <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>
+              {L === 'en' ? poi.noteEn : L === 'ja' ? zhToJaText(poi.noteZh) : poi.noteZh}
+            </div>
           </div>
         )}
 
         {poi.category === 'nuclear' && (
           <div className="stat-card" style={{ marginBottom: 10 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700 }}>{poi.operator} · {poi.units} 機組 · {poi.mwe} MWe</div>
-            <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>
-              {isZh ? `基準空間線量參考：${poi.ambientUSv} μSv/h` : `Ambient ref: ${poi.ambientUSv} μSv/h`}
+            <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+              {poi.operator} · {poi.units} {tr(L, '機組', '基', 'Units')} · {poi.mwe} MWe
             </div>
-            <div style={{ fontSize: 11.5, color: '#334155', marginTop: 4 }}>{isZh ? poi.noteZh : poi.noteEn}</div>
+            <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>
+              {tr(L, `基準空間線量參考：${poi.ambientUSv} μSv/h`, `基準空間線量目安：${poi.ambientUSv} μSv/h`, `Ambient ref: ${poi.ambientUSv} μSv/h`)}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#334155', marginTop: 4 }}>
+              {L === 'en' ? poi.noteEn : L === 'ja' ? zhToJaText(poi.noteZh) : poi.noteZh}
+            </div>
           </div>
         )}
 
         {poi.category === 'expressways' && (
           <div className="stat-card" style={{ marginBottom: 10 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700 }}>{isZh ? poi.connectsZh : poi.connectsEn}</div>
+            <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+              {L === 'en' ? poi.connectsEn : L === 'ja' ? zhToJaText(poi.connectsZh) : poi.connectsZh}
+            </div>
             <div className="num" style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
-              {poi.lengthKm} km · ETC {poi.tollEtcJpy ? formatJpy(poi.tollEtcJpy) : '免費'}
+              {poi.lengthKm} km · ETC {poi.tollEtcJpy ? formatJpy(poi.tollEtcJpy) : tr(L, '免費', '無料', 'Free')}
             </div>
             {poi.live && (
               <div style={{ marginTop: 5, fontSize: 11.5, fontWeight: 700, color: poi.live.color }}>
-                ● {isZh ? `${poi.live.zh}：${poi.live.reasonZh}` : `${poi.live.en}: ${poi.live.reasonEn}`}
+                ● {L === 'en' ? `${poi.live.en}: ${poi.live.reasonEn}` : L === 'ja' ? `${zhToJaText(poi.live.zh)}：${zhToJaText(poi.live.reasonZh)}` : `${poi.live.zh}：${poi.live.reasonZh}`}
               </div>
             )}
           </div>
@@ -427,9 +481,11 @@ export default function PoiDetailDrawer({
         {poi.category === 'airports' && (
           <div className="stat-card" style={{ marginBottom: 10 }}>
             <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-              {poi.iata} / {poi.icao} · {poi.runways} 跑道 · {poi.paxM}M 年旅客
+              {poi.iata} / {poi.icao} · {poi.runways} {tr(L, '跑道', '滑走路', 'Runways')} · {poi.paxM}M {tr(L, '年旅客', '年間旅客', 'Pax/yr')}
             </div>
-            <div style={{ fontSize: 11.5, color: '#0369a1', marginTop: 4 }}>🚆 {isZh ? poi.railZh : poi.railEn}</div>
+            <div style={{ fontSize: 11.5, color: '#0369a1', marginTop: 4 }}>
+              🚆 {L === 'en' ? poi.railEn : L === 'ja' ? zhToJaText(poi.railZh) : poi.railZh}
+            </div>
             {poi.metar?.rawOb && (
               <div className="num" style={{ fontSize: 10.5, background: '#f8fafc', padding: 6, borderRadius: 6, marginTop: 6 }}>
                 METAR: {poi.metar.rawOb}
@@ -453,7 +509,7 @@ export default function PoiDetailDrawer({
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <span style={{ background: profile.color || '#0b5cab', color: '#fff', fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
-                      {isZh ? profile.categoryLabelZh : profile.categoryLabelEn}
+                      {L === 'en' ? profile.categoryLabelEn : L === 'ja' ? zhToJaText(profile.categoryLabelZh) : profile.categoryLabelZh}
                     </span>
                     <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>{profile.operator}</span>
                   </div>
@@ -468,43 +524,43 @@ export default function PoiDetailDrawer({
                       border: `1px solid ${lineAlerts.length ? '#fed7aa' : '#a7f3d0'}`,
                     }}
                   >
-                    {lineAlerts.length ? `⚠ ${lineAlerts[0].status}` : isZh ? '● 正常運行' : '● Normal'}
+                    {lineAlerts.length ? `⚠ ${lineAlerts[0].status}` : tr(L, '● 正常運行', '● 平常運転', '● Normal')}
                   </span>
                 </div>
 
                 {dirLabels?.terminiZh && (
                   <div style={{ fontSize: 12.2, fontWeight: 700, color: '#0b5cab', marginBottom: 4 }}>
-                    ⇄ {dirLabels.terminiZh}
+                    ⇄ {L === 'ja' ? zhToJaText(dirLabels.terminiZh) : dirLabels.terminiZh}
                   </div>
                 )}
 
                 <div className="rail-spec-grid">
                   <div className="rail-spec-item">
-                    <div className="rail-spec-lbl">{isZh ? '車站數 · 單線里程' : 'Stations · Length'}</div>
+                    <div className="rail-spec-lbl">{tr(L, '車站數 · 單線里程', '駅数 · 営業キロ', 'Stations · Length')}</div>
                     <div className="rail-spec-val num">
-                      {stCount > 0 ? `${stCount}${isZh ? '站' : ' stns'}` : '—'}
+                      {stCount > 0 ? `${stCount}${tr(L, '站', '駅', ' stns')}` : '—'}
                       {kmLen > 0 ? ` · ${kmLen} km` : ''}
                     </div>
                   </div>
                   <div className="rail-spec-item">
-                    <div className="rail-spec-lbl">{isZh ? '平均班距 · 最高時速' : 'Headway · Speed'}</div>
+                    <div className="rail-spec-lbl">{tr(L, '平均班距 · 最高時速', '運行間隔 · 最高速度', 'Headway · Speed')}</div>
                     <div className="rail-spec-val num">
-                      {isZh ? profile.headwayLabelZh : profile.headwayLabelEn} · {profile.maxSpeedKmh}km/h
+                      {L === 'en' ? profile.headwayLabelEn : L === 'ja' ? zhToJaText(profile.headwayLabelZh) : profile.headwayLabelZh} · {profile.maxSpeedKmh}km/h
                     </div>
                   </div>
                   <div className="rail-spec-item">
-                    <div className="rail-spec-lbl">{isZh ? '首末班時間' : 'Service Hours'}</div>
+                    <div className="rail-spec-lbl">{tr(L, '首末班時間', '始発・終電', 'Service Hours')}</div>
                     <div className="rail-spec-val num">{profile.firstTrain} – {profile.lastTrain}</div>
                   </div>
                   <div className="rail-spec-item">
-                    <div className="rail-spec-lbl">{isZh ? '運行車種' : 'Services'}</div>
+                    <div className="rail-spec-lbl">{tr(L, '運行車種', '運行種別', 'Services')}</div>
                     <div className="rail-spec-val">{(profile.services || []).map((s) => s.short).join('・')}</div>
                   </div>
                 </div>
 
                 <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 7, lineHeight: 1.5 }}>
-                  <div><strong>{isZh ? '🎫 交通系 IC：' : '🎫 IC Card: '}</strong>{profile.icCardZh}</div>
-                  <div><strong>{isZh ? '🚄 周遊券 / JR Pass：' : '🚄 Rail Pass: '}</strong>{profile.jrPassZh}</div>
+                  <div><strong>{tr(L, '🎫 交通系 IC：', '🎫 交通系IC：', '🎫 IC Card: ')}</strong>{L === 'ja' ? zhToJaText(profile.icCardZh) : profile.icCardZh}</div>
+                  <div><strong>{tr(L, '🚄 周遊券 / JR Pass：', '🚄 フリーきっぷ・パス：', '🚄 Rail Pass: ')}</strong>{L === 'ja' ? zhToJaText(profile.jrPassZh) : profile.jrPassZh}</div>
                 </div>
 
                 {lineAlerts.length > 0 && (
@@ -521,8 +577,10 @@ export default function PoiDetailDrawer({
 
               {repTt && activeLine && activeDir && (
                 <TrainTimetableBoard
-                  isZh={isZh}
+                  lang={L}
+                  stationName={repStation?.name || railInfo.lineName}
                   titleZh={`代表站時刻 (${repStation?.name || railInfo.lineName})`}
+                  titleJa={`代表駅時刻表 (${repStation?.name || railInfo.lineName})`}
                   titleEn={`Departures (${repStation?.name || railInfo.lineName})`}
                   jst={repTt.jst}
                   lines={repTt.lines}
@@ -531,6 +589,8 @@ export default function PoiDetailDrawer({
                   activeDir={activeDir}
                   onSelectDir={(dirId) => setDirSel({ poiKey, dirId })}
                   resetKey={`${poiKey}_rep`}
+                  onCollapseToMap={onCollapseToMap || onClose}
+                  onCloseDrawer={onClose}
                   onJumpToStation={(stop) => {
                     if (stop?.isShk) {
                       onSelectShinkansenStation?.(stop.id);
@@ -545,7 +605,7 @@ export default function PoiDetailDrawer({
               {orderedStations.length > 0 && (
                 <div className="stat-card" style={{ marginBottom: 10 }}>
                   <div className="stat-card-label">
-                    {isZh ? `沿線停靠車站 (${orderedStations.length} 站 · 點擊看各站時刻表)` : `Line Stations (${orderedStations.length})`}
+                    {tr(L, `沿線停靠車站 (${orderedStations.length} 站 · 點擊看各站時刻表)`, `路線駅一覧 (${orderedStations.length}駅 · タップで時刻表)`, `Line Stations (${orderedStations.length})`)}
                   </div>
                   <div className="station-chain">
                     {orderedStations.map((st, idx) => (
@@ -571,7 +631,7 @@ export default function PoiDetailDrawer({
                           {st.nameEn && <span style={{ fontSize: 10.5, color: '#64748b' }}>{st.nameEn}</span>}
                         </span>
                         <span style={{ fontSize: 10.5, fontWeight: 700, color: '#0b5cab', flexShrink: 0 }}>
-                          {isZh ? '時刻表 ›' : 'Times ›'}
+                          {tr(L, '時刻表 ›', '時刻表 ›', 'Times ›')}
                         </span>
                       </button>
                     ))}
@@ -583,7 +643,7 @@ export default function PoiDetailDrawer({
         })()}
 
         {railInfo?.mode === 'station' && (() => {
-          const { tt } = railInfo;
+          const { cleanName, tt } = railInfo;
           const ttLines = tt?.lines || [];
           const defaultKey = ttLines.length >= 2 ? '__ALL__' : ttLines[0]?.lineName || null;
           const selectedLineKey = lineSel.poiKey === poiKey && lineSel.lineName ? lineSel.lineName : defaultKey;
@@ -617,9 +677,7 @@ export default function PoiDetailDrawer({
               <div className="stat-card" style={{ marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 5 }}>
                   <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
-                    {isZh
-                      ? `停靠與轉乘路線 (${ttLines.length + extraRawLines.length} 條)`
-                      : `Transfer & Serving Lines (${ttLines.length + extraRawLines.length})`}
+                    {tr(L, `停靠與轉乘路線 (${ttLines.length + extraRawLines.length} 條)`, `乗り入れ・乗換路線 (${ttLines.length + extraRawLines.length}路線)`, `Transfer & Serving Lines (${ttLines.length + extraRawLines.length})`)}
                   </div>
                   {ttLines.length > 0 && (
                     <span
@@ -634,10 +692,8 @@ export default function PoiDetailDrawer({
                       }}
                     >
                       {badgeStatus === 'on_time'
-                        ? isZh
-                          ? '● 正常運行'
-                          : '● Normal'
-                        : badgeAlert?.status || (isZh ? '● 延誤影響' : '● Delayed')}
+                        ? tr(L, '● 正常運行', '● 平常運転', '● Normal')
+                        : badgeAlert?.status || tr(L, '● 延誤影響', '● 遅延・乱れ', '● Delayed')}
                     </span>
                   )}
                 </div>
@@ -710,7 +766,7 @@ export default function PoiDetailDrawer({
                       className="btn btn-sm"
                       onClick={() => onFocusRailLine?.(activeSpecLine.lineObj)}
                     >
-                      🚆 {isZh ? `在地圖高亮顯示「${activeSpecLine.lineName}」全線` : `Highlight ${activeSpecLine.lineName}`}
+                      🚆 {tr(L, `在地圖高亮顯示「${activeSpecLine.lineName}」全線`, `地図上で「${activeSpecLine.lineName}」全線を強調表示`, `Highlight ${activeSpecLine.lineName}`)}
                     </button>
                   </div>
                 )}
@@ -718,8 +774,10 @@ export default function PoiDetailDrawer({
 
               {tt && ttLines.length > 0 && (
                 <TrainTimetableBoard
-                  isZh={isZh}
+                  lang={L}
+                  stationName={cleanName || poi.n || ''}
                   titleZh="即時發車時刻表（點擊班次看停靠站）"
+                  titleJa="リアルタイム発車時刻表（便をタップで停車駅）"
                   titleEn="Live Departures (Click train for stops)"
                   jst={tt.jst}
                   lines={ttLines}
@@ -727,6 +785,8 @@ export default function PoiDetailDrawer({
                   activeLine={activeLine}
                   isAllSelected={isAllSelected}
                   loadingTransferLines={loadingAllRail && !allRailwaysData}
+                  onCollapseToMap={onCollapseToMap || onClose}
+                  onCloseDrawer={onClose}
                   onSelectLine={(ln) => {
                     if (!ln) {
                       setLineSel({ poiKey, lineName: '__ALL__' });
@@ -747,21 +807,21 @@ export default function PoiDetailDrawer({
                       <div className="rail-spec-grid">
                         <div className="rail-spec-item">
                           <div className="rail-spec-lbl">
-                            {isZh ? `全線終點 (${activeSpecLine.lineName})` : `Corridor (${activeSpecLine.lineName})`}
+                            {tr(L, `全線終點 (${activeSpecLine.lineName})`, `終着方面 (${activeSpecLine.lineName})`, `Corridor (${activeSpecLine.lineName})`)}
                           </div>
-                          <div className="rail-spec-val">{activeSpecLine.terminiZh || activeSpecLine.lineName}</div>
+                          <div className="rail-spec-val">{L === 'ja' ? zhToJaText(activeSpecLine.terminiZh || activeSpecLine.lineName) : activeSpecLine.terminiZh || activeSpecLine.lineName}</div>
                         </div>
                         <div className="rail-spec-item">
-                          <div className="rail-spec-lbl">{isZh ? '首末班 · 班距' : 'Hours · Headway'}</div>
+                          <div className="rail-spec-lbl">{tr(L, '首末班 · 班距', '始発終電・間隔', 'Hours · Headway')}</div>
                           <div className="rail-spec-val num">
                             {activeSpecLine.profile.firstTrain}–{activeSpecLine.profile.lastTrain} ·{' '}
-                            {isZh ? activeSpecLine.profile.headwayLabelZh : activeSpecLine.profile.headwayLabelEn}
+                            {L === 'en' ? activeSpecLine.profile.headwayLabelEn : L === 'ja' ? zhToJaText(activeSpecLine.profile.headwayLabelZh) : activeSpecLine.profile.headwayLabelZh}
                           </div>
                         </div>
                       </div>
                       <div style={{ fontSize: 10.8, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.45 }}>
-                        <div><strong>{isZh ? '🎫 票證：' : '🎫 Tickets: '}</strong>{activeSpecLine.profile.icCardZh}</div>
-                        <div><strong>{isZh ? '🚄 周遊券：' : '🚄 Pass: '}</strong>{activeSpecLine.profile.jrPassZh}</div>
+                        <div><strong>{tr(L, '🎫 票證：', '🎫 ICカード：', '🎫 Tickets: ')}</strong>{L === 'ja' ? zhToJaText(activeSpecLine.profile.icCardZh) : activeSpecLine.profile.icCardZh}</div>
+                        <div><strong>{tr(L, '🚄 周遊券：', '🚄 フリーきっぷ：', '🚄 Pass: ')}</strong>{L === 'ja' ? zhToJaText(activeSpecLine.profile.jrPassZh) : activeSpecLine.profile.jrPassZh}</div>
                       </div>
                     </>
                   )}
@@ -795,7 +855,7 @@ export default function PoiDetailDrawer({
 
               {diagramLine && (
                 <LineRouteDiagram
-                  isZh={isZh}
+                  lang={L}
                   lineName={diagramLine.lineName}
                   lineColor={diagramLine.color}
                   orderedStations={diagramLine.orderedStations || []}
@@ -825,7 +885,7 @@ export default function PoiDetailDrawer({
               <div className="live-veh-hero" style={{ borderLeftColor: vColor }}>
                 <div className="live-veh-badges">
                   <span className="detail-cat-badge" style={{ background: vColor, color: v.textColor || '#ffffff' }}>
-                    {isZh ? v.modeBadgeZh : v.modeBadgeEn}
+                    {L === 'en' ? v.modeBadgeEn : L === 'ja' ? zhToJaText(v.modeBadgeZh) : v.modeBadgeZh}
                   </span>
                   <span
                     className="live-veh-status-pill"
@@ -835,10 +895,10 @@ export default function PoiDetailDrawer({
                     }}
                   >
                     {v.alertStatus === 'suspended'
-                      ? (isZh ? '● 運轉見合・暫停' : '● Suspended')
+                      ? tr(L, '● 運轉見合・暫停', '● 運転見合わせ', '● Suspended')
                       : v.alertStatus === 'delayed'
-                      ? (isZh ? '● 延誤注意' : '● Delayed')
-                      : (isZh ? '● 實時運行中' : '● On Time Live')}
+                      ? tr(L, '● 延誤注意', '● 遅延注意', '● Delayed')
+                      : tr(L, '● 實時運行中', '● 平常運行 (LIVE)', '● On Time Live')}
                   </span>
                 </div>
                 <div className="live-veh-route-title">{v.lineName}</div>
@@ -847,7 +907,7 @@ export default function PoiDetailDrawer({
                   {v.operator ? ` · ${v.operator}` : ''}
                 </div>
                 {v.vehicleModel && (
-                  <div className="live-veh-model">🚈 {isZh ? '編成／機型／船種：' : 'Vehicle: '}{v.vehicleModel}</div>
+                  <div className="live-veh-model">🚈 {tr(L, '編成／機型／船種：', '車両・機材・船種：', 'Vehicle: ')}{v.vehicleModel}</div>
                 )}
               </div>
 
@@ -864,19 +924,19 @@ export default function PoiDetailDrawer({
                   />
                 </div>
                 <div className="live-veh-prog-foot">
-                  <span>{isZh ? '全線進度' : 'Corridor'} {v.corridorPct || 0}%</span>
-                  <span>JST {jstNow.timeStr}</span>
+                  <span>{tr(L, '全線進度', '区間進捗', 'Corridor')} {v.corridorPct || 0}%</span>
+                  <span>{jstNow.timeStr} JST</span>
                 </div>
               </div>
 
               <div className="live-veh-grid">
                 <div className="stat-card">
-                  <div className="stat-card-label">{isZh ? '實時時速' : 'Live Speed'}</div>
+                  <div className="stat-card-label">{tr(L, '實時時速', '現在速度', 'Live Speed')}</div>
                   <div className="stat-card-val num" style={{ color: vColor }}>
                     {v.liveSpeedKmh || 0} km/h
                   </div>
                   {isMarine && v.knots != null && (
-                    <div className="stat-card-sub">{v.knots} kt ({isZh ? '海節' : 'knots'})</div>
+                    <div className="stat-card-sub">{v.knots} kt ({tr(L, '海節', 'ノット', 'knots')})</div>
                   )}
                   {isFlight && v.altitudeFt > 0 && (
                     <div className="stat-card-sub">{v.altitudeFt.toLocaleString()} ft ({v.altitudeM} m)</div>
@@ -884,23 +944,23 @@ export default function PoiDetailDrawer({
                 </div>
 
                 <div className="stat-card">
-                  <div className="stat-card-label">{isZh ? '下一站抵達' : 'Next Stop ETA'}</div>
+                  <div className="stat-card-label">{tr(L, '下一站抵達', '次駅到着予定', 'Next Stop ETA')}</div>
                   <div className="stat-card-val num">{v.nextArrTimeStr || '--:--'}</div>
                   <div className="stat-card-sub">
-                    {isZh ? `約 ${v.nextEtaMin ?? 1} 分 · ${v.nextStop?.name || ''}` : `in ${v.nextEtaMin ?? 1}m`}
+                    {tr(L, `約 ${v.nextEtaMin ?? 1} 分 · ${v.nextStop?.name || ''}`, `約 ${v.nextEtaMin ?? 1} 分 · ${v.nextStop?.name || ''}`, `in ${v.nextEtaMin ?? 1}m · ${v.nextStop?.name || ''}`)}
                   </div>
                 </div>
 
                 <div className="stat-card">
-                  <div className="stat-card-label">{isZh ? '終點預定抵達' : 'Dest ETA'}</div>
+                  <div className="stat-card-label">{tr(L, '終點預定抵達', '終点到着予定', 'Dest ETA')}</div>
                   <div className="stat-card-val num">{v.destArrTimeStr || '--:--'}</div>
                   <div className="stat-card-sub">
-                    {isZh ? `餘 ${v.destEtaMin ?? 1} 分 · ${v.destName || ''}` : `in ${v.destEtaMin ?? 1}m`}
+                    {tr(L, `餘 ${v.destEtaMin ?? 1} 分 · ${v.destName || ''}`, `あと ${v.destEtaMin ?? 1} 分 · ${v.destName || ''}`, `in ${v.destEtaMin ?? 1}m · ${v.destName || ''}`)}
                   </div>
                 </div>
 
                 <div className="stat-card">
-                  <div className="stat-card-label">{isZh ? '番線／全長／票價' : 'Platform / Fare'}</div>
+                  <div className="stat-card-label">{tr(L, '番線／全長／票價', '番線・営業キロ・運賃', 'Platform / Fare')}</div>
                   <div className="stat-card-val" style={{ fontSize: 13 }}>
                     {v.platformHint || (v.totalKm ? `${v.totalKm} km` : 'LIVE')}
                   </div>
@@ -917,8 +977,8 @@ export default function PoiDetailDrawer({
                   onClick={() => onToggleTrackVehicle?.(v.id)}
                 >
                   {trackedVehicleId === v.id
-                    ? (isZh ? (followVehicle ? '🔒 地圖鎖定追蹤中' : '🎯 鎖定追蹤中 (可置中)') : '🔒 Tracking Active')
-                    : (isZh ? '🎯 鎖定追蹤此載具' : '🎯 Lock-On Track')}
+                    ? tr(L, followVehicle ? '🔒 地圖鎖定追蹤中' : '🎯 鎖定追蹤中 (可置中)', followVehicle ? '🔒 追尾ロック中' : '🎯 追尾中', '🔒 Tracking Active')
+                    : tr(L, '🎯 鎖定追蹤此載具', '🎯 この車両を追尾', '🎯 Lock-On Track')}
                 </button>
                 {v.track?.length >= 2 && (
                   <button
@@ -926,7 +986,7 @@ export default function PoiDetailDrawer({
                     className="btn btn-sm"
                     onClick={() => onHighlightLiveVehicle?.(v)}
                   >
-                    🗺️ {isZh ? '地圖高亮行駛路線' : 'Highlight Track'}
+                    🗺️ {tr(L, '地圖高亮行駛路線', '走行ルートを強調表示', 'Highlight Track')}
                   </button>
                 )}
                 {v.nextStop && (
@@ -947,37 +1007,64 @@ export default function PoiDetailDrawer({
                       )
                     }
                   >
-                    🧭 {isZh ? `從 ${v.nextStop.name} 乘換案內` : `Plan from ${v.nextStop.name}`}
+                    🧭 {tr(L, `從 ${v.nextStop.name} 乘換案內`, `${v.nextStop.name} から乗換案内`, `Plan from ${v.nextStop.name}`)}
                   </button>
                 )}
               </div>
 
-              {v.remainingStops?.length > 0 && (
-                <div className="stat-card" style={{ marginBottom: 10 }}>
-                  <div className="stat-card-label" style={{ marginBottom: 6 }}>
-                    {isZh ? `沿途餘下停靠站 (${v.remainingStops.length} 站)` : `Upcoming Stops (${v.remainingStops.length})`}
+              {v.allRunStops?.length >= 2 ? (
+                <TrainRunDetailCard
+                  lang={L}
+                  accentColor={vColor}
+                  corridorTitle={v.lineName}
+                  scheduleBadge={tr(L, '實時行車動態', 'リアルタイム走行', 'Live Vehicle Run')}
+                  trainTitle={`${v.serviceName || v.zh || v.lineName}${v.trainNo ? ` ${v.trainNo}` : ''}`.trim()}
+                  stopPatternBadge={v.vehicleModel || tr(L, `停 ${v.allRunStops.length} 站`, `${v.allRunStops.length}駅停車`, `${v.allRunStops.length} stops`)}
+                  directionLabel={`${v.originName} → ${v.destName}`}
+                  timeRangeStr={`${v.originDepTimeStr || ''} – ${v.destArrTimeStr || ''}`}
+                  totalDurationMin={v.realTripMin}
+                  stopCount={v.allRunStops.length}
+                  passCount={0}
+                  stops={v.allRunStops}
+                  onCollapseToMap={onCollapseToMap || onClose}
+                  onClose={onClose}
+                  onLocateOnMap={() => onToggleTrackVehicle?.(v.id)}
+                  locateLabel={trackedVehicleId === v.id
+                    ? tr(L, '解除地圖鎖定', '追尾解除', 'Unlock Camera')
+                    : tr(L, '地圖定位追蹤', '地図で追跡', 'Track on Map')}
+                  onJumpToStation={(stop) => {
+                    if (stop?.isShk && stop.id) onSelectShinkansenStation?.(stop.id);
+                    else if (stop && Number.isFinite(stop.lat) && Number.isFinite(stop.lng)) onSelectRailStation?.(stop, true);
+                  }}
+                />
+              ) : (
+                v.remainingStops?.length > 0 && (
+                  <div className="stat-card" style={{ marginBottom: 10 }}>
+                    <div className="stat-card-label" style={{ marginBottom: 6 }}>
+                      {tr(L, `沿途餘下停靠站 (${v.remainingStops.length} 站)`, `残りの停車駅 (${v.remainingStops.length}駅)`, `Upcoming Stops (${v.remainingStops.length})`)}
+                    </div>
+                    <div className="live-veh-stops">
+                      {v.remainingStops.map((st) => (
+                        <button
+                          key={st.id || `${st.name}_${st.idx}`}
+                          type="button"
+                          className="live-veh-stop-row"
+                          onClick={() => {
+                            if (st.isShk && st.id) {
+                              onSelectShinkansenStation?.(st.id);
+                            } else if (st.lat && st.lng) {
+                              onSelectRailStation?.(st, true);
+                            }
+                          }}
+                        >
+                          <span className="num" style={{ fontWeight: 700, color: vColor, minWidth: 42 }}>{st.timeStr}</span>
+                          <span style={{ flex: 1, textAlign: 'left', fontWeight: 600, color: '#0f172a' }}>{st.name}</span>
+                          <span className="num" style={{ fontSize: 10.5, color: '#64748b' }}>+{st.offsetMin}分 · {st.distKm}km</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="live-veh-stops">
-                    {v.remainingStops.slice(0, 12).map((st) => (
-                      <button
-                        key={st.id || `${st.name}_${st.idx}`}
-                        type="button"
-                        className="live-veh-stop-row"
-                        onClick={() => {
-                          if (st.isShk && st.id) {
-                            onSelectShinkansenStation?.(st.id);
-                          } else if (st.lat && st.lng) {
-                            onSelectRailStation?.(st, true);
-                          }
-                        }}
-                      >
-                        <span className="num" style={{ fontWeight: 700, color: vColor, minWidth: 42 }}>{st.timeStr}</span>
-                        <span style={{ flex: 1, textAlign: 'left', fontWeight: 600, color: '#0f172a' }}>{st.name}</span>
-                        <span className="num" style={{ fontSize: 10.5, color: '#64748b' }}>+{st.offsetMin}分 · {st.distKm}km</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                )
               )}
             </div>
           );
@@ -985,6 +1072,7 @@ export default function PoiDetailDrawer({
 
         {['highway_buses', 'domestic_flights', 'city_water_transit', 'ferries'].includes(poi.category) && (() => {
           const jstNow = getJstNow(new Date(nowTs));
+          const effNow = jstNow.totalMin < 240 ? jstNow.totalMin + 1440 : jstNow.totalMin;
           const color = poi.color || '#0284c7';
           const isFlight = poi.category === 'domestic_flights';
           const isFerry = poi.category === 'ferries';
@@ -1016,7 +1104,7 @@ export default function PoiDetailDrawer({
             const stagger = dIdx === 0 ? 0 : Math.round(stepHw * 0.45);
             const list = [];
             for (let t = fMin + stagger; t <= lMin && list.length < 5; t += stepHw) {
-              if (t >= jstNow.totalMin) {
+              if (t >= effNow) {
                 const w = t % 1440;
                 const seq = list.length * 2 + dIdx;
                 const svcNo = isFlight
@@ -1029,7 +1117,7 @@ export default function PoiDetailDrawer({
                 list.push({
                   svcNo,
                   hm: `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`,
-                  eta: t - jstNow.totalMin,
+                  eta: t - effNow,
                 });
               }
             }
@@ -1038,14 +1126,14 @@ export default function PoiDetailDrawer({
               list.push({
                 svcNo: isFlight ? 'NH11' : isFerry ? '1便' : isBus ? '101号' : '#1',
                 hm: `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`,
-                eta: 1440 - jstNow.totalMin + fMin + stagger,
+                eta: 1440 - (effNow % 1440) + fMin + stagger,
                 nextDay: true,
               });
             }
             return {
               dirKey: `dir${dIdx}`,
               destName,
-              label: isZh ? `▸ 往 ${destName}` : `▸ For ${destName}`,
+              label: tr(L, `▸ 往 ${destName}`, `▸ ${destName} 行き`, `▸ For ${destName}`),
               departures: list,
             };
           });
@@ -1059,19 +1147,25 @@ export default function PoiDetailDrawer({
             <div style={{ marginBottom: 10 }}>
               <div className="stat-grid" style={{ marginBottom: 8 }}>
                 <div className="stat-card">
-                  <div className="stat-card-label">{isZh ? '營運業者' : 'Operator'}</div>
+                  <div className="stat-card-label">{tr(L, '營運業者', '運行会社', 'Operator')}</div>
                   <div className="stat-card-val" style={{ fontSize: 13 }}>{poi.operator || poi.airlines || '-'}</div>
-                  <div className="stat-card-sub">{poi.busTypeZh || poi.vesselOrBusZh || poi.aircraft || ''}</div>
+                  <div className="stat-card-sub">
+                    {L === 'en'
+                      ? poi.busTypeEn || poi.vesselOrBusEn || poi.aircraft || poi.busTypeZh || ''
+                      : L === 'ja'
+                      ? zhToJaText(poi.busTypeZh || poi.vesselOrBusZh || poi.aircraft || '')
+                      : poi.busTypeZh || poi.vesselOrBusZh || poi.aircraft || ''}
+                  </div>
                 </div>
                 <div className="stat-card">
-                  <div className="stat-card-label">{isZh ? '所要時間・票價' : 'Duration & Fare'}</div>
+                  <div className="stat-card-label">{tr(L, '所要時間・票價', '所要時間・運賃', 'Duration & Fare')}</div>
                   <div className="stat-card-val num">
-                    {poi.durationMin ? `${poi.durationMin}分` : poi.duration || '-'} · ¥{(poi.fareJpy || 0).toLocaleString()}
+                    {poi.durationMin ? `${poi.durationMin}${tr(L, '分', '分', 'm')}` : poi.duration || '-'} · ¥{(poi.fareJpy || 0).toLocaleString()}
                   </div>
                   <div className="stat-card-sub">
                     {isFlight
-                      ? `${poi.dailyFlights || 12} ${isZh ? '班/日' : 'flights/day'} · ${poi.cruiseKmh || 820} km/h`
-                      : `${firstStr}–${lastStr} (${headway}分班距)`}
+                      ? `${poi.dailyFlights || 12} ${tr(L, '班/日', '便/日', 'flights/day')} · ${poi.cruiseKmh || 820} km/h`
+                      : `${firstStr}–${lastStr} (${headway}${tr(L, '分班距', '分間隔', 'm headway')})`}
                   </div>
                 </div>
               </div>
@@ -1079,7 +1173,7 @@ export default function PoiDetailDrawer({
               <div className="stat-card" style={{ marginBottom: 8 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
                   <div className="stat-card-label" style={{ margin: 0 }}>
-                    🕐 {isZh ? `預計發車／啟航班次 (JST ${jstNow.timeStr})` : `Upcoming Departures (JST ${jstNow.timeStr})`}
+                    🕐 {tr(L, `預計發車／啟航班次 (${jstNow.timeStr} JST)`, `今後の発車／出発便 (${jstNow.timeStr} JST)`, `Upcoming Departures (${jstNow.timeStr} JST)`)}
                   </div>
                   {dirBlocks.length >= 2 && (
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -1089,7 +1183,7 @@ export default function PoiDetailDrawer({
                         style={{ fontSize: 10, padding: '2px 7px' }}
                         onClick={() => setTransportDirSel({ poiKey, dirKey: 'all' })}
                       >
-                        {isZh ? '雙向並列' : 'Both Dirs'}
+                        {tr(L, '雙向並列', '両方向表示', 'Both Dirs')}
                       </button>
                       {dirBlocks.map((b) => (
                         <button
@@ -1114,7 +1208,7 @@ export default function PoiDetailDrawer({
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                         {blk.departures.map((u, ui) => (
                           <span key={`${blk.dirKey}_${u.hm}_${ui}`} className="popup-spec-pill" style={{ borderColor: color }}>
-                            <strong style={{ color }}>{u.svcNo}</strong> · <strong>{u.hm}</strong> · {u.nextDay ? (isZh ? '明日始發' : 'Next Day') : (isZh ? `${u.eta}分後` : `in ${u.eta}m`)}
+                            <strong style={{ color }}>{u.svcNo}</strong> · <strong>{u.hm}</strong> · {u.nextDay ? tr(L, '明日始發', '翌日の始発', 'Next Day') : tr(L, `${u.eta}分後`, `あと${u.eta}分`, `in ${u.eta}m`)}
                           </span>
                         ))}
                       </div>
@@ -1137,7 +1231,7 @@ export default function PoiDetailDrawer({
                 return (
                   <div className="stat-card" style={{ marginBottom: 8 }}>
                     <div className="stat-card-label" style={{ marginBottom: 5 }}>
-                      {isZh ? `主要停靠站 / 航點 (${resolvedStops.length})` : `Major Stops / Ports (${resolvedStops.length})`}
+                      {tr(L, `主要停靠站 / 航點 (${resolvedStops.length})`, `主な停留所 / 寄港地 (${resolvedStops.length})`, `Major Stops / Ports (${resolvedStops.length})`)}
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                       {resolvedStops.map((s, si) => (
@@ -1159,12 +1253,12 @@ export default function PoiDetailDrawer({
                       onHighlightLiveVehicle?.({
                         track: poi.track || poi.coords,
                         color,
-                        routeName: poi.zh,
-                        serviceName: poi.zh,
+                        routeName: poiMainTitle,
+                        serviceName: poiMainTitle,
                       })
                     }
                   >
-                    🗺️ {isZh ? '地圖高亮路線走廊' : 'Highlight Corridor'}
+                    🗺️ {tr(L, '地圖高亮路線走廊', 'ルートを地図上で強調表示', 'Highlight Corridor')}
                   </button>
                 )}
                 <button
@@ -1172,7 +1266,7 @@ export default function PoiDetailDrawer({
                   className="btn btn-sm"
                   onClick={() => onStartJourneyToPoi?.(poi, 'dest')}
                 >
-                  🧭 {isZh ? '加入乘換案內檢索' : 'Open in Norikae'}
+                  🧭 {tr(L, '加入乘換案內檢索', '乗換案内に追加', 'Open in Norikae')}
                 </button>
               </div>
             </div>
@@ -1182,6 +1276,11 @@ export default function PoiDetailDrawer({
         {(poi.category === 'live_news' || poi.category === 'live_webcams') && (
           <div className="stat-card" style={{ marginBottom: 10 }}>
             <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.5 }}>{poi.desc || poi.noteZh || poi.title}</div>
+            {poi.pubDate && (
+              <div className="num" style={{ fontSize: 10.8, color: '#64748b', marginTop: 5 }}>
+                🕐 {formatIsoToJst(poi.pubDate, { withDate: true })}
+              </div>
+            )}
             {(poi.link || poi.url) && (
               <a
                 href={poi.link || poi.url}
@@ -1192,12 +1291,8 @@ export default function PoiDetailDrawer({
               >
                 <ExternalLink size={12} />{' '}
                 {poi.category === 'live_webcams'
-                  ? isZh
-                    ? '開啟日本即時實景直播串流'
-                    : 'Open Live Webcam Stream'
-                  : isZh
-                  ? '閱讀 NHK 原文報導'
-                  : 'Read on NHK'}
+                  ? tr(L, '開啟日本即時實景直播串流', 'ライブカメラ映像を開く', 'Open Live Webcam Stream')
+                  : tr(L, '閱讀 NHK 原文報導', 'NHKの記事を読む', 'Read on NHK')}
               </a>
             )}
           </div>
@@ -1207,8 +1302,12 @@ export default function PoiDetailDrawer({
           poi.category !== 'live_webcams' &&
           poi.category !== 'power_grid' && (
             <div className="stat-card" style={{ marginBottom: 10 }}>
-              {poi.beds && <div style={{ fontSize: 12, fontWeight: 700 }}>🏥 {poi.beds} 病床 · {poi.helipad ? '設有防災直昇機坪' : ''}</div>}
-              {poi.elevM > 0 && <div style={{ fontSize: 12, fontWeight: 700 }}>⛰️ 標高 {poi.elevM.toLocaleString()} m</div>}
+              {poi.beds && (
+                <div style={{ fontSize: 12, fontWeight: 700 }}>
+                  🏥 {poi.beds} {tr(L, '病床', '床', 'beds')} · {poi.helipad ? tr(L, '設有防災直昇機坪', '防災ヘリポートあり', 'Helipad') : ''}
+                </div>
+              )}
+              {poi.elevM > 0 && <div style={{ fontSize: 12, fontWeight: 700 }}>⛰️ {tr(L, '標高', '標高', 'Elev')} {poi.elevM.toLocaleString()} m</div>}
               {poi.distKm > 0 && (
                 <div style={{ fontSize: 12, fontWeight: 700 }}>
                   🚴 {poi.distKm} km · ↑{poi.elevGainM}m · {poi.diff}
@@ -1216,7 +1315,11 @@ export default function PoiDetailDrawer({
               )}
               {(poi.noteZh || poi.diffZh || poi.seasonZh) && (
                 <div style={{ fontSize: 12, color: '#334155', marginTop: 3 }}>
-                  {isZh ? poi.noteZh || poi.diffZh || poi.seasonZh : poi.noteEn || poi.diffEn || poi.seasonEn}
+                  {L === 'en'
+                    ? poi.noteEn || poi.diffEn || poi.seasonEn
+                    : L === 'ja'
+                    ? zhToJaText(poi.noteZh || poi.diffZh || poi.seasonZh)
+                    : poi.noteZh || poi.diffZh || poi.seasonZh}
                 </div>
               )}
             </div>
@@ -1224,22 +1327,22 @@ export default function PoiDetailDrawer({
 
         {poi.category === 'michi_no_eki' && (
           <div className="stat-card" style={{ marginBottom: 10 }}>
-            <div className="stat-card-label">{isZh ? '道之駅設施與服務清單' : 'Michi-no-Eki Facilities'}</div>
+            <div className="stat-card-label">{tr(L, '道之駅設施與服務清單', '道の駅 施設・サービス', 'Michi-no-Eki Facilities')}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-              {poi.has24hParking && <span className="popup-spec-pill">🅿 {isZh ? '24H 免費停車' : '24h Parking'}</span>}
-              {poi.hasToilets && <span className="popup-spec-pill">🚻 {isZh ? '24H 廁所' : 'Toilets'}</span>}
-              {poi.hasEv && <span className="popup-spec-pill">⚡ {isZh ? 'EV 充電設備' : 'EV Charging'}</span>}
-              {poi.hasOnsen && <span className="popup-spec-pill">♨ {isZh ? '附設溫泉/足湯' : 'Onsen / Bath'}</span>}
-              {poi.hasShopFood && <span className="popup-spec-pill">🍱 {isZh ? '農產直賣・美食' : 'Market & Dining'}</span>}
-              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙設施' : 'Wheelchair'}</span>}
+              {poi.has24hParking && <span className="popup-spec-pill">🅿 {tr(L, '24H 免費停車', '24H 無料駐車場', '24h Parking')}</span>}
+              {poi.hasToilets && <span className="popup-spec-pill">🚻 {tr(L, '24H 廁所', '24H トイレ', 'Toilets')}</span>}
+              {poi.hasEv && <span className="popup-spec-pill">⚡ {tr(L, 'EV 充電設備', 'EV 充電器あり', 'EV Charging')}</span>}
+              {poi.hasOnsen && <span className="popup-spec-pill">♨ {tr(L, '附設溫泉/足湯', '温泉・足湯あり', 'Onsen / Bath')}</span>}
+              {poi.hasShopFood && <span className="popup-spec-pill">🍱 {tr(L, '農產直賣・美食', '物産・レストラン', 'Market & Dining')}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {tr(L, '無障礙設施', 'バリアフリー', 'Wheelchair')}</span>}
               {poi.hasWifi && <span className="popup-spec-pill">📶 Free Wi-Fi</span>}
             </div>
             {(poi.hours || poi.phone) && (
               <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8, lineHeight: 1.55 }}>
-                {poi.hours && <div>🕐 {isZh ? '營業時間：' : 'Hours: '}{poi.hours}</div>}
+                {poi.hours && <div>🕐 {tr(L, '營業時間：', '営業時間：', 'Hours: ')}{poi.hours}</div>}
                 {poi.phone && (
                   <div>
-                    📞 {isZh ? '聯絡電話：' : 'Tel: '}
+                    📞 {tr(L, '聯絡電話：', '電話番号：', 'Tel: ')}
                     <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700 }}>{poi.phone}</a>
                   </div>
                 )}
@@ -1247,14 +1350,14 @@ export default function PoiDetailDrawer({
             )}
             {poi.regionalFuel && (
               <div style={{ fontSize: 11, color: '#475569', background: '#f8fafc', padding: '5px 8px', borderRadius: 6, marginTop: 7 }}>
-                ⛽ {isZh ? '地區油價參考：' : 'Regional Fuel: '}
+                ⛽ {tr(L, '地區油價參考：', '地域燃料価格目安：', 'Regional Fuel: ')}
                 <strong>Regular ¥{poi.regionalFuel.reg}/L · High ¥{poi.regionalFuel.hi}/L · Diesel ¥{poi.regionalFuel.diesel}/L</strong>
               </div>
             )}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
               {poi.website && (
                 <a href={poi.website} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm" style={{ textDecoration: 'none' }}>
-                  <ExternalLink size={12} /> {isZh ? '官方網站' : 'Official Site'}
+                  <ExternalLink size={12} /> {tr(L, '官方網站', '公式サイト', 'Official Site')}
                 </a>
               )}
               <a
@@ -1277,25 +1380,25 @@ export default function PoiDetailDrawer({
                 {poi.brand}
               </span>
               {poi.is24h && <span className="popup-spec-pill">🕐 24H</span>}
-              {poi.isSelf && <span className="popup-spec-pill">⛽ セルフ自助</span>}
+              {poi.isSelf && <span className="popup-spec-pill">⛽ {tr(L, 'セルフ自助', 'セルフ給油', 'Self-Serve')}</span>}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              <span className="popup-spec-pill">🚗 {isZh ? 'Regular 普通汽油' : 'Regular'}</span>
-              {poi.hasHighOct && <span className="popup-spec-pill">⚡ {isZh ? 'ハイオク 高辛烷' : 'High-Octane'}</span>}
-              {poi.hasDiesel && <span className="popup-spec-pill">🛢 {isZh ? '軽油 Diesel' : 'Diesel'}</span>}
-              {poi.hasKerosene && <span className="popup-spec-pill">🔥 {isZh ? '灯油 Kerosene' : 'Kerosene'}</span>}
-              {poi.hasWash && <span className="popup-spec-pill">🚿 {isZh ? '自動洗車機' : 'Car Wash'}</span>}
-              {poi.hasShop && <span className="popup-spec-pill">🏪 {isZh ? '便利商店' : 'Shop'}</span>}
+              <span className="popup-spec-pill">🚗 {tr(L, 'Regular 普通汽油', 'レギュラー', 'Regular')}</span>
+              {poi.hasHighOct && <span className="popup-spec-pill">⚡ {tr(L, 'ハイオク 高辛烷', 'ハイオク', 'High-Octane')}</span>}
+              {poi.hasDiesel && <span className="popup-spec-pill">🛢 {tr(L, '軽油 Diesel', '軽油', 'Diesel')}</span>}
+              {poi.hasKerosene && <span className="popup-spec-pill">🔥 {tr(L, '灯油 Kerosene', '灯油', 'Kerosene')}</span>}
+              {poi.hasWash && <span className="popup-spec-pill">🚿 {tr(L, '自動洗車機', '洗車機あり', 'Car Wash')}</span>}
+              {poi.hasShop && <span className="popup-spec-pill">🏪 {tr(L, '便利商店', '併設ショップ', 'Shop')}</span>}
               {poi.hasLpg && <span className="popup-spec-pill">LPG AutoGas</span>}
             </div>
             {poi.regionalFuel && (
               <div className="rail-spec-grid" style={{ marginTop: 8 }}>
                 <div className="rail-spec-item">
-                  <div className="rail-spec-lbl">Regular 普通</div>
+                  <div className="rail-spec-lbl">{tr(L, 'Regular 普通', 'レギュラー', 'Regular')}</div>
                   <div className="rail-spec-val num">¥{poi.regionalFuel.reg}/L</div>
                 </div>
                 <div className="rail-spec-item">
-                  <div className="rail-spec-lbl">High-Octane / Diesel</div>
+                  <div className="rail-spec-lbl">{tr(L, 'High-Octane / Diesel', 'ハイオク / 軽油', 'High-Octane / Diesel')}</div>
                   <div className="rail-spec-val num">¥{poi.regionalFuel.hi} · ¥{poi.regionalFuel.diesel}/L</div>
                 </div>
               </div>
@@ -1309,7 +1412,7 @@ export default function PoiDetailDrawer({
                 className="btn btn-sm"
                 style={{ textDecoration: 'none' }}
               >
-                <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+                <MapPin size={12} /> {tr(L, 'Google Maps 導航', 'Google Maps でナビ', 'Google Maps Nav')}
               </a>
             </div>
           </div>
@@ -1323,26 +1426,26 @@ export default function PoiDetailDrawer({
               </span>
               {poi.is24h && <span className="popup-spec-pill">🕐 24H</span>}
               <span className="popup-spec-pill">
-                {poi.isFree ? (isZh ? '🆓 免費充電' : 'Free') : (isZh ? '💳 付費/會員卡' : 'Paid')}
+                {poi.isFree ? tr(L, '🆓 免費充電', '🆓 無料', 'Free') : tr(L, '💳 付費/會員卡', '💳 有料・認証カード', 'Paid')}
               </span>
             </div>
             <div className="rail-spec-grid">
               <div className="rail-spec-item">
-                <div className="rail-spec-lbl">{isZh ? '規格插座' : 'Connectors'}</div>
+                <div className="rail-spec-lbl">{tr(L, '規格插座', 'コネクタ規格', 'Connectors')}</div>
                 <div className="rail-spec-val">
-                  {[poi.hasChademo && 'CHAdeMO快充', poi.hasTesla && 'Tesla', poi.hasAc && '200V AC'].filter(Boolean).join(' · ') || 'EV'}
+                  {[poi.hasChademo && tr(L, 'CHAdeMO快充', 'CHAdeMO急速', 'CHAdeMO'), poi.hasTesla && 'Tesla', poi.hasAc && '200V AC'].filter(Boolean).join(' · ') || 'EV'}
                 </div>
               </div>
               <div className="rail-spec-item">
-                <div className="rail-spec-lbl">{isZh ? '輸出功率 / 車位' : 'Output / Bays'}</div>
+                <div className="rail-spec-lbl">{tr(L, '輸出功率 / 車位', '出力 / 台数', 'Output / Bays')}</div>
                 <div className="rail-spec-val num">
-                  {poi.kw > 0 ? `${poi.kw} kW` : '標準'} · {poi.cap > 0 ? `${poi.cap} 車位` : '1+ 車位'}
+                  {poi.kw > 0 ? `${poi.kw} kW` : tr(L, '標準', '標準', 'Std')} · {poi.cap > 0 ? `${poi.cap} ${tr(L, '車位', '台', 'bays')}` : tr(L, '1+ 車位', '1+ 台', '1+ bay')}
                 </div>
               </div>
             </div>
             {poi.gridFreq && (
               <div style={{ fontSize: 11.2, color: '#475569', marginTop: 6 }}>
-                ⚡ {isZh ? '日本供電網頻率：' : 'Regional Grid: '}<strong>{poi.gridFreq}</strong>
+                ⚡ {tr(L, '日本供電網頻率：', '電力周波数：', 'Regional Grid: ')}<strong>{poi.gridFreq}</strong>
               </div>
             )}
             {poi.hours && <div style={{ fontSize: 11.2, color: '#475569', marginTop: 4 }}>🕐 {poi.hours}</div>}
@@ -1354,7 +1457,7 @@ export default function PoiDetailDrawer({
                 className="btn btn-sm"
                 style={{ textDecoration: 'none' }}
               >
-                <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+                <MapPin size={12} /> {tr(L, 'Google Maps 導航', 'Google Maps でナビ', 'Google Maps Nav')}
               </a>
             </div>
           </div>
@@ -1363,13 +1466,13 @@ export default function PoiDetailDrawer({
         {poi.category === 'public_toilets' && (
           <div className="stat-card" style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-              <span className="popup-spec-pill">{poi.isPaid ? (isZh ? '🪙 付費清潔' : 'Paid') : (isZh ? '🆓 免費開放' : 'Free')}</span>
-              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙多功能廁所' : 'Wheelchair Accessible'}</span>}
-              {poi.hasDiaper && <span className="popup-spec-pill">👶 {isZh ? '嬰兒尿布台 / 親子' : 'Baby Changing'}</span>}
-              {poi.is24h && <span className="popup-spec-pill">🕐 {isZh ? '24 小時開放' : 'Open 24/7'}</span>}
-              {poi.isUnisex && <span className="popup-spec-pill">⚧ {isZh ? '性別友善共用' : 'Unisex'}</span>}
-              {poi.isIndoor && <span className="popup-spec-pill">🏠 {isZh ? '室內設施內' : 'Indoor'}</span>}
-              {poi.isTransitOrPark && <span className="popup-spec-pill">🏞 {isZh ? '車站 / 公園 / 休憩設施' : 'Station / Park'}</span>}
+              <span className="popup-spec-pill">{poi.isPaid ? tr(L, '🪙 付費清潔', '🪙 有料', 'Paid') : tr(L, '🆓 免費開放', '🆓 無料', 'Free')}</span>
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {tr(L, '無障礙多功能廁所', '多目的・車椅子対応', 'Wheelchair Accessible')}</span>}
+              {poi.hasDiaper && <span className="popup-spec-pill">👶 {tr(L, '嬰兒尿布台 / 親子', 'おむつ交換台', 'Baby Changing')}</span>}
+              {poi.is24h && <span className="popup-spec-pill">🕐 {tr(L, '24 小時開放', '24時間利用可', 'Open 24/7')}</span>}
+              {poi.isUnisex && <span className="popup-spec-pill">⚧ {tr(L, '性別友善共用', '男女共用・ジェンダーフリー', 'Unisex')}</span>}
+              {poi.isIndoor && <span className="popup-spec-pill">🏠 {tr(L, '室內設施內', '施設内', 'Indoor')}</span>}
+              {poi.isTransitOrPark && <span className="popup-spec-pill">🏞 {tr(L, '車站 / 公園 / 休憩設施', '駅・公園・休憩所', 'Station / Park')}</span>}
             </div>
             {poi.hours && <div style={{ fontSize: 11.5, color: '#475569', marginTop: 6 }}>🕐 {poi.hours}</div>}
             <div style={{ marginTop: 8 }}>
@@ -1380,7 +1483,7 @@ export default function PoiDetailDrawer({
                 className="btn btn-sm"
                 style={{ textDecoration: 'none' }}
               >
-                <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+                <MapPin size={12} /> {tr(L, 'Google Maps 導航', 'Google Maps でナビ', 'Google Maps Nav')}
               </a>
             </div>
           </div>
@@ -1389,16 +1492,16 @@ export default function PoiDetailDrawer({
         {poi.category === 'water_stations' && (
           <div className="stat-card" style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-              <span className="popup-spec-pill">💧 {isZh ? '免費取水・飲用' : 'Free Potable Water'}</span>
-              {poi.hasBottle && <span className="popup-spec-pill">🧴 {isZh ? '支援自帶水壺裝填' : 'Bottle Refill'}</span>}
-              {poi.isSpring && <span className="popup-spec-pill">⛰ {isZh ? '天然湧泉・名水' : 'Natural Spring'}</span>}
-              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙設計' : 'Wheelchair'}</span>}
-              {poi.isIndoor && <span className="popup-spec-pill">🏠 {isZh ? '室內飲水機' : 'Indoor Fountain'}</span>}
+              <span className="popup-spec-pill">💧 {tr(L, '免費取水・飲用', '無料給水・飲料水', 'Free Potable Water')}</span>
+              {poi.hasBottle && <span className="popup-spec-pill">🧴 {tr(L, '支援自帶水壺裝填', 'マイボトル対応', 'Bottle Refill')}</span>}
+              {poi.isSpring && <span className="popup-spec-pill">⛰ {tr(L, '天然湧泉・名水', '天然湧水・名水', 'Natural Spring')}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {tr(L, '無障礙設計', 'バリアフリー', 'Wheelchair')}</span>}
+              {poi.isIndoor && <span className="popup-spec-pill">🏠 {tr(L, '室內飲水機', '屋内給水機', 'Indoor Fountain')}</span>}
               {poi.is24h && <span className="popup-spec-pill">🕐 24H</span>}
             </div>
             {poi.isSpring && (
               <div style={{ fontSize: 11, color: '#b45309', background: '#fffbeb', padding: '5px 8px', borderRadius: 6, marginTop: 7 }}>
-                ⚠ {isZh ? '天然湧水建議確認現場「飲用可／需煮沸」標示。' : 'Check local signage before drinking untreated natural spring water.'}
+                ⚠ {tr(L, '天然湧水建議確認現場「飲用可／需煮沸」標示。', '天然湧水は現地の飲用案内表示をご確認ください。', 'Check local signage before drinking untreated natural spring water.')}
               </div>
             )}
             {poi.hours && <div style={{ fontSize: 11.2, color: '#475569', marginTop: 6 }}>🕐 {poi.hours}</div>}
@@ -1410,7 +1513,7 @@ export default function PoiDetailDrawer({
                 className="btn btn-sm"
                 style={{ textDecoration: 'none' }}
               >
-                <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+                <MapPin size={12} /> {tr(L, 'Google Maps 導航', 'Google Maps でナビ', 'Google Maps Nav')}
               </a>
             </div>
           </div>
@@ -1420,31 +1523,31 @@ export default function PoiDetailDrawer({
           <div className="stat-card" style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 7 }}>
               <span style={{ background: '#db2777', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
-                🛍️ {poi.subType}
+                🛍️ {L === 'ja' ? zhToJaText(poi.subType) : poi.subType}
               </span>
               {poi.brand && poi.brand !== '地方商場/百貨' && (
                 <span className="popup-spec-pill">{poi.brand}</span>
               )}
               {poi.levels > 0 && (
-                <span className="popup-spec-pill">🏢 {poi.levels}{isZh ? ' 層樓' : ' Floors'}</span>
+                <span className="popup-spec-pill">🏢 {poi.levels}{tr(L, ' 層樓', '階建て', ' Floors')}</span>
               )}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {poi.isTaxFree && <span className="popup-spec-pill">🛂 {isZh ? 'Tax-Free 免稅店' : 'Tax-Free'}</span>}
-              {poi.hasFoodCourt && <span className="popup-spec-pill">🍽 {isZh ? '美食街 / 餐廳 / 超市' : 'Food & Market'}</span>}
-              {poi.hasToilets && <span className="popup-spec-pill">🚻 {isZh ? '館內洗手間' : 'Restrooms'}</span>}
-              {poi.hasParking && <span className="popup-spec-pill">🅿 {isZh ? '大型停車場' : 'Parking'}</span>}
+              {poi.isTaxFree && <span className="popup-spec-pill">🛂 {tr(L, 'Tax-Free 免稅店', '免税対応 (Tax-Free)', 'Tax-Free')}</span>}
+              {poi.hasFoodCourt && <span className="popup-spec-pill">🍽 {tr(L, '美食街 / 餐廳 / 超市', 'フードコート・飲食', 'Food & Market')}</span>}
+              {poi.hasToilets && <span className="popup-spec-pill">🚻 {tr(L, '館內洗手間', '館内トイレ', 'Restrooms')}</span>}
+              {poi.hasParking && <span className="popup-spec-pill">🅿 {tr(L, '大型停車場', '駐車場あり', 'Parking')}</span>}
               {poi.hasWifi && <span className="popup-spec-pill">📶 Free Wi-Fi</span>}
-              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙設施' : 'Wheelchair'}</span>}
-              {poi.hasCardIc && <span className="popup-spec-pill">💳 {isZh ? '信用卡 / IC卡支付' : 'Card / IC Pay'}</span>}
-              {poi.isLateOr24h && <span className="popup-spec-pill">🌙 {isZh ? '24H / 深夜營業' : 'Late / 24H'}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {tr(L, '無障礙設施', 'バリアフリー', 'Wheelchair')}</span>}
+              {poi.hasCardIc && <span className="popup-spec-pill">💳 {tr(L, '信用卡 / IC卡支付', 'カード・IC決済', 'Card / IC Pay')}</span>}
+              {poi.isLateOr24h && <span className="popup-spec-pill">🌙 {tr(L, '24H / 深夜營業', '24H・深夜営業', 'Late / 24H')}</span>}
             </div>
             {(poi.hours || poi.phone) && (
               <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8, lineHeight: 1.55 }}>
-                {poi.hours && <div>🕐 {isZh ? '營業時間：' : 'Hours: '}{poi.hours}</div>}
+                {poi.hours && <div>🕐 {tr(L, '營業時間：', '営業時間：', 'Hours: ')}{poi.hours}</div>}
                 {poi.phone && (
                   <div>
-                    📞 {isZh ? '服務電話：' : 'Tel: '}
+                    📞 {tr(L, '服務電話：', '電話番号：', 'Tel: ')}
                     <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700 }}>{poi.phone}</a>
                   </div>
                 )}
@@ -1452,11 +1555,11 @@ export default function PoiDetailDrawer({
             )}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartJourneyToPoi?.(poi, 'dest')}>
-                🧭 {isZh ? '乘換案內設為目的地' : 'Set as Destination'}
+                🧭 {tr(L, '乘換案內設為目的地', 'ここへの乗換を検索', 'Set as Destination')}
               </button>
               {poi.website && (
                 <a href={poi.website} target="_blank" rel="noopener noreferrer" className="btn btn-sm" style={{ textDecoration: 'none' }}>
-                  <ExternalLink size={12} /> {isZh ? '官方網站' : 'Website'}
+                  <ExternalLink size={12} /> {tr(L, '官方網站', '公式サイト', 'Website')}
                 </a>
               )}
               <a
@@ -1476,11 +1579,11 @@ export default function PoiDetailDrawer({
           <div className="stat-card" style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 7 }}>
               <span style={{ background: '#4f46e5', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
-                🏨 {poi.subType}
+                🏨 {L === 'ja' ? zhToJaText(poi.subType) : poi.subType}
               </span>
               {poi.stars > 0 && (
                 <span className="popup-spec-pill" style={{ color: '#d97706', borderColor: '#fde68a' }}>
-                  {'★'.repeat(poi.stars)} ({poi.stars}{isZh ? '星級' : '★'})
+                  {'★'.repeat(poi.stars)} ({poi.stars}{tr(L, '星級', 'つ星', '★')})
                 </span>
               )}
               {poi.brand && poi.brand !== '獨立酒店/旅館' && (
@@ -1488,28 +1591,28 @@ export default function PoiDetailDrawer({
               )}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {poi.hasOnsenBath && <span className="popup-spec-pill">♨ {isZh ? '溫泉 / 大浴場' : 'Onsen / Public Bath'}</span>}
-              {poi.hasWifi && <span className="popup-spec-pill">📶 {isZh ? '免費 Wi-Fi' : 'Free Wi-Fi'}</span>}
-              {poi.hasRestaurant && <span className="popup-spec-pill">🍳 {isZh ? '附設餐廳 / 早餐' : 'Restaurant / Breakfast'}</span>}
-              {poi.has24hDesk && <span className="popup-spec-pill">🛎 {isZh ? '24H 櫃檯' : '24H Front Desk'}</span>}
-              {poi.isNonSmoking && <span className="popup-spec-pill">🚭 {isZh ? '禁菸房備有' : 'Non-Smoking'}</span>}
-              {poi.hasParking && <span className="popup-spec-pill">🅿 {isZh ? '停車場' : 'Parking'}</span>}
-              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙房/通道' : 'Wheelchair'}</span>}
-              {poi.hasCardIc && <span className="popup-spec-pill">💳 {isZh ? '信用卡 / 電子支付' : 'Card Accepted'}</span>}
+              {poi.hasOnsenBath && <span className="popup-spec-pill">♨ {tr(L, '溫泉 / 大浴場', '温泉・大浴場', 'Onsen / Public Bath')}</span>}
+              {poi.hasWifi && <span className="popup-spec-pill">📶 {tr(L, '免費 Wi-Fi', '無料 Wi-Fi', 'Free Wi-Fi')}</span>}
+              {poi.hasRestaurant && <span className="popup-spec-pill">🍳 {tr(L, '附設餐廳 / 早餐', 'レストラン・朝食', 'Restaurant / Breakfast')}</span>}
+              {poi.has24hDesk && <span className="popup-spec-pill">🛎 {tr(L, '24H 櫃檯', '24H フロント', '24H Front Desk')}</span>}
+              {poi.isNonSmoking && <span className="popup-spec-pill">🚭 {tr(L, '禁菸房備有', '禁煙ルーム', 'Non-Smoking')}</span>}
+              {poi.hasParking && <span className="popup-spec-pill">🅿 {tr(L, '停車場', '駐車場', 'Parking')}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {tr(L, '無障礙房/通道', 'バリアフリー', 'Wheelchair')}</span>}
+              {poi.hasCardIc && <span className="popup-spec-pill">💳 {tr(L, '信用卡 / 電子支付', 'カード・電子マネー', 'Card Accepted')}</span>}
             </div>
             {poi.phone && (
               <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8 }}>
-                📞 {isZh ? '預約/詢問電話：' : 'Tel: '}
+                📞 {tr(L, '預約/詢問電話：', '電話番号：', 'Tel: ')}
                 <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700 }}>{poi.phone}</a>
               </div>
             )}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartJourneyToPoi?.(poi, 'dest')}>
-                🧭 {isZh ? '乘換案內設為目的地' : 'Set as Destination'}
+                🧭 {tr(L, '乘換案內設為目的地', 'ここへの乗換を検索', 'Set as Destination')}
               </button>
               {poi.website && (
                 <a href={poi.website} target="_blank" rel="noopener noreferrer" className="btn btn-sm" style={{ textDecoration: 'none' }}>
-                  <ExternalLink size={12} /> {isZh ? '飯店官網' : 'Official Site'}
+                  <ExternalLink size={12} /> {tr(L, '飯店官網', '公式サイト', 'Official Site')}
                 </a>
               )}
               <a
@@ -1540,21 +1643,21 @@ export default function PoiDetailDrawer({
               <span style={{ background: '#16a34a', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
                 🏪 {poi.brand}
               </span>
-              {poi.is24h && <span className="popup-spec-pill">🕐 24H 全天候</span>}
+              {poi.is24h && <span className="popup-spec-pill">🕐 {tr(L, '24H 全天候', '24時間営業', '24H Open')}</span>}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {poi.hasAtm && <span className="popup-spec-pill">🏧 {isZh ? '銀行 ATM (支援海外提款)' : 'ATM'}</span>}
-              {poi.hasToilets && <span className="popup-spec-pill">🚻 {isZh ? '免費廁所' : 'Restroom'}</span>}
-              {poi.hasEatIn && <span className="popup-spec-pill">🪑 {isZh ? 'イートイン內用座' : 'Eat-in Seat'}</span>}
-              {poi.hasCardIc && <span className="popup-spec-pill">💳 {isZh ? 'Suica/PASMO・PayPay・卡' : 'IC / QR / Card'}</span>}
+              {poi.hasAtm && <span className="popup-spec-pill">🏧 {tr(L, '銀行 ATM (支援海外提款)', '銀行ATM', 'ATM')}</span>}
+              {poi.hasToilets && <span className="popup-spec-pill">🚻 {tr(L, '免費廁所', 'トイレあり', 'Restroom')}</span>}
+              {poi.hasEatIn && <span className="popup-spec-pill">🪑 {tr(L, 'イートイン內用座', 'イートインコーナー', 'Eat-in Seat')}</span>}
+              {poi.hasCardIc && <span className="popup-spec-pill">💳 {tr(L, 'Suica/PASMO・PayPay・卡', '交通系IC・QR・カード', 'IC / QR / Card')}</span>}
               {poi.hasWifi && <span className="popup-spec-pill">📶 Wi-Fi</span>}
-              {poi.hasParking && <span className="popup-spec-pill">🅿 {isZh ? '停車場' : 'Parking'}</span>}
-              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙' : 'Wheelchair'}</span>}
+              {poi.hasParking && <span className="popup-spec-pill">🅿 {tr(L, '停車場', '駐車場', 'Parking')}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {tr(L, '無障礙', 'バリアフリー', 'Wheelchair')}</span>}
             </div>
             {poi.hours && <div style={{ fontSize: 11.2, color: '#475569', marginTop: 7 }}>🕐 {poi.hours}</div>}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartJourneyToPoi?.(poi, 'dest')}>
-                🧭 {isZh ? '乘換案內設為目的地' : 'Set as Destination'}
+                🧭 {tr(L, '乘換案內設為目的地', 'ここへの乗換を検索', 'Set as Destination')}
               </button>
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${poi.zh} ${poi.lat},${poi.lng}`)}`}
@@ -1563,7 +1666,7 @@ export default function PoiDetailDrawer({
                 className="btn btn-sm"
                 style={{ textDecoration: 'none' }}
               >
-                <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+                <MapPin size={12} /> {tr(L, 'Google Maps 導航', 'Google Maps でナビ', 'Google Maps Nav')}
               </a>
             </div>
           </div>
@@ -1582,33 +1685,33 @@ export default function PoiDetailDrawer({
                   borderRadius: 999,
                 }}
               >
-                {poi.category === 'cafes_sweets' ? `☕ ${poi.subType}` : `🍽️ ${poi.cuisine || poi.subType}`}
+                {poi.category === 'cafes_sweets' ? `☕ ${L === 'ja' ? zhToJaText(poi.subType) : poi.subType}` : `🍽️ ${L === 'ja' ? zhToJaText(poi.cuisine || poi.subType) : poi.cuisine || poi.subType}`}
               </span>
               {poi.subType && poi.cuisine && poi.subType !== poi.cuisine && (
-                <span className="popup-spec-pill">{poi.subType}</span>
+                <span className="popup-spec-pill">{L === 'ja' ? zhToJaText(poi.subType) : poi.subType}</span>
               )}
               {poi.brand && <span className="popup-spec-pill">{poi.brand}</span>}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
               {(poi.isLateOr24h || poi.isEarlyOr24h) && (
-                <span className="popup-spec-pill">🌙 {poi.category === 'cafes_sweets' ? (isZh ? '早鳥/全天營業' : 'Early / 24H') : (isZh ? '24H / 深夜營業' : 'Late / 24H')}</span>
+                <span className="popup-spec-pill">🌙 {poi.category === 'cafes_sweets' ? tr(L, '早鳥/全天營業', '早朝・24H営業', 'Early / 24H') : tr(L, '24H / 深夜營業', '24H・深夜営業', 'Late / 24H')}</span>
               )}
-              {poi.hasSeating && <span className="popup-spec-pill">☕ {isZh ? '內用座位' : 'Dine-In'}</span>}
-              {poi.hasTakeaway && <span className="popup-spec-pill">🥡 {isZh ? '提供外帶' : 'Takeaway'}</span>}
-              {poi.hasDelivery && <span className="popup-spec-pill">🛵 {isZh ? '外送服務' : 'Delivery'}</span>}
-              {poi.hasOutdoor && <span className="popup-spec-pill">🌿 {isZh ? '露天座位' : 'Outdoor Patio'}</span>}
-              {poi.isNonSmoking && <span className="popup-spec-pill">🚭 {isZh ? '全席禁菸' : 'Non-Smoking'}</span>}
-              {poi.hasCardIc && <span className="popup-spec-pill">💳 {isZh ? '刷卡 / 交通系IC / QR' : 'Card / IC Pay'}</span>}
+              {poi.hasSeating && <span className="popup-spec-pill">☕ {tr(L, '內用座位', '店内イートイン', 'Dine-In')}</span>}
+              {poi.hasTakeaway && <span className="popup-spec-pill">🥡 {tr(L, '提供外帶', 'テイクアウト', 'Takeaway')}</span>}
+              {poi.hasDelivery && <span className="popup-spec-pill">🛵 {tr(L, '外送服務', 'デリバリー', 'Delivery')}</span>}
+              {poi.hasOutdoor && <span className="popup-spec-pill">🌿 {tr(L, '露天座位', 'テラス席', 'Outdoor Patio')}</span>}
+              {poi.isNonSmoking && <span className="popup-spec-pill">🚭 {tr(L, '全席禁菸', '全席禁煙', 'Non-Smoking')}</span>}
+              {poi.hasCardIc && <span className="popup-spec-pill">💳 {tr(L, '刷卡 / 交通系IC / QR', 'カード・交通系IC・QR', 'Card / IC Pay')}</span>}
               {poi.hasWifi && <span className="popup-spec-pill">📶 Wi-Fi</span>}
-              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙' : 'Wheelchair'}</span>}
-              {poi.hasVeg && <span className="popup-spec-pill">🥗 {isZh ? '素食選項' : 'Vegetarian'}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {tr(L, '無障礙', 'バリアフリー', 'Wheelchair')}</span>}
+              {poi.hasVeg && <span className="popup-spec-pill">🥗 {tr(L, '素食選項', 'ベジタリアン対応', 'Vegetarian')}</span>}
             </div>
             {(poi.hours || poi.phone) && (
               <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8, lineHeight: 1.55 }}>
-                {poi.hours && <div>🕐 {isZh ? '營業時間：' : 'Hours: '}{poi.hours}</div>}
+                {poi.hours && <div>🕐 {tr(L, '營業時間：', '営業時間：', 'Hours: ')}{poi.hours}</div>}
                 {poi.phone && (
                   <div>
-                    📞 {isZh ? '訂位/電話：' : 'Tel: '}
+                    📞 {tr(L, '訂位/電話：', '予約・電話：', 'Tel: ')}
                     <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700 }}>{poi.phone}</a>
                   </div>
                 )}
@@ -1616,7 +1719,7 @@ export default function PoiDetailDrawer({
             )}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartJourneyToPoi?.(poi, 'dest')}>
-                🧭 {isZh ? '乘換案內設為目的地' : 'Set as Destination'}
+                🧭 {tr(L, '乘換案內設為目的地', 'ここへの乗換を検索', 'Set as Destination')}
               </button>
               <a
                 href={`https://tabelog.com/rstLst/?vs=1&sk=${encodeURIComponent(poi.zh)}`}
@@ -1625,11 +1728,11 @@ export default function PoiDetailDrawer({
                 className="btn btn-sm"
                 style={{ textDecoration: 'none' }}
               >
-                🍜 {isZh ? 'Tabelog 食べログ 評分' : 'Tabelog Reviews'}
+                🍜 {tr(L, 'Tabelog 食べログ 評分', '食べログで探す', 'Tabelog Reviews')}
               </a>
               {poi.website && (
                 <a href={poi.website} target="_blank" rel="noopener noreferrer" className="btn btn-sm" style={{ textDecoration: 'none' }}>
-                  <ExternalLink size={12} /> {isZh ? '官網' : 'Website'}
+                  <ExternalLink size={12} /> {tr(L, '官網', '公式サイト', 'Website')}
                 </a>
               )}
               <a
@@ -1649,26 +1752,26 @@ export default function PoiDetailDrawer({
           <div className="stat-card" style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 7 }}>
               <span style={{ background: '#0284c7', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
-                🛒 {poi.subType}
+                🛒 {L === 'ja' ? zhToJaText(poi.subType) : poi.subType}
               </span>
               {poi.brand && <span className="popup-spec-pill">{poi.brand}</span>}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {poi.isTaxFree && <span className="popup-spec-pill">🛂 {isZh ? '免稅 Tax-Free 對應' : 'Tax-Free'}</span>}
-              {poi.hasDispensing && <span className="popup-spec-pill">💊 {isZh ? '調劑處方藥局' : 'Dispensing Pharmacy'}</span>}
-              {poi.hasCardIc && <span className="popup-spec-pill">💳 {isZh ? '刷卡 / Suica / 電子支付' : 'Card / IC Pay'}</span>}
-              {poi.hasParking && <span className="popup-spec-pill">🅿 {isZh ? '停車場' : 'Parking'}</span>}
-              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙通道' : 'Wheelchair'}</span>}
-              {poi.isLateOr24h && <span className="popup-spec-pill">🌙 {isZh ? '深夜 / 24H 營業' : 'Late / 24H'}</span>}
-              {poi.hasToilets && <span className="popup-spec-pill">🚻 {isZh ? '店內廁所 / 熟食' : 'Restroom / Deli'}</span>}
+              {poi.isTaxFree && <span className="popup-spec-pill">🛂 {tr(L, '免稅 Tax-Free 對應', '免税対応 (Tax-Free)', 'Tax-Free')}</span>}
+              {poi.hasDispensing && <span className="popup-spec-pill">💊 {tr(L, '調劑處方藥局', '処方箋調剤', 'Dispensing Pharmacy')}</span>}
+              {poi.hasCardIc && <span className="popup-spec-pill">💳 {tr(L, '刷卡 / Suica / 電子支付', 'カード・Suica・電子マネー', 'Card / IC Pay')}</span>}
+              {poi.hasParking && <span className="popup-spec-pill">🅿 {tr(L, '停車場', '駐車場', 'Parking')}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {tr(L, '無障礙通道', 'バリアフリー', 'Wheelchair')}</span>}
+              {poi.isLateOr24h && <span className="popup-spec-pill">🌙 {tr(L, '深夜 / 24H 營業', '深夜・24H営業', 'Late / 24H')}</span>}
+              {poi.hasToilets && <span className="popup-spec-pill">🚻 {tr(L, '店內廁所 / 熟食', 'トイレ・総菜', 'Restroom / Deli')}</span>}
               {poi.hasWifi && <span className="popup-spec-pill">📶 Wi-Fi</span>}
             </div>
             {(poi.hours || poi.phone) && (
               <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8, lineHeight: 1.55 }}>
-                {poi.hours && <div>🕐 {isZh ? '營業時間：' : 'Hours: '}{poi.hours}</div>}
+                {poi.hours && <div>🕐 {tr(L, '營業時間：', '営業時間：', 'Hours: ')}{poi.hours}</div>}
                 {poi.phone && (
                   <div>
-                    📞 {isZh ? '聯絡電話：' : 'Tel: '}
+                    📞 {tr(L, '聯絡電話：', '電話番号：', 'Tel: ')}
                     <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700 }}>{poi.phone}</a>
                   </div>
                 )}
@@ -1676,11 +1779,11 @@ export default function PoiDetailDrawer({
             )}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartJourneyToPoi?.(poi, 'dest')}>
-                🧭 {isZh ? '乘換案內設為目的地' : 'Set as Destination'}
+                🧭 {tr(L, '乘換案內設為目的地', 'ここへの乗換を検索', 'Set as Destination')}
               </button>
               {poi.website && (
                 <a href={poi.website} target="_blank" rel="noopener noreferrer" className="btn btn-sm" style={{ textDecoration: 'none' }}>
-                  <ExternalLink size={12} /> {isZh ? '官方網站' : 'Website'}
+                  <ExternalLink size={12} /> {tr(L, '官方網站', '公式サイト', 'Website')}
                 </a>
               )}
               <a
@@ -1708,7 +1811,7 @@ export default function PoiDetailDrawer({
                 className="btn btn-sm"
                 onClick={() => onStartJourneyToPoi?.(poi)}
               >
-                {isZh ? '規劃前往此處車程' : 'Plan Journey'}
+                {tr(L, '規劃前往此處車程', 'ここへの経路を検索', 'Plan Journey')}
               </button>
             </div>
           </div>
@@ -1717,13 +1820,13 @@ export default function PoiDetailDrawer({
         {/* Nearest Shinkansen & Airports */}
         {nearby.stations.length > 0 && (
           <div className="stat-card">
-            <div className="stat-card-label">{isZh ? '最近新幹線車站與機場' : 'Nearest Shinkansen & Airports'}</div>
+            <div className="stat-card-label">{tr(L, '最近新幹線車站與機場', '最寄りの新幹線駅・空港', 'Nearest Shinkansen & Airports')}</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 6 }}>
               {nearby.stations.map((s) => (
                 <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.8 }}>
                   <span>
                     <TrainFront size={11} color="#0066cc" style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                    {s.zh}駅
+                    {pickName(s, L)}{L === 'en' ? '' : '駅'}
                   </span>
                   <button
                     type="button"
@@ -1739,7 +1842,7 @@ export default function PoiDetailDrawer({
                 <div key={a.icao} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.8 }}>
                   <span>
                     <Plane size={11} color="#0369a1" style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                    {a.iata} {isZh ? a.zh : a.en}
+                    {a.iata} {pickName(a, L)}
                   </span>
                   <span className="num" style={{ fontSize: 11, color: '#64748b' }}>{a.distKm.toFixed(1)} km</span>
                 </div>

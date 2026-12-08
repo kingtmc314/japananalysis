@@ -35,7 +35,7 @@ export function decodePolyline(str, factor = 1e5) {
 
 export function decodeRailGeo(raw) {
   if (!raw) return raw;
-  const out = { shinkansen: {}, urban: {}, limited_express: {} };
+  const out = { shinkansen: {}, urban: {}, limited_express: {}, highway_buses: {} };
 
   if (raw.shinkansen) {
     Object.entries(raw.shinkansen).forEach(([k, v]) => {
@@ -47,15 +47,28 @@ export function decodeRailGeo(raw) {
   }
   if (raw.urban) {
     Object.entries(raw.urban).forEach(([k, v]) => {
+      const continuous = v.cp ? decodePolyline(v.cp) : v.continuous || [];
       out.urban[k] = {
-        segments: v.p ? v.p.map((s) => decodePolyline(s)) : v.segments || [],
+        segments: v.p ? v.p.map((s) => decodePolyline(s)) : v.segments || (continuous.length ? [continuous] : []),
+        continuous,
       };
     });
   }
   if (raw.limited_express) {
     Object.entries(raw.limited_express).forEach(([k, v]) => {
+      const continuous = v.cp ? decodePolyline(v.cp) : v.continuous || [];
       out.limited_express[k] = {
-        segments: v.p ? v.p.map((s) => decodePolyline(s)) : v.segments || [],
+        segments: v.p ? v.p.map((s) => decodePolyline(s)) : v.segments || (continuous.length ? [continuous] : []),
+        continuous,
+      };
+    });
+  }
+  if (raw.highway_buses) {
+    Object.entries(raw.highway_buses).forEach(([k, v]) => {
+      const continuous = v.cp ? decodePolyline(v.cp) : v.continuous || [];
+      out.highway_buses[k] = {
+        segments: v.p ? v.p.map((s) => decodePolyline(s)) : v.segments || (continuous.length ? [continuous] : []),
+        continuous,
       };
     });
   }

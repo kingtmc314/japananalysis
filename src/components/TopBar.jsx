@@ -21,9 +21,17 @@ import {
 } from 'lucide-react';
 import { APP_VERSION } from '../data/changelogData';
 import { getShindoMeta } from '../utils/metrics';
+import { tr } from '../utils/i18n';
+
+const LANG_OPTIONS = [
+  { id: 'zh', label: '繁體中文', short: '繁中' },
+  { id: 'ja', label: '日本語', short: '日本語' },
+  { id: 'en', label: 'English', short: 'EN' },
+];
 
 export default function TopBar({
   lang,
+  onSetLang,
   onToggleLang,
   activeView,
   setActiveView,
@@ -53,13 +61,15 @@ export default function TopBar({
   overlays,
   setOverlays,
 }) {
-  const isZh = lang === 'zh';
-  const [openMenu, setOpenMenu] = useState(null); // null | 'disaster' | 'transit' | 'explore'
+  const [openMenu, setOpenMenu] = useState(null); // null | 'disaster' | 'transit' | 'explore' | 'analytics' | 'lang'
   const navRef = useRef(null);
+  const langRef = useRef(null);
 
   useEffect(() => {
     const onDocDown = (e) => {
-      if (navRef.current && !navRef.current.contains(e.target)) setOpenMenu(null);
+      const inNav = navRef.current && navRef.current.contains(e.target);
+      const inLang = langRef.current && langRef.current.contains(e.target);
+      if (!inNav && !inLang) setOpenMenu(null);
     };
     const onKey = (e) => {
       if (e.key === 'Escape') setOpenMenu(null);
@@ -78,6 +88,7 @@ export default function TopBar({
   const latestQuake = quakes[0] || null;
   const maxRecentScale = quakes.slice(0, 6).reduce((mx, q) => Math.max(mx, q.maxScale || 0), 0);
   const shindoMeta = getShindoMeta(latestQuake?.maxScale || 0);
+  const shindoText = tr(lang, shindoMeta.zh, shindoMeta.ja, shindoMeta.en);
 
   const elevatedVolcanoes = (liveData?.volcanoes || []).filter((v) => v.alertLevel >= 2);
   const warningsArr = Object.values(liveData?.warningsByPref || {});
@@ -126,34 +137,46 @@ export default function TopBar({
   if (specialPrefCount > 0) {
     bannerPills.push({
       key: 'special',
-      text: `🚨 ${isZh ? `氣象廳特別警報生效中（${specialPrefCount} 都道府縣）` : `JMA Emergency Warning (${specialPrefCount} Prefs)`}`,
+      text: `🚨 ${tr(
+        lang,
+        `氣象廳特別警報生效中（${specialPrefCount} 都道府縣）`,
+        `気象庁特別警報発令中（${specialPrefCount} 都道府県）`,
+        `JMA Emergency Warning (${specialPrefCount} Prefs)`
+      )}`,
     });
   }
   if (warningPrefCount > 0) {
     bannerPills.push({
       key: 'warning',
-      text: `🌩️ ${isZh ? `JMA 氣象警報發布中（${warningPrefCount} 縣）` : `JMA Active Warnings (${warningPrefCount} Prefs)`}`,
+      text: `🌩️ ${tr(
+        lang,
+        `JMA 氣象警報發布中（${warningPrefCount} 縣）`,
+        `気象庁 警報発表中（${warningPrefCount} 都道府県）`,
+        `JMA Active Warnings (${warningPrefCount} Prefs)`
+      )}`,
     });
   }
   if (maxRecentScale >= 40 && latestQuake) {
     bannerPills.push({
       key: 'quake',
-      text: `🌋 ${latestQuake.hypocenter} M${latestQuake.magnitude?.toFixed(1)} · ${shindoMeta.zh}`,
+      text: `🌋 ${latestQuake.hypocenter} M${latestQuake.magnitude?.toFixed(1)} · ${shindoText}`,
     });
   }
   if (typhoons.length > 0) {
     bannerPills.push({
       key: 'typhoon',
-      text: `🌀 ${isZh ? `台風情報監測中 (${typhoons.length})` : `Typhoon Watch (${typhoons.length})`}`,
+      text: `🌀 ${tr(lang, `台風情報監測中 (${typhoons.length})`, `台風情報監視中 (${typhoons.length})`, `Typhoon Watch (${typhoons.length})`)}`,
     });
   }
   const volcanoLv4 = elevatedVolcanoes.filter((v) => v.alertLevel >= 4);
   if (volcanoLv4.length > 0) {
     bannerPills.push({
       key: 'volcano',
-      text: `⛰️ ${isZh ? `火山警戒 Lv4+ (${volcanoLv4.length})` : `Volcano Alert Lv4+ (${volcanoLv4.length})`}`,
+      text: `⛰️ ${tr(lang, `火山警戒 Lv4+ (${volcanoLv4.length})`, `噴火警戒レベル4以上 (${volcanoLv4.length})`, `Volcano Alert Lv4+ (${volcanoLv4.length})`)}`,
     });
   }
+
+  const currentLangMeta = LANG_OPTIONS.find((o) => o.id === lang) || LANG_OPTIONS[0];
 
   return (
     <>
@@ -163,7 +186,7 @@ export default function TopBar({
             id="btn-toggle-sidebar"
             className="btn btn-sm mobile-toggle-btn"
             onClick={onToggleSidebar}
-            aria-label="Toggle controls"
+            aria-label={tr(lang, '切換側欄', 'メニュー切替', 'Toggle controls')}
             aria-expanded={Boolean(sidebarOpen)}
           >
             <Menu size={16} />
@@ -173,12 +196,15 @@ export default function TopBar({
           </div>
           <div>
             <h1 className="brand-title">
-              {isZh ? '日本全能地理與實時監察平台' : 'JP InfoMap Pro'}
+              {tr(lang, '日本全能地理與實時監察平台', '日本全国リアルタイム地理・防災プラットフォーム', 'JP InfoMap Pro')}
             </h1>
             <div className="brand-subtitle">
-              {isZh
-                ? '47都道府縣 · OSM實測鐵路 · 防災氣象實況'
-                : '47 Prefs · OSM Exact Rail · Live Hazards'}
+              {tr(
+                lang,
+                '47都道府縣 · OSM實測鐵路 · 防災氣象實況',
+                '47都道府県 · OSM実測鉄道 · 防災・気象リアルタイム',
+                '47 Prefs · OSM Exact Rail · Live Hazards'
+              )}
             </div>
           </div>
         </div>
@@ -194,7 +220,7 @@ export default function TopBar({
             }}
           >
             <MapIcon size={14} />
-            <span>{isZh ? '互動地圖' : 'Map'}</span>
+            <span>{tr(lang, '互動地圖', 'インタラクティブ地図', 'Map')}</span>
           </button>
 
           {/* Disaster & Weather Dropdown */}
@@ -207,7 +233,7 @@ export default function TopBar({
               aria-expanded={openMenu === 'disaster'}
             >
               <Activity size={14} />
-              <span>{isZh ? '防災氣象' : 'Disaster'}</span>
+              <span>{tr(lang, '防災氣象', '防災・気象', 'Disaster')}</span>
               {(specialPrefCount > 0 || maxRecentScale >= 40) && (
                 <span className="nav-tab-badge-alert">{specialPrefCount || shindoMeta.label}</span>
               )}
@@ -216,31 +242,31 @@ export default function TopBar({
             {openMenu === 'disaster' && (
               <div className="nav-dropdown-menu" role="menu">
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'quake' ? 'active' : ''}`} onClick={() => runNavAction(onOpenQuakeDrawer)}>
-                  <span>🌋 {isZh ? '地震震度 & 117 活火山警戒' : 'Earthquakes & 117 Volcanoes'}</span>
+                  <span>🌋 {tr(lang, '地震震度 & 117 活火山警戒', '地震情報 & 117 活火山警戒', 'Earthquakes & 117 Volcanoes')}</span>
                   <span className={`nav-dropdown-badge ${maxRecentScale >= 40 ? 'alert' : ''}`}>{quakes.length}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'alerts' ? 'active' : ''}`} onClick={() => runNavAction(() => onOpenAlertsDrawer('news'))}>
-                  <span>📰 {isZh ? 'NHK 即時新聞 · 鐵路延誤' : 'NHK Live News & Rail Alerts'}</span>
+                  <span>📰 {tr(lang, 'NHK 即時新聞 · 鐵路延誤', 'NHKニュース・列車運行情報', 'NHK Live News & Rail Alerts')}</span>
                   {newsCount > 0 && <span className="nav-dropdown-badge on">{newsCount}</span>}
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'weather' ? 'active' : ''}`} onClick={() => runNavAction(onOpenWeatherDrawer)}>
-                  <span>🌦️ {isZh ? 'JMA 一週預報 · AMeDAS 極值' : 'JMA 7-Day & AMeDAS'}</span>
-                  {warningPrefCount > 0 && <span className="nav-dropdown-badge alert">{warningPrefCount}縣</span>}
+                  <span>🌦️ {tr(lang, 'JMA 一週預報 · AMeDAS 極值', '気象庁 週間予報・アメダス極値', 'JMA 7-Day & AMeDAS')}</span>
+                  {warningPrefCount > 0 && <span className="nav-dropdown-badge alert">{tr(lang, `${warningPrefCount}縣`, `${warningPrefCount}`, `${warningPrefCount}`)}</span>}
                 </button>
                 <button type="button" className={`nav-dropdown-item ${overlays?.rain_radar ? 'active' : ''}`} onClick={() => toggleOverlay('rain_radar')}>
-                  <span>🌧️ {isZh ? 'JMA 動態 +60分降水雷達' : 'JMA +60m Rain Radar'}</span>
+                  <span>🌧️ {tr(lang, 'JMA 動態 +60分降水雷達', '気象庁 高解像度降水ナウキャスト (+60分)', 'JMA +60m Rain Radar')}</span>
                   <span className={`nav-dropdown-badge ${overlays?.rain_radar ? 'on' : ''}`}>{overlays?.rain_radar ? 'ON' : 'OFF'}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${overlays?.himawari ? 'active' : ''}`} onClick={() => toggleOverlay('himawari')}>
-                  <span>🛰️ {isZh ? '向日葵9號 衛星紅外雲圖' : 'Himawari-9 Satellite IR'}</span>
+                  <span>🛰️ {tr(lang, '向日葵9號 衛星紅外雲圖', 'ひまわり9号 赤外雲画像', 'Himawari-9 Satellite IR')}</span>
                   <span className={`nav-dropdown-badge ${overlays?.himawari ? 'on' : ''}`}>{overlays?.himawari ? 'ON' : 'OFF'}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${overlays?.hazard_tsunami ? 'active' : ''}`} onClick={() => toggleOverlay('hazard_tsunami')}>
-                  <span>🌊 {isZh ? '國土地理院 官方海嘯浸水風險圖' : 'GSI Official Tsunami Hazard'}</span>
+                  <span>🌊 {tr(lang, '國土地理院 官方海嘯浸水風險圖', '国土地理院 津波浸水想定図', 'GSI Official Tsunami Hazard')}</span>
                   <span className={`nav-dropdown-badge ${overlays?.hazard_tsunami ? 'on' : ''}`}>{overlays?.hazard_tsunami ? 'ON' : 'OFF'}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${overlays?.hazard_flood ? 'active' : ''}`} onClick={() => toggleOverlay('hazard_flood')}>
-                  <span>💧 {isZh ? '國土地理院 官方洪水・土石流風險圖' : 'GSI Official Flood Hazard'}</span>
+                  <span>💧 {tr(lang, '國土地理院 官方洪水・土石流風險圖', '国土地理院 洪水・土砂災害ハザード', 'GSI Official Flood Hazard')}</span>
                   <span className={`nav-dropdown-badge ${overlays?.hazard_flood ? 'on' : ''}`}>{overlays?.hazard_flood ? 'ON' : 'OFF'}</span>
                 </button>
               </div>
@@ -257,31 +283,31 @@ export default function TopBar({
               aria-expanded={openMenu === 'transit'}
             >
               <Compass size={14} />
-              <span>{isZh ? '交通出行' : 'Transit'}</span>
+              <span>{tr(lang, '交通出行', '交通・乗換', 'Transit')}</span>
               <ChevronDown size={12} />
             </button>
             {openMenu === 'transit' && (
               <div className="nav-dropdown-menu" role="menu">
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'route_search' ? 'active' : ''}`} onClick={() => runNavAction(onOpenRouteSearch)}>
-                  <span>🔍 {isZh ? '搜尋全國鐵路・高速・海空路線' : 'Search All JP Rail & Corridors'}</span>
+                  <span>🔍 {tr(lang, '搜尋全國鐵路・高速・海空路線', '全国鉄道・高速・空海路検索', 'Search All JP Rail & Corridors')}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'journey' ? 'active' : ''}`} onClick={() => runNavAction(onOpenJourneyPlanner)}>
-                  <span>🧭 {isZh ? '日本乘換案內 Pro (早・安・楽)' : 'Japan Norikae Annai Pro'}</span>
+                  <span>🧭 {tr(lang, '日本乘換案內 Pro (早・安・楽)', '乗換案内 Pro (早・安・楽)', 'Japan Norikae Annai Pro')}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${overlays?.live_trains ? 'active' : ''}`} onClick={() => toggleOverlay('live_trains')}>
-                  <span>🌐 {isZh ? '全交通實時動態 (鐵路/巴士/船/機)' : 'All-System Live Transit'}</span>
+                  <span>🌐 {tr(lang, '全交通實時動態 (鐵路/巴士/船/機)', '全交通ライブ (鉄道・バス・フェリー・空路)', 'All-System Live Transit')}</span>
                   <span className={`nav-dropdown-badge ${overlays?.live_trains ? 'on' : ''}`}>{overlays?.live_trains ? 'ON' : 'OFF'}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'expressways' ? 'active' : ''}`} onClick={() => runNavAction(onOpenExpresswaysDrawer)}>
-                  <span>🛣️ {isZh ? '高速公路・跨海大橋・隧道 (55段)' : 'Expressways, Bridges & Tunnels (55)'}</span>
+                  <span>🛣️ {tr(lang, '高速公路・跨海大橋・隧道 (55段)', '高速道路・海峡大橋・トンネル (55区間)', 'Expressways, Bridges & Tunnels (55)')}</span>
                   <span className="nav-dropdown-badge on">LIVE</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'airport' ? 'active' : ''}`} onClick={() => runNavAction(onOpenAirportDrawer)}>
-                  <span>✈️ {isZh ? '全日本 45 機場＋22 實時 METAR' : 'All 45 Airports & 22 METAR'}</span>
+                  <span>✈️ {tr(lang, '全日本 45 機場＋22 實時 METAR', '全国45空港 + 22リアルタイムMETAR', 'All 45 Airports & 22 METAR')}</span>
                   {metarCount > 0 && <span className="nav-dropdown-badge on">{metarCount}</span>}
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'nearby' ? 'active' : ''}`} onClick={() => runNavAction(onLocateMe)}>
-                  <span>📍 {isZh ? '我的位置 / 模擬日本城市定位' : 'My Location / Simulate JP City'}</span>
+                  <span>📍 {tr(lang, '我的位置 / 模擬日本城市定位', '現在地 / 日本主要都市をシミュレート', 'My Location / Simulate JP City')}</span>
                 </button>
               </div>
             )}
@@ -297,24 +323,24 @@ export default function TopBar({
               aria-expanded={openMenu === 'explore'}
             >
               <Sparkles size={14} />
-              <span>{isZh ? '觀光工具' : 'Toolkit'}</span>
+              <span>{tr(lang, '觀光工具', '観光・生活', 'Toolkit')}</span>
               <ChevronDown size={12} />
             </button>
             {openMenu === 'explore' && (
               <div className="nav-dropdown-menu" role="menu">
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'toolkit' ? 'active' : ''}`} onClick={() => runNavAction(onOpenToolkitDrawer)}>
-                  <span>💴 {isZh ? '日圓匯率免稅・JR Pass・東電油價' : 'JPY FX · JR Pass · Power/Fuel'}</span>
+                  <span>💴 {tr(lang, '日圓匯率免稅・JR Pass・東電油價', '円為替・免税・JRパス・東電・燃料価格', 'JPY FX · JR Pass · Power/Fuel')}</span>
                   {hkdPer100Jpy && <span className="nav-dropdown-badge on">HK${hkdPer100Jpy}</span>}
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'events' ? 'active' : ''}`} onClick={() => runNavAction(onOpenEventsDrawer)}>
-                  <span>🌸 {isZh ? '日本四季盛事 & 47縣櫻楓前線' : 'Festivals & 47-Pref Sakura Front'}</span>
+                  <span>🌸 {tr(lang, '日本四季盛事 & 47縣櫻楓前線', '四季の祭り & 47都道府県 桜・紅葉前線', 'Festivals & 47-Pref Sakura Front')}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'ski_marine' ? 'active' : ''}`} onClick={() => runNavAction(onOpenSkiMarineDrawer)}>
-                  <span>🎿 {isZh ? '72h 粉雪降雪・溫泉・20海峽浪高' : 'Ski Snowfall · Onsen · Marine'}</span>
+                  <span>🎿 {tr(lang, '72h 粉雪降雪・溫泉・20海峽浪高', '72時間降雪・名湯温泉・20海峡波浪', 'Ski Snowfall · Onsen · Marine')}</span>
                   <span className="nav-dropdown-badge on">LIVE</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'outdoor' ? 'active' : ''}`} onClick={() => runNavAction(onOpenOutdoorDrawer)}>
-                  <span>🚴 {isZh ? '島波海道/琵琶湖/富士山 單車健行' : 'Cycling, Running & Hiking Trails'}</span>
+                  <span>🚴 {tr(lang, '島波海道/琵琶湖/富士山 單車健行', 'しまなみ海道・琵琶湖・富士山ルート', 'Cycling, Running & Hiking Trails')}</span>
                 </button>
               </div>
             )}
@@ -330,7 +356,7 @@ export default function TopBar({
               aria-expanded={openMenu === 'analytics'}
             >
               <BarChart3 size={14} />
-              <span>{isZh ? '戰情分析' : 'Analytics'}</span>
+              <span>{tr(lang, '戰情分析', 'データ分析', 'Analytics')}</span>
               {compareCount > 0 && <span className="tab-badge">{compareCount}</span>}
               <ChevronDown size={12} />
             </button>
@@ -347,7 +373,7 @@ export default function TopBar({
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <ShieldAlert size={13} color="#dc2626" />
-                    {isZh ? '防災戰情中心' : 'Disaster Command'}
+                    {tr(lang, '防災戰情中心', '防災モニター本部', 'Disaster Command')}
                   </span>
                 </button>
                 <button
@@ -361,7 +387,7 @@ export default function TopBar({
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <GitCompareArrows size={13} color="#0b5cab" />
-                    {isZh ? '47縣市橫向比較' : '47-Pref Compare'}
+                    {tr(lang, '47縣市橫向比較', '47都道府県比較', '47-Pref Compare')}
                   </span>
                   {compareCount > 0 && <span className="nav-dropdown-badge on">{compareCount}</span>}
                 </button>
@@ -376,7 +402,7 @@ export default function TopBar({
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <Sliders size={13} color="#059669" />
-                    {isZh ? '智能移居選區' : 'Smart Finder'}
+                    {tr(lang, '智能移居選區', '最適地域ファインダー', 'Smart Finder')}
                   </span>
                 </button>
                 <button
@@ -390,7 +416,7 @@ export default function TopBar({
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <BarChart3 size={13} color="#7c3aed" />
-                    {isZh ? '全國數據分析' : 'National Analytics'}
+                    {tr(lang, '全國數據分析', '全国データ統計・ランキング', 'National Analytics')}
                   </span>
                 </button>
               </div>
@@ -409,7 +435,12 @@ export default function TopBar({
             type="button"
             className="btn btn-sm ver-badge-btn"
             onClick={() => onOpenChangelog('changelog')}
-            title={isZh ? `查看版本歷程 (${APP_VERSION}) 及使用說明書` : `Changelog (${APP_VERSION}) & User Guide`}
+            title={tr(
+              lang,
+              `查看版本歷程 (${APP_VERSION}) 及使用說明書`,
+              `更新履歴 (${APP_VERSION})・操作ガイド`,
+              `Changelog (${APP_VERSION}) & User Guide`
+            )}
           >
             <History size={13} />
             <span className="num">{APP_VERSION}</span>
@@ -422,22 +453,45 @@ export default function TopBar({
             className="btn btn-sm"
             onClick={onRefreshLive}
             disabled={loadingLive}
-            title={isZh ? '立即刷新實時數據' : 'Refresh Live Data'}
+            title={tr(lang, '立即刷新實時數據', 'リアルタイムデータを更新', 'Refresh Live Data')}
             style={{ padding: '4px 7px' }}
           >
             <RefreshCw size={13} className={loadingLive ? 'spin' : ''} />
           </button>
 
-          <button
-            id="btn-lang-toggle"
-            type="button"
-            className="btn btn-sm"
-            onClick={onToggleLang}
-            title="Switch Language"
-          >
-            <Globe size={13} />
-            <span>{isZh ? 'EN' : '繁中'}</span>
-          </button>
+          <div className="lang-dropdown-wrap" ref={langRef}>
+            <button
+              id="btn-lang-toggle"
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setOpenMenu((m) => (m === 'lang' ? null : 'lang'))}
+              title={tr(lang, '切換語言', '言語切替', 'Switch Language')}
+              aria-expanded={openMenu === 'lang'}
+            >
+              <Globe size={13} />
+              <span>{currentLangMeta.short}</span>
+            </button>
+            {openMenu === 'lang' && (
+              <div className="lang-dropdown-menu" role="menu" aria-label="Language">
+                {LANG_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    id={`lang-opt-${opt.id}`}
+                    type="button"
+                    className={`lang-dropdown-item ${lang === opt.id ? 'active' : ''}`}
+                    onClick={() => {
+                      if (onSetLang) onSetLang(opt.id);
+                      else onToggleLang?.();
+                      setOpenMenu(null);
+                    }}
+                  >
+                    <span>{opt.label}</span>
+                    {lang === opt.id && <span>✓</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -446,7 +500,7 @@ export default function TopBar({
         {/* 1. Core: Tokyo Temp (+ inline AQI on desktop) */}
         <button type="button" className="kpi-chip" onClick={() => runNavAction(onOpenWeatherDrawer)}>
           <CloudSun size={12} color="#0284c7" />
-          <span className="kpi-label">{isZh ? '東京氣溫' : 'Tokyo'}</span>
+          <span className="kpi-label">{tr(lang, '東京氣溫', '東京気温', 'Tokyo')}</span>
           <span className="kpi-value num">{tokyoTemp != null ? `${tokyoTemp.toFixed(1)}°C` : '—'}</span>
           {tokyoAqi != null && (
             <span className="kpi-sub kpi-desktop-only num" style={{ color: '#15803d' }}>
@@ -463,15 +517,13 @@ export default function TopBar({
           style={activeDrawer === 'quake' ? { borderColor: '#dc2626', background: '#fef2f2' } : undefined}
         >
           <Activity size={12} color={maxRecentScale >= 30 ? '#dc2626' : '#0f766e'} />
-          <span className="kpi-label">{isZh ? '地震/火山' : 'Quake'}</span>
+          <span className="kpi-label">{tr(lang, '地震/火山', '地震/火山', 'Quake')}</span>
           <span className="kpi-value num" style={{ color: maxRecentScale >= 30 ? '#dc2626' : '#0f766e' }}>
             {maxRecentScale >= 40 && latestQuake
-              ? `M${latestQuake.magnitude?.toFixed(1)} ${shindoMeta.zh}`
+              ? `M${latestQuake.magnitude?.toFixed(1)} ${shindoText}`
               : latestQuake
-              ? shindoMeta.zh
-              : isZh
-              ? '正常'
-              : 'Normal'}
+              ? shindoText
+              : tr(lang, '正常', '地震なし', 'Normal')}
           </span>
         </button>
 
@@ -482,18 +534,24 @@ export default function TopBar({
           onClick={() => runNavAction(() => onOpenAlertsDrawer('warnings'))}
         >
           <AlertTriangle size={12} color={specialPrefCount > 0 ? '#dc2626' : warningPrefCount > 0 ? '#d97706' : '#0f766e'} />
-          <span className="kpi-label">{isZh ? '氣象警報' : 'Warn'}</span>
+          <span className="kpi-label">{tr(lang, '氣象警報', '気象警報', 'Warn')}</span>
           <span className="kpi-value num" style={{ color: specialPrefCount > 0 ? '#dc2626' : warningPrefCount > 0 ? '#d97706' : '#0f766e' }}>
-            {specialPrefCount > 0 ? `${specialPrefCount}特別` : warningPrefCount > 0 ? `${warningPrefCount}縣` : isZh ? '無警報' : 'Clear'}
+            {specialPrefCount > 0
+              ? tr(lang, `${specialPrefCount}特別`, `${specialPrefCount}特別`, `${specialPrefCount} Emerg`)
+              : warningPrefCount > 0
+              ? tr(lang, `${warningPrefCount}縣`, `${warningPrefCount}件`, `${warningPrefCount} Pref`)
+              : tr(lang, '無警報', '警報なし', 'Clear')}
           </span>
         </button>
 
         {/* 4. Core: Rail / Expressway */}
         <button type="button" className="kpi-chip" onClick={() => runNavAction(onOpenExpresswaysDrawer)}>
           <TrainFront size={12} color="#0b5cab" />
-          <span className="kpi-label">{isZh ? '鐵路/高速' : 'Transit'}</span>
+          <span className="kpi-label">{tr(lang, '鐵路/高速', '鉄道/高速', 'Transit')}</span>
           <span className="kpi-value num" style={{ color: railAlertsCount > 0 ? '#ea580c' : '#0f766e' }}>
-            {railAlertsCount > 0 ? `${railAlertsCount}延` : isZh ? '順暢' : 'Clear'}
+            {railAlertsCount > 0
+              ? tr(lang, `${railAlertsCount}延`, `${railAlertsCount}件遅延`, `${railAlertsCount} Delay`)
+              : tr(lang, '順暢', '平常運転', 'Clear')}
           </span>
         </button>
 
@@ -505,7 +563,7 @@ export default function TopBar({
           style={activeDrawer === 'alerts' ? { borderColor: '#4f46e5', background: '#eef2ff' } : undefined}
         >
           <Newspaper size={12} color="#4f46e5" />
-          <span className="kpi-label">{isZh ? '即時新聞' : 'News'}</span>
+          <span className="kpi-label">{tr(lang, '即時新聞', '速報ニュース', 'News')}</span>
           <span className="kpi-value num" style={{ color: '#4f46e5' }}>{newsCount}</span>
         </button>
 
@@ -518,7 +576,7 @@ export default function TopBar({
           </span>
           {tepco && (
             <span className="kpi-sub num" style={{ color: (tepco?.usagePct || 0) >= 92 ? '#dc2626' : '#0f766e' }}>
-              · {isZh ? '東電' : 'Grid'} {tepco.usagePct}%
+              · {tr(lang, '東電', '東電', 'Grid')} {tepco.usagePct}%
             </span>
           )}
         </button>
@@ -552,7 +610,7 @@ export default function TopBar({
               </span>
             ))}
           </div>
-          <span className="weather-alert-cta">{isZh ? '詳情 ›' : 'Details ›'}</span>
+          <span className="weather-alert-cta">{tr(lang, '詳情 ›', '詳細 ›', 'Details ›')}</span>
         </div>
       )}
     </>

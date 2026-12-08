@@ -6,6 +6,7 @@ import {
   URBAN_RAIL_LINES,
 } from '../data/shinkansenData';
 import { JP_LIMITED_EXPRESS } from '../data/jpExtendedData';
+import { normalizeLang, tr } from './i18n';
 import { haversineKm } from './metrics';
 
 const URBAN_BY_CODE = Object.fromEntries(URBAN_RAIL_LINES.map((u) => [u.code, u]));
@@ -247,9 +248,9 @@ export const SHINKANSEN_FULL_CORRIDORS = {
   KYUSHU: [...(SHINKANSEN_LINE_BY_CODE.KYUSHU?.stationIds || [])],
   NISHIKYUSHU: [...(SHINKANSEN_LINE_BY_CODE.NISHIKYUSHU?.stationIds || [])],
   TOHOKU: [...(SHINKANSEN_LINE_BY_CODE.TOHOKU?.stationIds || [])],
-  HOKKAIDO: ['TOKYO', 'UENO', 'OMIYA', 'SENDAI', 'MORIOKA', 'HACHINOHE', ...(SHINKANSEN_LINE_BY_CODE.HOKKAIDO?.stationIds || [])],
+  HOKKAIDO: ['TOKYO', 'UENO', 'OMIYA', 'SENDAI', 'MORIOKA', 'IWATENUMAKUNAI', 'NINOHE', 'HACHINOHE', 'SHICHINOHE_TOWADA', ...(SHINKANSEN_LINE_BY_CODE.HOKKAIDO?.stationIds || [])],
   JOETSU: ['TOKYO', 'UENO', 'OMIYA', ...(SHINKANSEN_LINE_BY_CODE.JOETSU?.stationIds || []).slice(1)],
-  HOKURIKU: ['TOKYO', 'UENO', 'OMIYA', ...(SHINKANSEN_LINE_BY_CODE.HOKURIKU?.stationIds || [])],
+  HOKURIKU: ['TOKYO', 'UENO', 'OMIYA', 'KUMAGAYA', 'HONJOWASEDA', ...(SHINKANSEN_LINE_BY_CODE.HOKURIKU?.stationIds || [])],
   YAMAGATA: ['TOKYO', 'UENO', 'OMIYA', 'UTSUNOMIYA', 'KORIYAMA', ...(SHINKANSEN_LINE_BY_CODE.YAMAGATA?.stationIds || [])],
   AKITA: ['TOKYO', 'UENO', 'OMIYA', 'SENDAI', ...(SHINKANSEN_LINE_BY_CODE.AKITA?.stationIds || [])],
 };
@@ -270,14 +271,16 @@ export const SHINKANSEN_CORRIDOR_LEGS = {
 const SHINKANSEN_SERVICE_RULES = {
   TOKAIDO: [
     { name: 'のぞみ Nozomi', short: 'のぞみ', color: '#0066cc', tier: 'express', stopIds: ['TOKYO', 'SHINAGAWA', 'SHINYOKOHAMA', 'NAGOYA', 'KYOTO', 'SHINOSAKA'], terminiDown: ['SHINOSAKA', 'NAGOYA', { throughName: '博多 (山陽直通)', tag: '直通', kind: 'through' }, { throughName: '広島 (山陽直通)', tag: '直通', kind: 'through' }], terminiUp: ['TOKYO'] },
-    { name: 'ひかり Hikari', short: 'ひかり', color: '#0284c7', tier: 'rapid', stopIds: ['TOKYO', 'SHINAGAWA', 'SHINYOKOHAMA', 'ODAWARA', 'SHIZUOKA', 'HAMAMATSU', 'NAGOYA', 'MAIBARA', 'KYOTO', 'SHINOSAKA'], terminiDown: ['SHINOSAKA', 'NAGOYA', { throughName: '岡山 (山陽直通)', tag: '直通', kind: 'through' }], terminiUp: ['TOKYO'] },
+    { name: 'ひかり Hikari', short: 'ひかり', color: '#0284c7', tier: 'rapid', stopIds: ['TOKYO', 'SHINAGAWA', 'SHINYOKOHAMA', 'MISHIMA', 'SHIZUOKA', 'HAMAMATSU', 'NAGOYA', 'KYOTO', 'SHINOSAKA'], terminiDown: ['SHINOSAKA', 'NAGOYA', { throughName: '岡山 (山陽直通)', tag: '直通', kind: 'through' }], terminiUp: ['TOKYO'] },
+    { name: 'ひかり (小田原・米原停車)', short: 'ひかり', color: '#0284c7', tier: 'rapid', stopIds: ['TOKYO', 'SHINAGAWA', 'SHINYOKOHAMA', 'ODAWARA', 'ATAMI', 'TOYOHASHI', 'NAGOYA', 'GIFUHASHIMA', 'MAIBARA', 'KYOTO', 'SHINOSAKA'], terminiDown: ['SHINOSAKA', { throughName: '岡山 (山陽直通)', tag: '直通', kind: 'through' }], terminiUp: ['TOKYO'] },
     { name: 'のぞみ (臨時)', short: 'のぞみ臨', color: '#1d4ed8', tier: 'express', isSpecial: true, specialTag: '臨時', specialKind: 'extra', stopIds: ['TOKYO', 'SHINAGAWA', 'SHINYOKOHAMA', 'NAGOYA', 'KYOTO', 'SHINOSAKA'], terminiDown: ['SHINOSAKA', 'NAGOYA'], terminiUp: ['TOKYO'] },
     { name: 'こだま Kodama', short: 'こだま', color: '#0ea5e9', tier: 'local', stopIds: 'ALL', terminiDown: ['SHIZUOKA', 'HAMAMATSU', 'NAGOYA', 'SHINOSAKA'], terminiUp: ['SHIZUOKA', 'NAGOYA', 'TOKYO'] },
   ],
   SANYO: [
     { name: 'のぞみ / みずほ', short: 'のぞみ', color: '#0284c7', tier: 'express', stopIds: ['SHINOSAKA', 'SHINKOBE', 'OKAYAMA', 'HIROSHIMA', 'KOKURA', 'HAKATA'], terminiDown: ['HAKATA', 'HIROSHIMA'], terminiUp: ['SHINOSAKA', { throughName: '東京 (東海道直通)', tag: '直通', kind: 'through' }] },
+    { name: 'のぞみ (姫路・福山・新山口)', short: 'のぞみ', color: '#0284c7', tier: 'express', stopIds: ['SHINOSAKA', 'SHINKOBE', 'HIMEJI', 'OKAYAMA', 'FUKUYAMA', 'HIROSHIMA', 'TOKUYAMA', 'SHINYAMAGUCHI', 'KOKURA', 'HAKATA'], terminiDown: ['HAKATA', 'HIROSHIMA'], terminiUp: ['SHINOSAKA', { throughName: '東京 (東海道直通)', tag: '直通', kind: 'through' }] },
     { name: 'さくら Sakura', short: 'さくら', color: '#db2777', tier: 'rapid', stopIds: ['SHINOSAKA', 'SHINKOBE', 'HIMEJI', 'OKAYAMA', 'FUKUYAMA', 'HIROSHIMA', 'SHINYAMAGUCHI', 'KOKURA', 'HAKATA'], terminiDown: ['HAKATA', { throughName: '鹿児島中央 (九州直通)', tag: '直通', kind: 'through' }, { throughName: '熊本 (九州直通)', tag: '直通', kind: 'through' }], terminiUp: ['SHINOSAKA'] },
-    { name: 'ひかりレールスター', short: 'レール★', color: '#0369a1', tier: 'rapid', isSpecial: true, specialTag: '特別', specialKind: 'special', stopIds: ['SHINOSAKA', 'SHINKOBE', 'HIMEJI', 'OKAYAMA', 'FUKUYAMA', 'HIROSHIMA', 'SHINYAMAGUCHI', 'KOKURA', 'HAKATA'], terminiDown: ['HAKATA', 'HIROSHIMA'], terminiUp: ['OKAYAMA', 'SHINOSAKA'] },
+    { name: 'ひかりレールスター', short: 'レール★', color: '#0369a1', tier: 'rapid', isSpecial: true, specialTag: '特別', specialKind: 'special', stopIds: ['SHINOSAKA', 'SHINKOBE', 'HIMEJI', 'OKAYAMA', 'FUKUYAMA', 'HIROSHIMA', 'TOKUYAMA', 'SHINYAMAGUCHI', 'SHINSHIMONOSEKI', 'KOKURA', 'HAKATA'], terminiDown: ['HAKATA', 'HIROSHIMA'], terminiUp: ['OKAYAMA', 'SHINOSAKA'] },
     { name: 'ハローキティ新幹線', short: 'キティ', color: '#ec4899', tier: 'local', isSpecial: true, specialTag: '観光', specialKind: 'tourist', stopIds: 'ALL', terminiDown: ['HAKATA'], terminiUp: ['SHINOSAKA'] },
     { name: 'こだま Kodama', short: 'こだま', color: '#0ea5e9', tier: 'local', stopIds: 'ALL', terminiDown: ['OKAYAMA', 'HIROSHIMA', 'HAKATA'], terminiUp: ['HIROSHIMA', 'OKAYAMA', 'SHINOSAKA'] },
   ],
@@ -285,6 +288,7 @@ const SHINKANSEN_SERVICE_RULES = {
     { name: 'みずほ Mizuho', short: 'みずほ', color: '#b91c1c', tier: 'express', stopIds: ['HAKATA', 'KUMAMOTO', 'KAGOSHIMACHUO'], terminiDown: ['KAGOSHIMACHUO', 'KUMAMOTO'], terminiUp: ['HAKATA', { throughName: '新大阪 (山陽直通)', tag: '直通', kind: 'through' }] },
     { name: 'みずほ (臨時)', short: 'みずほ臨', color: '#991b1b', tier: 'express', isSpecial: true, specialTag: '臨時', specialKind: 'extra', stopIds: ['HAKATA', 'KUMAMOTO', 'KAGOSHIMACHUO'], terminiDown: ['KAGOSHIMACHUO'], terminiUp: ['HAKATA', { throughName: '新大阪 (山陽直通)', tag: '直通', kind: 'through' }] },
     { name: 'さくら Sakura', short: 'さくら', color: '#dc2626', tier: 'rapid', stopIds: ['HAKATA', 'SHINTOSU', 'KURUME', 'KUMAMOTO', 'SHINYATSUSHIRO', 'SENDAI_KYUSHU', 'KAGOSHIMACHUO'], terminiDown: ['KAGOSHIMACHUO', 'KUMAMOTO'], terminiUp: ['HAKATA', { throughName: '新大阪 (山陽直通)', tag: '直通', kind: 'through' }] },
+    { name: 'さくら (各停系)', short: 'さくら', color: '#dc2626', tier: 'rapid', stopIds: 'ALL', terminiDown: ['KAGOSHIMACHUO', 'KUMAMOTO'], terminiUp: ['HAKATA', { throughName: '新大阪 (山陽直通)', tag: '直通', kind: 'through' }] },
     { name: 'つばめ Tsubame', short: 'つばめ', color: '#ea580c', tier: 'local', stopIds: 'ALL', terminiDown: ['KUMAMOTO', 'KAGOSHIMACHUO'], terminiUp: ['KUMAMOTO', 'HAKATA'] },
   ],
   NISHIKYUSHU: [
@@ -292,14 +296,16 @@ const SHINKANSEN_SERVICE_RULES = {
   ],
   TOHOKU: [
     { name: 'はやぶさ Hayabusa', short: 'はやぶさ', color: '#16a34a', tier: 'express', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'SENDAI', 'MORIOKA', 'HACHINOHE', 'SHINAOMORI'], terminiDown: ['SHINAOMORI', 'SENDAI', 'MORIOKA', { throughName: '新函館北斗 (北海道直通)', tag: '直通', kind: 'through' }], terminiUp: ['TOKYO'] },
+    { name: 'はやぶさ (盛岡以北各停)', short: 'はやぶさ', color: '#16a34a', tier: 'express', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'SENDAI', 'MORIOKA', 'IWATENUMAKUNAI', 'NINOHE', 'HACHINOHE', 'SHICHINOHE_TOWADA', 'SHINAOMORI'], terminiDown: ['SHINAOMORI', { throughName: '新函館北斗 (北海道直通)', tag: '直通', kind: 'through' }], terminiUp: ['TOKYO'] },
     { name: 'はやぶさ・こまち (併結)', short: 'はや・こま', color: '#db2777', tier: 'express', isSpecial: true, specialTag: '連結', specialKind: 'coupled', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'SENDAI', 'MORIOKA', 'HACHINOHE', 'SHINAOMORI'], terminiDown: ['MORIOKA', 'SHINAOMORI', { throughName: '秋田・新函館北斗', tag: '連結', kind: 'coupled' }], terminiUp: ['TOKYO'] },
     { name: 'はやぶさ (臨時)', short: 'はやぶさ臨', color: '#15803d', tier: 'express', isSpecial: true, specialTag: '臨時', specialKind: 'extra', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'SENDAI', 'MORIOKA', 'HACHINOHE', 'SHINAOMORI'], terminiDown: ['SENDAI', 'MORIOKA', 'SHINAOMORI'], terminiUp: ['TOKYO'] },
     { name: 'やまびこ・つばさ (併結)', short: 'やま・つば', color: '#f97316', tier: 'rapid', isSpecial: true, specialTag: '連結', specialKind: 'coupled', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'UTSUNOMIYA', 'KORIYAMA', 'FUKUSHIMA', 'SHIROISHIZAO', 'SENDAI'], terminiDown: ['SENDAI', { throughName: '新庄・山形 (連結)', tag: '連結', kind: 'coupled' }], terminiUp: ['TOKYO'] },
-    { name: 'やまびこ Yamabiko', short: 'やまびこ', color: '#0d9488', tier: 'rapid', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'UTSUNOMIYA', 'KORIYAMA', 'FUKUSHIMA', 'SHIROISHIZAO', 'SENDAI', 'FURUKAWA', 'KURIKOMAKOGEN', 'ICHINOSEKI', 'MIZUSAWAESASHI', 'KITAKAMI', 'SHINHANAMAKI', 'MORIOKA'], terminiDown: ['SENDAI', 'MORIOKA'], terminiUp: ['TOKYO'] },
+    { name: 'やまびこ Yamabiko', short: 'やまびこ', color: '#0d9488', tier: 'rapid', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'OYAMA', 'UTSUNOMIYA', 'NASUSHIOBARA', 'SHINSHIRAKAWA', 'KORIYAMA', 'FUKUSHIMA', 'SHIROISHIZAO', 'SENDAI', 'FURUKAWA', 'KURIKOMAKOGEN', 'ICHINOSEKI', 'MIZUSAWAESASHI', 'KITAKAMI', 'SHINHANAMAKI', 'MORIOKA'], terminiDown: ['SENDAI', 'MORIOKA'], terminiUp: ['TOKYO'] },
     { name: 'なすの Nasuno', short: 'なすの', color: '#65a30d', tier: 'local', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'OYAMA', 'UTSUNOMIYA', 'NASUSHIOBARA', 'SHINSHIRAKAWA', 'KORIYAMA'], terminiDown: ['KORIYAMA', 'NASUSHIOBARA', 'UTSUNOMIYA'], terminiUp: ['TOKYO'] },
   ],
   HOKKAIDO: [
     { name: 'はやぶさ Hayabusa', short: 'はやぶさ', color: '#16a34a', tier: 'express', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'SENDAI', 'MORIOKA', 'HACHINOHE', 'SHINAOMORI', 'KIKONAI', 'SHINHAKODATEHOKUTO'], terminiDown: ['SHINHAKODATEHOKUTO'], terminiUp: [{ throughName: '東京 (東北直通)', tag: '直通', kind: 'through' }] },
+    { name: 'はやぶさ (奥津軽・木古内停車)', short: 'はやぶさ', color: '#16a34a', tier: 'express', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'SENDAI', 'MORIOKA', 'IWATENUMAKUNAI', 'NINOHE', 'HACHINOHE', 'SHICHINOHE_TOWADA', 'SHINAOMORI', 'OKUTSUGARUIMABETSU', 'KIKONAI', 'SHINHAKODATEHOKUTO'], terminiDown: ['SHINHAKODATEHOKUTO'], terminiUp: [{ throughName: '東京 (東北直通)', tag: '直通', kind: 'through' }] },
     { name: 'はやて Hayate', short: 'はやて', color: '#22c55e', tier: 'local', stopIds: ['MORIOKA', 'HACHINOHE', 'SHINAOMORI', 'OKUTSUGARUIMABETSU', 'KIKONAI', 'SHINHAKODATEHOKUTO'], terminiDown: ['SHINHAKODATEHOKUTO'], terminiUp: ['MORIOKA'] },
   ],
   JOETSU: [
@@ -312,7 +318,7 @@ const SHINKANSEN_SERVICE_RULES = {
     { name: 'かがやき Kagayaki', short: 'かがやき', color: '#7c3aed', tier: 'express', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'NAGANO', 'TOYAMA', 'KANAZAWA', 'FUKUI', 'TSURUGA'], terminiDown: ['TSURUGA', 'KANAZAWA'], terminiUp: ['TOKYO'] },
     { name: 'かがやき (臨時)', short: 'かがやき臨', color: '#6d28d9', tier: 'express', isSpecial: true, specialTag: '臨時', specialKind: 'extra', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'NAGANO', 'TOYAMA', 'KANAZAWA', 'FUKUI', 'TSURUGA'], terminiDown: ['KANAZAWA', 'TSURUGA'], terminiUp: ['TOKYO'] },
     { name: 'はくたか Hakutaka', short: 'はくたか', color: '#6366f1', tier: 'rapid', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'TAKASAKI', 'KARUIZAWA', 'SAKUDARIA', 'UEDA', 'NAGANO', 'IIYAMA', 'JOETSUMYOKO', 'ITOIGAWA', 'KUROBEUNAZUKI', 'TOYAMA', 'SHINTAKAOKA', 'KANAZAWA', 'KOMATSU', 'KAGAONSEN', 'AWARAONSEN', 'FUKUI', 'ECHIZENTAKEFU', 'TSURUGA'], terminiDown: ['TSURUGA', 'KANAZAWA', 'TOYAMA'], terminiUp: ['TOKYO', 'NAGANO'] },
-    { name: 'あさま Asama', short: 'あさま', color: '#0284c7', tier: 'local', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'TAKASAKI', 'ANNAKAHARUNA', 'KARUIZAWA', 'SAKUDARIA', 'UEDA', 'NAGANO'], terminiDown: ['NAGANO', 'KARUIZAWA'], terminiUp: ['TOKYO'] },
+    { name: 'あさま Asama', short: 'あさま', color: '#0284c7', tier: 'local', stopIds: ['TOKYO', 'UENO', 'OMIYA', 'KUMAGAYA', 'HONJOWASEDA', 'TAKASAKI', 'ANNAKAHARUNA', 'KARUIZAWA', 'SAKUDARIA', 'UEDA', 'NAGANO'], terminiDown: ['NAGANO', 'KARUIZAWA'], terminiUp: ['TOKYO'] },
     { name: 'つるぎ Tsurugi', short: 'つるぎ', color: '#0ea5e9', tier: 'local', stopIds: ['TOYAMA', 'SHINTAKAOKA', 'KANAZAWA', 'KOMATSU', 'KAGAONSEN', 'AWARAONSEN', 'FUKUI', 'ECHIZENTAKEFU', 'TSURUGA'], terminiDown: ['TSURUGA', 'KANAZAWA'], terminiUp: ['TOYAMA', 'KANAZAWA'] },
   ],
   YAMAGATA: [
@@ -357,6 +363,9 @@ function fmtHm(totalMin) {
 export function getJstNow(nowDate = new Date()) {
   const jstMs = nowDate.getTime() + 9 * 3600 * 1000;
   const d = new Date(jstMs);
+  const year = d.getUTCFullYear();
+  const month = d.getUTCMonth() + 1;
+  const dom = d.getUTCDate();
   const hour = d.getUTCHours();
   const minute = d.getUTCMinutes();
   const second = d.getUTCSeconds();
@@ -368,11 +377,61 @@ export function getJstNow(nowDate = new Date()) {
     second,
     totalMin: hour * 60 + minute,
     timeStr: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+    dateStr: `${year}/${String(month).padStart(2, '0')}/${String(dom).padStart(2, '0')}`,
     dayType,
     dayLabelZh: dayType === 'weekend' ? '週末/假日ダイヤ' : '平日ダイヤ',
+    dayLabelJa: dayType === 'weekend' ? '土休日ダイヤ' : '平日ダイヤ',
     dayLabelEn: dayType === 'weekend' ? 'Weekend/Holiday' : 'Weekday',
     isServiceHours: hour >= 5 || (hour === 0 && minute <= 35),
   };
+}
+
+export function formatJmaValidTimeJst(validtime) {
+  const digits = String(validtime || '').replace(/[^0-9]/g, '');
+  if (digits.length < 12) return '';
+  const y = Number(digits.slice(0, 4));
+  const m = Number(digits.slice(4, 6));
+  const d = Number(digits.slice(6, 8));
+  const hh = Number(digits.slice(8, 10));
+  const mm = Number(digits.slice(10, 12));
+  const ss = digits.length >= 14 ? Number(digits.slice(12, 14)) : 0;
+  const utcMs = Date.UTC(y, m - 1, d, hh, mm, ss);
+  if (!Number.isFinite(utcMs)) return '';
+  const jst = new Date(utcMs + 9 * 3600 * 1000);
+  return `${String(jst.getUTCHours()).padStart(2, '0')}:${String(jst.getUTCMinutes()).padStart(2, '0')} JST`;
+}
+
+export function formatIsoToJst(input, { withDate = false, withSeconds = false, showSuffix = true } = {}) {
+  if (input == null || input === '') return '';
+  const raw = String(input).trim();
+  if (!raw) return '';
+  const suffix = showSuffix ? ' JST' : '';
+  const hasExplicitTz = /([Zz]|[+-]\d{2}:?\d{2}|GMT|UTC)\s*$/.test(raw);
+  if (!hasExplicitTz) {
+    const m = raw.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m) {
+      const y = m[1];
+      const mo = m[2].padStart(2, '0');
+      const da = m[3].padStart(2, '0');
+      const hh = (m[4] || '00').padStart(2, '0');
+      const mm = (m[5] || '00').padStart(2, '0');
+      const ss = (m[6] || '00').padStart(2, '0');
+      const timePart = withSeconds ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`;
+      return `${withDate ? `${y}/${mo}/${da} ` : ''}${timePart}${suffix}`;
+    }
+  }
+  const dt = input instanceof Date ? input : new Date(input);
+  const ms = dt.getTime();
+  if (!Number.isFinite(ms)) return raw;
+  const jst = new Date(ms + 9 * 3600 * 1000);
+  const y = jst.getUTCFullYear();
+  const mo = String(jst.getUTCMonth() + 1).padStart(2, '0');
+  const da = String(jst.getUTCDate()).padStart(2, '0');
+  const hh = String(jst.getUTCHours()).padStart(2, '0');
+  const mm = String(jst.getUTCMinutes()).padStart(2, '0');
+  const ss = String(jst.getUTCSeconds()).padStart(2, '0');
+  const timePart = withSeconds ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`;
+  return `${withDate ? `${y}/${mo}/${da} ` : ''}${timePart}${suffix}`;
 }
 
 function coreLineName(name) {
@@ -856,7 +915,7 @@ export function getRailLineProfile(line, explicitCategory = null) {
       ],
     },
     {
-      match: /総武|横須賀|成田|京浜東北/,
+      match: /総武|横須賀|成田/,
       services: [
         { name: '成田エクスプレス (N\'EX)', short: 'N\'EX', color: '#dc2626', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
         { name: '特急 しおさい / わかしお', short: '特急', color: '#0284c7', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
@@ -868,15 +927,46 @@ export function getRailLineProfile(line, explicitCategory = null) {
       ],
     },
     {
-      match: /常磐|高崎|宇都宮|東北本線|京葉/,
+      match: /京浜東北|根岸/,
+      services: [
+        { name: '快速 Rapid', short: '快速', color: '#0284c7', tier: 'rapid' },
+        { name: '臨時快速', short: '臨時快', color: '#dc2626', tier: 'rapid', isSpecial: true, specialTag: '臨時', specialKind: 'extra' },
+      ],
+      throughTermini: [
+        { name: '大船 (根岸線直通)', dir: 'down', tag: '直通' },
+        { name: '大宮 (京浜東北線)', dir: 'up', tag: '直通' },
+      ],
+    },
+    {
+      match: /常磐/,
       services: [
         { name: '特急 ひたち / ときわ', short: 'ひたち', color: '#16a34a', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '特急 草津・四万 / わかしお', short: '特急', color: '#d97706', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
         { name: '臨時快速', short: '臨時快', color: '#dc2626', tier: 'rapid', isSpecial: true, specialTag: '臨時', specialKind: 'extra' },
       ],
       throughTermini: [
         { name: '品川 (上野東京ライン直通)', dir: 'up', tag: '直通' },
         { name: '仙台 (常磐線全線直通)', dir: 'down', tag: '直通' },
+      ],
+    },
+    {
+      match: /高崎|宇都宮|東北本線/,
+      services: [
+        { name: '特急 草津・四万 / 臨時特急', short: '特急', color: '#d97706', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        { name: '臨時快速', short: '臨時快', color: '#dc2626', tier: 'rapid', isSpecial: true, specialTag: '臨時', specialKind: 'extra' },
+      ],
+      throughTermini: [
+        { name: '品川 / 熱海 (上野東京ライン直通)', dir: 'up', tag: '直通' },
+        { name: '高崎 / 小山・黒磯', dir: 'down', tag: '直通' },
+      ],
+    },
+    {
+      match: /京葉/,
+      services: [
+        { name: '特急 わかしお / さざなみ', short: 'わかしお', color: '#db2777', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        { name: '臨時快速', short: '臨時快', color: '#dc2626', tier: 'rapid', isSpecial: true, specialTag: '臨時', specialKind: 'extra' },
+      ],
+      throughTermini: [
+        { name: '蘇我 / 上総一ノ宮・君津 (外房・内房直通)', dir: 'down', tag: '直通' },
       ],
     },
     {
@@ -1011,63 +1101,89 @@ export function getRailLineProfile(line, explicitCategory = null) {
   return baseProfile;
 }
 
+function normLineKey(name) {
+  return String(name || '')
+    .split('[')[0]
+    .replace(/\s*[（(][^()（）]*[）)]/g, '')
+    .replace(/^(JR|東京メトロ|都営地下鉄|都営|Osaka\s*Metro|大阪市高速電気軌道|名古屋鉄道|名鉄|阪急電鉄|阪急|近畿日本鉄道|近鉄|京阪電気鉄道|京阪|阪神電気鉄道|阪神)\s*/i, '')
+    .replace(/(地下鉄|電鉄|鉄道|本線|線)/g, '')
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+function pointToSegmentsDistDeg(lat, lng, segs) {
+  let best = Infinity;
+  for (let si = 0; si < segs.length; si++) {
+    const seg = segs[si];
+    if (!Array.isArray(seg) || seg.length < 2) continue;
+    for (let pi = 0; pi < seg.length - 1; pi++) {
+      const a = seg[pi];
+      const b = seg[pi + 1];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const l2 = dx * dx + dy * dy;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((lat - a[0]) * dx + (lng - a[1]) * dy) / l2)) : 0;
+      const d = Math.hypot(lat - (a[0] + t * dx), lng - (a[1] + t * dy));
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
 export function getOrderedStationsForLine(line, allStationsData) {
   if (!line || !allStationsData?.s?.length) return [];
   const lineName = line.n || line.zh;
   if (!lineName) return [];
   const { o: opsArr = [], l: linesArr = [], c: catsArr = [], s: stArr = [] } = allStationsData;
-  let targetIdx = linesArr.indexOf(lineName);
+  const targetIdxs = new Set();
+  const exactIdx = linesArr.indexOf(lineName);
+  if (exactIdx >= 0) targetIdxs.add(exactIdx);
   let matchedByRaw = false;
-  if (targetIdx < 0 && line.rawName && line.rawName !== lineName) {
+  if (targetIdxs.size === 0 && line.rawName && line.rawName !== lineName) {
     const rawIdx = linesArr.indexOf(line.rawName);
     if (rawIdx >= 0) {
-      targetIdx = rawIdx;
+      targetIdxs.add(rawIdx);
       matchedByRaw = true;
     }
   }
+
   const bb = line.bb;
   const pad = 0.08;
+  const pushRow = (arr, row, idx) => {
+    const opNames = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
+    arr.push({
+      idx,
+      id: `allst_${idx}`,
+      name: row[0],
+      nameEn: row[6] || '',
+      lat: row[1],
+      lng: row[2],
+      lines: (row[3] || []).map((li) => linesArr[li]).filter(Boolean),
+      ops: opNames,
+      cat: catsArr[row[5]] || 'private',
+    });
+  };
+
   let cands = [];
-  if (targetIdx >= 0) {
+  if (targetIdxs.size > 0) {
     for (let idx = 0; idx < stArr.length; idx++) {
       const row = stArr[idx];
-      if (!row[3]?.includes(targetIdx)) continue;
+      if (!row[3]?.some((li) => targetIdxs.has(li))) continue;
       if (/(ちんちん電車|のりば$)/.test(String(row[0] || ''))) continue;
       const lat = row[1];
       const lng = row[2];
       if (bb && (lat < bb[0] - pad || lat > bb[2] + pad || lng < bb[1] - pad || lng > bb[3] + pad)) {
         continue;
       }
-      const opNames = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
-      cands.push({
-        idx,
-        id: `allst_${idx}`,
-        name: row[0],
-        nameEn: row[6] || '',
-        lat,
-        lng,
-        lines: (row[3] || []).map((li) => linesArr[li]).filter(Boolean),
-        ops: opNames,
-        cat: catsArr[row[5]] || 'private',
-      });
+      pushRow(cands, row, idx);
     }
 
     if (cands.length === 0) {
       for (let idx = 0; idx < stArr.length; idx++) {
         const row = stArr[idx];
-        if (!row[3]?.includes(targetIdx)) continue;
+        if (!row[3]?.some((li) => targetIdxs.has(li))) continue;
         if (/(ちんちん電車|のりば$)/.test(String(row[0] || ''))) continue;
-        cands.push({
-          idx,
-          id: `allst_${idx}`,
-          name: row[0],
-          nameEn: row[6] || '',
-          lat: row[1],
-          lng: row[2],
-          lines: (row[3] || []).map((li) => linesArr[li]).filter(Boolean),
-          ops: (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean),
-          cat: catsArr[row[5]] || 'private',
-        });
+        pushRow(cands, row, idx);
       }
     }
     if (matchedByRaw && line.o && cands.length > 0) {
@@ -1081,16 +1197,65 @@ export function getOrderedStationsForLine(line, allStationsData) {
     }
   }
 
-  // Spatial track-proximity fallback when OSM relation tags missed station links
-  if (cands.length < 2 && Array.isArray(line.s) && line.s.length > 0) {
+  // Normalized line-name fallback (e.g. 都営地下鉄三田線 <-> 都営三田線)
+  const kmEst = line.km || 0;
+  const expectedMin =
+    line.c === 'metro'
+      ? Math.max(4, Math.floor(kmEst / 1.8))
+      : line.c === 'lrt_tram'
+      ? Math.max(4, Math.floor(kmEst / 1.5))
+      : Math.max(2, Math.floor(kmEst / 7));
+
+  if (cands.length < expectedMin) {
+    const coreTarget = normLineKey(lineName);
+    if (coreTarget.length >= 2) {
+      const normIdxs = [];
+      linesArr.forEach((ln, li) => {
+        if (!targetIdxs.has(li) && normLineKey(ln) === coreTarget) {
+          normIdxs.push(li);
+        }
+      });
+      if (normIdxs.length > 0) {
+        const seenNames = new Set(cands.map((c) => c.name));
+        const opHint = String(line.o || '').slice(0, 4);
+        for (let idx = 0; idx < stArr.length; idx++) {
+          const row = stArr[idx];
+          if (!row[3]?.some((li) => normIdxs.includes(li))) continue;
+          const nm = String(row[0] || '');
+          if (!nm || seenNames.has(nm) || /(ちんちん電車|のりば$)/.test(nm)) continue;
+          const lat = row[1];
+          const lng = row[2];
+          if (bb && (lat < bb[0] - pad || lat > bb[2] + pad || lng < bb[1] - pad || lng > bb[3] + pad)) continue;
+          const stOps = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
+          if (opHint && stOps.length > 0) {
+            const opOk = stOps.some((o) => o.includes(opHint) || line.o.includes(o.slice(0, 3)));
+            if (!opOk) continue;
+          }
+          seenNames.add(nm);
+          pushRow(cands, row, idx);
+        }
+      }
+    }
+  }
+
+  // Prune any station tagged with this line whose coordinates lie > ~250m from the actual track geometry
+  if (cands.length >= 4 && Array.isArray(line.s) && line.s.length > 0 && (cands.length > expectedMin || /環状|山手/.test(lineName))) {
+    const onTrack = cands.filter((c) => pointToSegmentsDistDeg(c.lat, c.lng, line.s) <= 0.0024);
+    if (onTrack.length >= Math.max(2, Math.floor(cands.length * 0.75))) {
+      cands = onTrack;
+    }
+  }
+
+  // Spatial track-proximity enrichment when OSM relation tags missed station links (or joint JR/Metro hubs)
+  if ((cands.length < 2 || cands.length < expectedMin) && Array.isArray(line.s) && line.s.length > 0) {
     let minLa = bb ? bb[0] : Infinity;
     let minLn = bb ? bb[1] : Infinity;
     let maxLa = bb ? bb[2] : -Infinity;
     let maxLn = bb ? bb[3] : -Infinity;
-    let totalPts = 0;
+    let segCount = 0;
     for (const seg of line.s) {
-      if (!Array.isArray(seg)) continue;
-      totalPts += seg.length;
+      if (!Array.isArray(seg) || seg.length < 2) continue;
+      segCount += seg.length - 1;
       if (!bb) {
         for (const p of seg) {
           if (p[0] < minLa) minLa = p[0];
@@ -1100,19 +1265,12 @@ export function getOrderedStationsForLine(line, allStationsData) {
         }
       }
     }
-    if (totalPts >= 2 && Number.isFinite(minLa)) {
-      const stride = Math.max(1, Math.floor(totalPts / 220));
-      const sampled = [];
-      for (const seg of line.s) {
-        if (!Array.isArray(seg) || seg.length === 0) continue;
-        for (let k = 0; k < seg.length; k += stride) {
-          sampled.push(seg[k]);
-        }
-        if (seg.length > 1) sampled.push(seg[seg.length - 1]);
-      }
-      const isCableLine = line.c === 'cable_ropeway';
-      const tol = isCableLine ? 0.0024 : 0.0022;
-      const boxPad = 0.0045;
+    if (segCount >= 1 && Number.isFinite(minLa)) {
+      const isCableLine = line.c === 'cable_ropeway' || line.c === 'lrt_tram';
+      const tol = isCableLine ? 0.0020 : 0.0014;
+      const boxPad = 0.0035;
+      const lineOp = String(line.o || '');
+      const hasSpecificOp = Boolean(lineOp && !/^(日本鉄道|JR|観光ロープウェイ・纜車)$/.test(lineOp));
       const seenNames = new Set(cands.map((c) => c.name));
       for (let idx = 0; idx < stArr.length; idx++) {
         const row = stArr[idx];
@@ -1120,38 +1278,48 @@ export function getOrderedStationsForLine(line, allStationsData) {
         const lng = row[2];
         if (lat < minLa - boxPad || lat > maxLa + boxPad || lng < minLn - boxPad || lng > maxLn + boxPad) continue;
         const stCat = catsArr[row[5]] || 'private';
-        if (!isCableLine && stCat === 'cable_ropeway') continue;
+        if (line.c !== 'cable_ropeway' && stCat === 'cable_ropeway') continue;
+        if (line.c === 'jr' && stCat === 'metro') continue;
+        const stOps = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
+        const opOk =
+          !hasSpecificOp ||
+          stOps.length === 0 ||
+          stOps.some((o) => o === lineOp || o.includes(lineOp.slice(0, 4)) || lineOp.includes(o.slice(0, 4)));
         const nm = String(row[0] || '');
         if (!nm || seenNames.has(nm) || /(ちんちん電車|のりば$)/.test(nm)) continue;
-        let near = false;
-        for (let pi = 0; pi < sampled.length; pi++) {
-          const p = sampled[pi];
-          if (Math.hypot(lat - p[0], lng - p[1]) <= tol) {
-            near = true;
-            break;
+
+        let minDist = Infinity;
+        for (let si = 0; si < line.s.length; si++) {
+          const seg = line.s[si];
+          for (let pi = 0; pi < seg.length - 1; pi++) {
+            const a = seg[pi];
+            const b = seg[pi + 1];
+            if (Math.max(a[0], b[0]) < lat - tol || Math.min(a[0], b[0]) > lat + tol) continue;
+            if (Math.max(a[1], b[1]) < lng - tol || Math.min(a[1], b[1]) > lng + tol) continue;
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const l2 = dx * dx + dy * dy;
+            const t = l2 > 0 ? Math.max(0, Math.min(1, ((lat - a[0]) * dx + (lng - a[1]) * dy) / l2)) : 0;
+            const d = Math.hypot(lat - (a[0] + t * dx), lng - (a[1] + t * dy));
+            if (d < minDist) minDist = d;
           }
         }
-        if (!near) continue;
+        if (line.c === 'metro' && stCat === 'jr') {
+          if (!opOk && minDist > 0.00095) continue;
+        } else if (!opOk) {
+          if (!(cands.length < 2 && minDist <= 0.0009)) continue;
+        }
+        if (minDist > tol) continue;
         seenNames.add(nm);
-        cands.push({
-          idx,
-          id: `allst_${idx}`,
-          name: nm,
-          nameEn: row[6] || '',
-          lat,
-          lng,
-          lines: (row[3] || []).map((li) => linesArr[li]).filter(Boolean),
-          ops: (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean),
-          cat: stCat,
-        });
+        pushRow(cands, row, idx);
       }
     }
   }
   if (cands.length <= 2) return cands;
 
-  // Prefer matching operator if > 1 operator runs separate sections with identical name
+  // Prefer matching operator if > 1 operator runs separate sections with identical name (preserve empty ops)
   if (line.o && cands.length > 5) {
-    const opFiltered = cands.filter((s) => s.ops.includes(line.o));
+    const opFiltered = cands.filter((s) => !s.ops.length || s.ops.includes(line.o));
     if (opFiltered.length >= Math.max(3, Math.floor(cands.length * 0.45))) {
       cands = opFiltered;
     }
@@ -1168,7 +1336,40 @@ export function getOrderedStationsForLine(line, allStationsData) {
     });
   }
 
-  // Axis + nearest-neighbor ordering starting from principal endpoint
+  // Single-track continuous line: order directly by projected arc-length along line.s[0]
+  if (Array.isArray(line.s) && line.s.length === 1 && line.s[0]?.length >= 2) {
+    const poly = line.s[0];
+    const cum = [0];
+    for (let i = 1; i < poly.length; i++) {
+      cum.push(cum[i - 1] + haversineKm(poly[i - 1], poly[i]));
+    }
+    let covered = 0;
+    const projected = cands.map((st) => {
+      let bestArc = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < poly.length - 1; i++) {
+        const a = poly[i];
+        const b = poly[i + 1];
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const l2 = dx * dx + dy * dy;
+        const t = l2 > 0 ? Math.max(0, Math.min(1, ((st.lat - a[0]) * dx + (st.lng - a[1]) * dy) / l2)) : 0;
+        const d = haversineKm([st.lat, st.lng], [a[0] + t * dx, a[1] + t * dy]);
+        if (d < bestD) {
+          bestD = d;
+          bestArc = cum[i] + t * (cum[i + 1] - cum[i]);
+        }
+      }
+      if (bestD <= 2.0) covered += 1;
+      return { st, arc: bestArc };
+    });
+    if (covered >= Math.ceil(cands.length * 0.8)) {
+      projected.sort((a, b) => a.arc - b.arc);
+      return projected.map((x) => x.st);
+    }
+  }
+
+  // Axis + 2-pass nearest-neighbor ordering starting from a true line endpoint
   const minLat = Math.min(...cands.map((s) => s.lat));
   const maxLat = Math.max(...cands.map((s) => s.lat));
   const minLng = Math.min(...cands.map((s) => s.lng));
@@ -1179,29 +1380,38 @@ export function getOrderedStationsForLine(line, allStationsData) {
   const sortedAxis = [...cands].sort((a, b) => (dLat >= dLng ? a.lat - b.lat : a.lng - b.lng));
   if (sortedAxis.length <= 4) return sortedAxis;
 
-  // Greedy nearest-neighbor chain starting from extreme axis point
-  const remaining = new Set(sortedAxis.map((_, i) => i));
-  const ordered = [];
-  let cur = 0;
-  remaining.delete(cur);
-  ordered.push(sortedAxis[cur]);
-  while (remaining.size > 0) {
-    const last = sortedAxis[cur];
-    let best = -1;
-    let bestD = Infinity;
-    for (const ni of remaining) {
-      const cand = sortedAxis[ni];
-      const d = Math.hypot(cand.lat - last.lat, cand.lng - last.lng);
-      if (d < bestD) {
-        bestD = d;
-        best = ni;
+  const runGreedy = (startIdx) => {
+    const remaining = new Set(sortedAxis.map((_, i) => i));
+    const idxOrder = [startIdx];
+    let cur = startIdx;
+    remaining.delete(cur);
+    while (remaining.size > 0) {
+      const last = sortedAxis[cur];
+      let best = -1;
+      let bestD = Infinity;
+      for (const ni of remaining) {
+        const cand = sortedAxis[ni];
+        const d = Math.hypot(cand.lat - last.lat, cand.lng - last.lng);
+        if (d < bestD) {
+          bestD = d;
+          best = ni;
+        }
       }
+      remaining.delete(best);
+      cur = best;
+      idxOrder.push(best);
     }
-    remaining.delete(best);
-    cur = best;
-    ordered.push(sortedAxis[best]);
-  }
-  return ordered;
+    return idxOrder;
+  };
+
+  const pass1 = runGreedy(0);
+  const tipStart = pass1[pass1.length - 1];
+  const pass2 = runGreedy(tipStart);
+  const ordered = pass2.map((i) => sortedAxis[i]);
+  const first = ordered[0];
+  const last = ordered[ordered.length - 1];
+  const forwardOk = dLat >= dLng ? first.lat <= last.lat : first.lng <= last.lng;
+  return forwardOk ? ordered : ordered.reverse();
 }
 
 export function findNearestStationOnLine(orderedStations, lat, lng) {
@@ -1335,6 +1545,7 @@ export function buildTrainRouteStops({
         timeStr: fmtHm(departureMin + offsetMin),
       });
     }
+    const firstStop = stops[0];
     const lastStop = stops[stops.length - 1];
     return {
       originName: orderedStations[currentIdx].name,
@@ -1344,10 +1555,16 @@ export function buildTrainRouteStops({
       throughDest: throughDest || '',
       stops,
       beforeCount: 0,
+      beforeStopCount: 0,
       afterStopCount: stops.length,
       afterPassCount: 0,
+      totalStopCount: stops.length,
+      totalPassCount: 0,
       totalAfterMin: lastStop.offsetMin,
       totalAfterKm: lastStop.distKm,
+      totalRunMin: lastStop.offsetMin - firstStop.offsetMin,
+      originTimeStr: firstStop.timeStr,
+      terminusTimeStr: lastStop.timeStr,
     };
   }
 
@@ -1463,8 +1680,12 @@ export function buildTrainRouteStops({
     });
   }
 
+  const beforeStopCount = stops.filter((s) => s.relPos === 'before' && s.isStop).length;
   const afterStops = stops.filter((s) => s.relPos === 'after' && s.isStop).length;
   const afterPassCount = stops.filter((s) => s.relPos === 'after' && !s.isStop).length;
+  const totalStopCount = stops.filter((s) => s.isStop).length;
+  const totalPassCount = stops.filter((s) => !s.isStop).length;
+  const firstStop = stops[0];
   const lastStop = stops[stops.length - 1];
   return {
     originName: travelList[spanStart].name,
@@ -1472,10 +1693,16 @@ export function buildTrainRouteStops({
     throughDest: throughDest || '',
     stops,
     beforeCount: curPos - spanStart,
+    beforeStopCount,
     afterStopCount: 1 + afterStops,
     afterPassCount,
+    totalStopCount,
+    totalPassCount,
     totalAfterMin: lastStop.offsetMin,
     totalAfterKm: lastStop.distKm,
+    totalRunMin: lastStop.offsetMin - firstStop.offsetMin,
+    originTimeStr: firstStop.timeStr,
+    terminusTimeStr: lastStop.timeStr,
   };
 }
 
@@ -2434,12 +2661,13 @@ export function buildStationTimetable({
   return { jst, lines: linesOut, unifiedDepartures };
 }
 
-function formatPopupDest(dest, isZh = true) {
+function formatPopupDest(dest, langOrBool = 'zh') {
   const s = String(dest || '').trim();
   if (!s) return '';
-  if (!isZh) return s;
-  if (/(方面|方向|外回り|内回り|）|\)|直通|行)$/.test(s)) return s;
-  return `${s}行`;
+  const L = normalizeLang(langOrBool);
+  if (L === 'en') return s;
+  if (/(方面|方向|外回り|内回り|）|\)|直通|行|行き)$/.test(s)) return s;
+  return L === 'ja' ? `${s}行き` : `${s}行`;
 }
 
 export function collectPopupDepartures(timetable, limit = 4) {
@@ -2485,12 +2713,15 @@ export function collectPopupDepartures(timetable, limit = 4) {
 function renderPopupTimetableHtml({
   timetable,
   headerLabelZh = '最近班次預告',
+  headerLabelJa = '直近の発車案内',
   headerLabelEn = 'Next Departures',
+  lang,
   isZh = true,
   limit = 4,
 }) {
   const lines = timetable?.lines || [];
   if (!lines.length) return '';
+  const L = normalizeLang(lang ?? isZh);
   const jst = timetable?.jst || getJstNow();
 
   const cmp = (a, b) => {
@@ -2517,15 +2748,20 @@ function renderPopupTimetableHtml({
       deps.sort(cmp);
       if (!deps.length) return;
       const platNum = String(dir.platform || deps[0]?.platform || '').replace(/番線$/, '');
-      const dirDest = formatPopupDest(dir.destination || deps[0]?.destination, isZh);
+      const dirDest = formatPopupDest(dir.destination || deps[0]?.destination, L);
       const rawDir = String(dir.labelZh || '').trim();
-      const dirTitle = isZh
-        ? rawDir
+      const dirTitle =
+        L === 'en'
+          ? dir.labelEn || `For ${dirDest}`
+          : L === 'ja'
+          ? rawDir
+            ? rawDir.replace(/^往\s*/, '')
+            : `${dirDest}方面`
+          : rawDir
           ? rawDir.startsWith('往')
             ? rawDir
             : `往 ${rawDir}`
-          : `往 ${dirDest}`
-        : dir.labelEn || `For ${dirDest}`;
+          : `往 ${dirDest}`;
       dirGroups.push({
         lineShort: cleanLn,
         lineColor: ln.color || '#0b5cab',
@@ -2547,7 +2783,7 @@ function renderPopupTimetableHtml({
   const groupsHtml = pickedGroups
     .map((grp) => {
       const dotHtml = `<span style="display:inline-block;width:6px;height:6px;border-radius:999px;background:${escHtml(grp.lineColor)};margin-right:4px;vertical-align:middle;"></span>`;
-      const platTag = grp.platNum ? (isZh ? ` · ${grp.platNum}番` : ` · P${grp.platNum}`) : '';
+      const platTag = grp.platNum ? (L === 'en' ? ` · P${grp.platNum}` : ` · ${grp.platNum}番`) : '';
       const hdrText = `${isHub ? `${grp.lineShort} · ` : ''}${grp.dirTitle}${platTag}`;
       const rowsHtml = grp.deps
         .slice(0, maxPerDir)
@@ -2556,30 +2792,24 @@ function renderPopupTimetableHtml({
           const rowTextColor = getContrastTextColor(rowColor);
           const platTextColor = getContrastTextColor(rowColor) === '#0f172a' ? '#334155' : rowColor;
           const platNum = String(dep.platform || '').replace(/番線$/, '');
-          const platLabel = platNum ? (isZh ? `${platNum}番` : `P${platNum}`) : '';
+          const platLabel = platNum ? (L === 'en' ? `P${platNum}` : `${platNum}番`) : '';
           const isSusp = dep.alertStatus === 'suspended';
           const isDel = dep.alertStatus === 'delayed';
           const etaTxt = dep.isNextDay
-            ? isZh
-              ? '明首班'
-              : 'Next'
+            ? tr(L, '明首班', '翌始発', 'Next')
             : isSusp
-            ? isZh
-              ? '停駛'
-              : 'Susp.'
+            ? tr(L, '停駛', '見合わせ', 'Susp.')
             : isDel
-            ? isZh
-              ? '延誤'
-              : 'Delay'
+            ? tr(L, '延誤', '遅延', 'Delay')
             : dep.waitMin <= 1
-            ? isZh
-              ? '即將進站'
-              : 'Due'
+            ? tr(L, '即將進站', 'まもなく', 'Due')
+            : L === 'en'
+            ? `${dep.waitMin}m`
             : `${dep.waitMin}分`;
           const rawDestStr = dep.throughDest
             ? (dep.throughDest.includes('直通') ? dep.throughDest : `${dep.destination} (${dep.throughDest}直通)`)
             : dep.destination;
-          const destLabel = formatPopupDest(rawDestStr, isZh);
+          const destLabel = formatPopupDest(rawDestStr, L);
           const tagBadge = dep.specialTag
             ? `<span style="display:inline-block;margin-right:3px;padding:0 4px;border-radius:4px;font-size:9px;font-weight:800;background:${
                 dep.specialKind === 'extra'
@@ -2608,7 +2838,7 @@ function renderPopupTimetableHtml({
 
   return `<div class="popup-tt-box">
     <div class="popup-tt-hdr">
-      <span>🕐 ${escHtml(isZh ? headerLabelZh : headerLabelEn)}</span>
+      <span>🕐 ${escHtml(tr(L, headerLabelZh, headerLabelJa, headerLabelEn))}</span>
       <span class="num">JST ${escHtml(jst.timeStr)}</span>
     </div>
     ${groupsHtml}
@@ -2627,15 +2857,17 @@ export function buildLinePopupHtml({
   alerts = [],
   timetable = null,
   nearestStation = null,
+  lang,
   isZh = true,
 }) {
+  const L = normalizeLang(lang ?? isZh);
   const hasSuspended = alerts.some((a) => a.severity === 'suspended');
   const hasAlert = alerts.length > 0;
   const statusBadge = hasSuspended
-    ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">⚠ ${isZh ? '停駛/見合' : 'Suspended'}</span>`
+    ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">⚠ ${tr(L, '停駛/見合', '運転見合わせ', 'Suspended')}</span>`
     : hasAlert
-    ? `<span style="background:#fff7ed;color:#ea580c;border:1px solid #fed7aa;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '延誤中' : 'Delayed'}</span>`
-    : `<span style="background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '正常運行' : 'Normal'}</span>`;
+    ? `<span style="background:#fff7ed;color:#ea580c;border:1px solid #fed7aa;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${tr(L, '延誤中', '遅延あり', 'Delayed')}</span>`
+    : `<span style="background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${tr(L, '正常運行', '平常運転', 'Normal')}</span>`;
 
   const svcNames = (profile?.services || []).slice(0, 3).map((s) => s.short).join('・');
   const textColor = getContrastTextColor(color);
@@ -2647,12 +2879,21 @@ export function buildLinePopupHtml({
   const ttHtml = renderPopupTimetableHtml({
     timetable,
     headerLabelZh: nearName ? `最近班次 · ${nearName}` : '最近班次預告',
+    headerLabelJa: nearName ? `直近の発車 · ${nearName}` : '直近の発車案内',
     headerLabelEn: nearestStation?.name ? `Next · ${nearestStation.nameEn || nearestStation.name}` : 'Next Departures',
-    isZh,
+    lang: L,
     limit: 6,
   });
 
-  return `<div style="min-width:240px;max-width:295px;font-family:Inter,'Noto Sans TC',sans-serif;">
+  const headwayTxt = profile?.headwayLabelZh
+    ? L === 'en'
+      ? profile.headwayLabelEn
+      : L === 'ja'
+      ? String(profile.headwayLabelZh).replace(/班距/g, '間隔').replace(/尖峰/g, 'ラッシュ')
+      : profile.headwayLabelZh
+    : '';
+
+  return `<div style="min-width:240px;max-width:295px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px;flex-wrap:wrap;">
       <div style="display:flex;align-items:center;gap:4px;min-width:0;">
         <span style="background:${escHtml(color)};color:${escHtml(textColor)};font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;white-space:nowrap;">${escHtml(categoryLabel)}</span>
@@ -2663,14 +2904,14 @@ export function buildLinePopupHtml({
     <div style="font-size:14px;font-weight:800;color:#0f172a;line-height:1.25;">🚆 ${escHtml(name)}</div>
     ${terminiZh ? `<div style="font-size:11px;color:#334155;font-weight:600;margin-top:2px;">${escHtml(terminiZh)}</div>` : ''}
     <div class="popup-spec-grid">
-      ${stationCount > 0 ? `<span class="popup-spec-pill">🚉 ${stationCount}${isZh ? '站' : ' stns'}</span>` : ''}
+      ${stationCount > 0 ? `<span class="popup-spec-pill">🚉 ${stationCount}${tr(L, '站', '駅', ' stns')}</span>` : ''}
       ${km > 0 ? `<span class="popup-spec-pill">📏 ${km} km</span>` : ''}
-      ${profile?.headwayLabelZh ? `<span class="popup-spec-pill">⏱ ${escHtml(isZh ? profile.headwayLabelZh : profile.headwayLabelEn)}</span>` : ''}
+      ${headwayTxt ? `<span class="popup-spec-pill">⏱ ${escHtml(headwayTxt)}</span>` : ''}
       ${profile?.maxSpeedKmh >= 120 ? `<span class="popup-spec-pill">⚡ ${profile.maxSpeedKmh}km/h</span>` : ''}
     </div>
     <div style="font-size:10.5px;color:#475569;margin-top:5px;line-height:1.45;">
-      ${svcNames ? `<div><strong>${isZh ? '車種' : 'Types'}：</strong>${escHtml(svcNames)}</div>` : ''}
-      ${profile?.firstTrain ? `<div><strong>${isZh ? '營運' : 'Hours'}：</strong>${escHtml(profile.firstTrain)} – ${escHtml(profile.lastTrain)}</div>` : ''}
+      ${svcNames ? `<div><strong>${tr(L, '車種', '種別', 'Types')}：</strong>${escHtml(svcNames)}</div>` : ''}
+      ${profile?.firstTrain ? `<div><strong>${tr(L, '營運', '運行時間', 'Hours')}：</strong>${escHtml(profile.firstTrain)} – ${escHtml(profile.lastTrain)}</div>` : ''}
     </div>
     ${ttHtml}
   </div>`;
@@ -2682,18 +2923,20 @@ export function buildStationPopupHtml({
   operators = [],
   timetable,
   xfer = '',
+  lang,
   isZh = true,
 }) {
+  const L = normalizeLang(lang ?? isZh);
   const lines = timetable?.lines || [];
   const cleanName = String(name || '').endsWith('駅') ? name : `${name}駅`;
 
   const hasSuspended = lines.some((l) => l.alertStatus === 'suspended');
   const hasDelayed = lines.some((l) => l.alertStatus === 'delayed');
   const statusBadge = hasSuspended
-    ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">⚠ ${isZh ? '部分停駛' : 'Disrupted'}</span>`
+    ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">⚠ ${tr(L, '部分停駛', '一部見合わせ', 'Disrupted')}</span>`
     : hasDelayed
-    ? `<span style="background:#fff7ed;color:#ea580c;border:1px solid #fed7aa;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '延誤影響' : 'Delayed'}</span>`
-    : `<span style="background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '正常運行' : 'Normal'}</span>`;
+    ? `<span style="background:#fff7ed;color:#ea580c;border:1px solid #fed7aa;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${tr(L, '延誤影響', '一部遅延', 'Delayed')}</span>`
+    : `<span style="background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${tr(L, '正常運行', '平常運転', 'Normal')}</span>`;
 
   const pills = lines
     .slice(0, 5)
@@ -2706,17 +2949,18 @@ export function buildStationPopupHtml({
   const ttHtml = renderPopupTimetableHtml({
     timetable,
     headerLabelZh: '最近班次預告',
+    headerLabelJa: '直近の発車案内',
     headerLabelEn: 'Next Departures',
-    isZh,
+    lang: L,
     limit: 6,
   });
 
-  return `<div style="min-width:240px;max-width:295px;font-family:Inter,'Noto Sans TC',sans-serif;">
+  return `<div style="min-width:240px;max-width:295px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
       <div style="font-size:14px;font-weight:800;color:#0f172a;">🚉 ${escHtml(cleanName)}${nameEn ? ` <span style="font-size:11px;font-weight:500;color:#64748b;">${escHtml(nameEn)}</span>` : ''}</div>
       ${statusBadge}
     </div>
-    ${pills ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:5px 0;">${pills}${lines.length > 5 ? `<span style="font-size:10px;color:#64748b;">+${lines.length - 5}線</span>` : ''}</div>` : ''}
+    ${pills ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:5px 0;">${pills}${lines.length > 5 ? `<span style="font-size:10px;color:#64748b;">+${lines.length - 5}${tr(L, '線', '路線', ' lines')}</span>` : ''}</div>` : ''}
     ${operators.length > 0 ? `<div style="font-size:10.8px;color:#475569;">🏢 ${escHtml(operators.join(' · '))}</div>` : ''}
     ${xfer ? `<div style="font-size:10.8px;color:#334155;margin-top:2px;">🔄 ${escHtml(xfer)}</div>` : ''}
     ${ttHtml}

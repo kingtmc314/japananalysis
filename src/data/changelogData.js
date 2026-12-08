@@ -1,9 +1,36 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.5.1';
+export const APP_VERSION = 'v2.5.2';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.5.2',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.5.2 — 完整起終點車次停靠站卡片・全域日本標準時 (JST)・三語切換 (繁中/日文/英文) 與 OSM 41 幹線零斷點幾何',
+    titleJa: 'JP InfoMap Pro v2.5.2 — 始発〜終着全停車駅カード・全画面 JST 日本標準時統一・三言語 UI (繁中/日本語/英語)・全41幹線 OSM 連続軌道',
+    titleEn: 'JP InfoMap Pro v2.5.2 — Full Origin-to-Terminus Stopping Patterns, Unified JST Clock, Full Trilingual UI & Continuous 41-Corridor OSM Geometry',
+    items: [
+      {
+        type: 'feat',
+        zh: '【完整始發至終點列車停靠站卡 +「縮細睇地圖」】點擊時刻表或實時載具（含新幹線こだま/のぞみ、在來線、特急及山手線等）即時展開始發至終點所有停靠站與通過計數，清楚標示「上一站」及各站到發時刻，一鍵「縮細地圖」收起詳情保留縮放檢視軌跡；修正全 41 條新幹線／都會線／JR 特急／高速巴士走廊為 100% 連續 OSM 軌跡（門司港不再誤疊 Sonic）。',
+        ja: '【始発〜終着 全停車駅詳細カード＋「地図へ」ワンタップ縮小】時刻表やリアルタイム列車をタップすると始発から終着までの全停車駅・「前の駅」ハイライト・通過駅数を表示。門司港でのソニック重複など全41幹線の OSM 軌道を連続補正。',
+        en: 'Added TrainRunDetailCard with complete origin-to-terminus stops, Previous-stop highlighting, and Collapse-to-Map across timetables and live vehicles; rebuilt all 41 OSM rail & bus corridors with zero fallback jumps.',
+      },
+      {
+        type: 'fix',
+        zh: '【嚴格統一全域日本標準時 (JST / UTC+9)】修正任何海外時區裝置下的時間顯示：氣象廳降雨雷達、向日葵 9 號衛星雲圖、地震震源、火山速報、NHK 即時新聞、東京電力需給、匯率更新時間、乘換案內預設時鐘與歷史紀錄，以及 Open-Meteo 海洋／空氣質素 API 全面採用 JST。',
+        ja: '【全タイムスタンプの日本標準時 (JST / Asia/Tokyo) 完全統一】海外端末でも気象庁雨雲レーダー・ひまわり9号・地震・火山・NHKニュース・東電需給・為替・乗換案内クロック／履歴をすべて正確な JST 表示に修正。',
+        en: 'Standardized all clocks, radar/satellite frames, quakes, volcanoes, NHK news, TEPCO grid, FX updates, late-night departures, Norikae clock/history, and Open-Meteo requests strictly to Asia/Tokyo (JST).',
+      },
+      {
+        type: 'feat',
+        zh: '【全界面繁體中文 / 日本語 / English 三語支援＋模糊站名搜尋】支援「渋谷 / 澁谷」「関西 / 關西」「新千歳 / 新千歲」與假名羅馬字即時跨字體檢索，並將全部圖層清單、面板抽屜與統計分析頁面升級為自然日文／繁中／英文。',
+        ja: '【繁体中国語 / 日本語 / 英語 完全三言語対応＋曖昧駅名検索】旧字体・新字体（渋谷/澁谷、関空/關空）・かな・ローマ字の横断検索を全検索バー・乗換案内に統合し、全ドロワーと統計画面を三言語化。',
+        en: 'Full trilingual (TC / Japanese / English) UI across every view and drawer plus unified Kanji/Kana/Romaji station & corridor search.',
+      },
+    ],
+  },
   {
     version: 'v2.5.1',
     date: '2026-12-08',

@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   buildPlaceIndex,
   planJapanJourney,
   searchPlaces,
 } from '../utils/jpJourneyPlanner';
 import { getJstNow } from '../utils/jpRailTimetable';
+import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
+import { jpStationMatchRank } from '../utils/jpSearch';
 
 const SAVED_STORAGE_KEY = 'jp_norikae_saved';
 const HISTORY_STORAGE_KEY = 'jp_norikae_history';
@@ -33,23 +35,30 @@ function buildJstBaseDate(timeStr) {
   return new Date(Date.UTC(2026, 0, 15, hh - 9, mm, 0));
 }
 
-function formatDuration(mins, isZh) {
+function formatDuration(mins, lang) {
+  const L = normalizeLang(lang);
   const m = Math.max(0, Math.round(mins || 0));
   const h = Math.floor(m / 60);
   const rem = m % 60;
-  if (isZh) return h > 0 ? `${h}小時${rem}分` : `${rem}分`;
+  if (L === 'zh') return h > 0 ? `${h}小時${rem}分` : `${rem}分`;
+  if (L === 'ja') return h > 0 ? `${h}時間${rem}分` : `${rem}分`;
   return h > 0 ? `${h}h ${rem}m` : `${rem}m`;
 }
 
 function findPlaceFuzzy(placeIndex, queries) {
   if (!placeIndex?.length) return null;
   for (const q of queries) {
-    const ql = String(q).toLowerCase();
-    const hit =
-      placeIndex.find((p) => p.zh.replace(/(駅|站)$/g, '').toLowerCase() === ql) ||
-      placeIndex.find((p) => (p.en || '').toLowerCase() === ql) ||
-      placeIndex.find((p) => p.searchKey.includes(ql));
-    if (hit) return hit;
+    let best = null;
+    let bestRank = 99;
+    for (const p of placeIndex) {
+      const rank = jpStationMatchRank([p.zh, p.ja, p.en, p.iata], q);
+      if (rank >= 0 && rank < bestRank) {
+        bestRank = rank;
+        best = p;
+        if (rank === 0) return p;
+      }
+    }
+    if (best) return best;
   }
   return null;
 }
@@ -64,31 +73,31 @@ function resolveSeedPlace(placeIndex, seed) {
 }
 
 const POPULAR_PRESETS = [
-  { labelZh: '東京→新大阪', labelEn: 'Tokyo→Shin-Osaka', o: ['東京'], d: ['新大阪'] },
-  { labelZh: '東京→京都', labelEn: 'Tokyo→Kyoto', o: ['東京'], d: ['京都'] },
-  { labelZh: '新宿→鎌倉', labelEn: 'Shinjuku→Kamakura', o: ['新宿'], d: ['鎌倉', '大船', '横浜'] },
-  { labelZh: '大阪→三宮', labelEn: 'Osaka→Sannomiya', o: ['大阪', '新大阪'], d: ['三ノ宮', '神戸', '新神戸'] },
-  { labelZh: '博多→熊本', labelEn: 'Hakata→Kumamoto', o: ['博多'], d: ['熊本'] },
-  { labelZh: '札幌→新千歲機場', labelEn: 'Sapporo→CTS', o: ['札幌'], d: ['cts', '新千歳空港', '新千歲'] },
+  { labelZh: '東京→新大阪', labelJa: '東京→新大阪', labelEn: 'Tokyo→Shin-Osaka', o: ['東京'], d: ['新大阪'] },
+  { labelZh: '東京→京都', labelJa: '東京→京都', labelEn: 'Tokyo→Kyoto', o: ['東京'], d: ['京都'] },
+  { labelZh: '新宿→鎌倉', labelJa: '新宿→鎌倉', labelEn: 'Shinjuku→Kamakura', o: ['新宿'], d: ['鎌倉', '大船', '横浜'] },
+  { labelZh: '大阪→三宮', labelJa: '大阪→三宮', labelEn: 'Osaka→Sannomiya', o: ['大阪', '新大阪'], d: ['三ノ宮', '神戸', '新神戸'] },
+  { labelZh: '博多→熊本', labelJa: '博多→熊本', labelEn: 'Hakata→Kumamoto', o: ['博多'], d: ['熊本'] },
+  { labelZh: '札幌→新千歲機場', labelJa: '札幌→新千歳空港', labelEn: 'Sapporo→CTS', o: ['札幌'], d: ['cts', '新千歳空港', '新千歲'] },
 ];
 
 const PLACE_TYPE_BADGE = {
-  shk: { zh: '新幹線', en: 'SHK', cls: 'type-shk' },
-  osm: { zh: '車站', en: 'STN', cls: 'type-osm' },
-  airport: { zh: '機場', en: 'AIR', cls: 'type-air' },
-  city: { zh: '都市', en: 'CITY', cls: 'type-city' },
+  shk: { zh: '新幹線', ja: '新幹線', en: 'SHK', cls: 'type-shk' },
+  osm: { zh: '車站', ja: '駅', en: 'STN', cls: 'type-osm' },
+  airport: { zh: '機場', ja: '空港', en: 'AIR', cls: 'type-air' },
+  city: { zh: '都市', ja: '都市', en: 'CITY', cls: 'type-city' },
 };
 
 const MODE_OPTIONS = [
-  { key: 'shinkansen', zh: '新幹線', en: 'Shinkansen' },
-  { key: 'nozomi', zh: 'のぞみ/みずほ', en: 'Nozomi/Mizuho' },
-  { key: 'limitedExpress', zh: '特急列車', en: 'Ltd Express' },
-  { key: 'localRail', zh: 'JR/私鐵/地下鐵', en: 'Rail/Metro' },
-  { key: 'lrtCable', zh: '輕軌/市電/單軌/纜車', en: 'LRT/Tram/Mono/Cable' },
-  { key: 'bus', zh: '高速巴士', en: 'Highway Bus' },
-  { key: 'flight', zh: '國內航線', en: 'Domestic Air' },
-  { key: 'ferry', zh: '渡輪', en: 'Ferry' },
-  { key: 'drive', zh: '自駕高速', en: 'Drive' },
+  { key: 'shinkansen', zh: '新幹線', ja: '新幹線', en: 'Shinkansen' },
+  { key: 'nozomi', zh: 'のぞみ/みずほ', ja: 'のぞみ/みずほ', en: 'Nozomi/Mizuho' },
+  { key: 'limitedExpress', zh: '特急列車', ja: '特急列車', en: 'Ltd Express' },
+  { key: 'localRail', zh: 'JR/私鐵/地下鐵', ja: 'JR・私鉄・地下鉄', en: 'Rail/Metro' },
+  { key: 'lrtCable', zh: '輕軌/市電/單軌/纜車', ja: 'LRT・路面・モノレール', en: 'LRT/Tram/Mono/Cable' },
+  { key: 'bus', zh: '高速巴士', ja: '高速バス', en: 'Highway Bus' },
+  { key: 'flight', zh: '國內航線', ja: '国内航空', en: 'Domestic Air' },
+  { key: 'ferry', zh: '渡輪', ja: 'フェリー', en: 'Ferry' },
+  { key: 'drive', zh: '自駕高速', ja: '高速道路(車)', en: 'Drive' },
 ];
 
 export default function JourneyPlannerDrawer({
@@ -107,7 +116,7 @@ export default function JourneyPlannerDrawer({
   onSelectRailStation,
   onSelectShinkansenStation,
 }) {
-  const isZh = lang === 'zh';
+  const L = normalizeLang(lang);
   const emitRoute = onSelectRoute || onSelectRouteOverlay;
   const placeIndex = useMemo(() => buildPlaceIndex(allStationsData), [allStationsData]);
 
@@ -141,8 +150,22 @@ export default function JourneyPlannerDrawer({
   const [queryOverrides, setQueryOverrides] = useState({ origin: null, via: null, dest: null });
 
   const [timeMode, setTimeMode] = useState('depart'); // 'depart' | 'arrive' | 'first' | 'last'
-  const [timeStr, setTimeStr] = useState(() => getJstNow(new Date()).timeStr);
-  const [diaType, setDiaType] = useState(() => getJstNow(new Date()).dayType);
+  const [nowTs, setNowTs] = useState(() => Date.now());
+  const [manualTime, setManualTime] = useState(null);
+  const [manualDia, setManualDia] = useState(null);
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const syncId = setTimeout(() => setNowTs(Date.now()), 0);
+    if (manualTime !== null && manualDia !== null) return () => clearTimeout(syncId);
+    const id = setInterval(() => setNowTs(Date.now()), 30000);
+    return () => {
+      clearTimeout(syncId);
+      clearInterval(id);
+    };
+  }, [isOpen, manualTime, manualDia]);
+  const liveJst = useMemo(() => getJstNow(new Date(nowTs)), [nowTs]);
+  const timeStr = manualTime ?? liveJst.timeStr;
+  const diaType = manualDia ?? liveJst.dayType;
   const [sortBy, setSortBy] = useState('fast'); // 'fast' | 'cheap' | 'easy'
 
   const [showFilters, setShowFilters] = useState(false);
@@ -172,7 +195,7 @@ export default function JourneyPlannerDrawer({
   const [savedList, setSavedList] = useState(() => readStorageArray(SAVED_STORAGE_KEY));
   const [historyList, setHistoryList] = useState(() => readStorageArray(HISTORY_STORAGE_KEY));
 
-  const formatPlaceLabel = (p) => (p ? (isZh ? p.zh : p.en || p.zh) : '');
+  const formatPlaceLabel = (p) => pickName(p, L);
 
   const originText =
     queryOverrides.origin !== null ? queryOverrides.origin : formatPlaceLabel(origin);
@@ -234,10 +257,10 @@ export default function JourneyPlannerDrawer({
     if (!orig || !dst) return;
     const entry = {
       id: `${orig.id}__${dst.id}__${via?.id || ''}`,
-      origin: { id: orig.id, zh: orig.zh, en: orig.en, lat: orig.lat, lng: orig.lng, stId: orig.stId, osmIdx: orig.osmIdx, type: orig.type, sub: orig.sub },
-      dest: { id: dst.id, zh: dst.zh, en: dst.en, lat: dst.lat, lng: dst.lng, stId: dst.stId, osmIdx: dst.osmIdx, type: dst.type, sub: dst.sub },
-      via: via ? { id: via.id, zh: via.zh, en: via.en, lat: via.lat, lng: via.lng, stId: via.stId, osmIdx: via.osmIdx, type: via.type, sub: via.sub } : null,
-      ts: new Date().toISOString().slice(11, 16),
+      origin: { id: orig.id, zh: orig.zh, ja: orig.ja, en: orig.en, lat: orig.lat, lng: orig.lng, stId: orig.stId, osmIdx: orig.osmIdx, type: orig.type, sub: orig.sub },
+      dest: { id: dst.id, zh: dst.zh, ja: dst.ja, en: dst.en, lat: dst.lat, lng: dst.lng, stId: dst.stId, osmIdx: dst.osmIdx, type: dst.type, sub: dst.sub },
+      via: via ? { id: via.id, zh: via.zh, ja: via.ja, en: via.en, lat: via.lat, lng: via.lng, stId: via.stId, osmIdx: via.osmIdx, type: via.type, sub: via.sub } : null,
+      ts: `${getJstNow(new Date()).timeStr} JST`,
     };
     setHistoryList((prev) => {
       const next = [entry, ...prev.filter((x) => x.id !== entry.id)].slice(0, 15);
@@ -280,19 +303,29 @@ export default function JourneyPlannerDrawer({
       const gpsPlace = nearest
         ? {
             ...nearest,
-            zh: `${isZh ? '現在地附近' : 'Near'} (${nearest.zh})`,
+            zh: `現在地附近 (${nearest.zh || pickName(nearest, 'zh')})`,
+            ja: `現在地付近 (${nearest.ja || zhToJaText(nearest.zh || '')})`,
+            en: `Near ${nearest.en || nearest.zh || 'GPS'}`,
           }
         : {
             id: 'gps_current',
             type: 'city',
-            zh: isZh ? '📍 目前位置' : '📍 Current Location',
-            en: 'Current Location',
+            zh: '📍 目前位置',
+            ja: '📍 現在地',
+            en: '📍 Current Location',
             sub: `${lat.toFixed(3)}, ${lng.toFixed(3)}`,
             lat,
             lng,
           };
       selectPlace('origin', gpsPlace);
-      setGpsStatus(isZh ? `已定位：${nearest?.zh || '目前座標'}` : `Located: ${nearest?.en || 'GPS'}`);
+      setGpsStatus(
+        tr(
+          L,
+          `已定位：${nearest ? pickName(nearest, L) : '目前座標'}`,
+          `現在地を取得：${nearest ? pickName(nearest, L) : '現在地'}`,
+          `Located: ${nearest?.en || 'GPS'}`
+        )
+      );
     };
 
     if (userLocation?.lat && userLocation?.lng) {
@@ -300,14 +333,14 @@ export default function JourneyPlannerDrawer({
       return;
     }
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      setGpsStatus(isZh ? '定位中...' : 'Locating...');
+      setGpsStatus(tr(L, '定位中...', '測位中...', 'Locating...'));
       navigator.geolocation.getCurrentPosition(
         (pos) => applyCoords(pos.coords.latitude, pos.coords.longitude),
-        () => setGpsStatus(isZh ? '定位權限未開啟，請手動搜尋車站' : 'GPS unavailable'),
+        () => setGpsStatus(tr(L, '定位權限未開啟，請手動搜尋車站', '位置情報が許可されていません。駅名で検索してください', 'GPS unavailable')),
         { enableHighAccuracy: false, timeout: 6000 }
       );
     } else {
-      setGpsStatus(isZh ? '裝置不支援定位' : 'Geolocation unsupported');
+      setGpsStatus(tr(L, '裝置不支援定位', 'お使いの端末は位置情報に非対応です', 'Geolocation unsupported'));
     }
   };
 
@@ -332,6 +365,7 @@ export default function JourneyPlannerDrawer({
   const handleToggleSaveRoute = (route) => {
     const pairId = `${origin?.id}__${dest?.id}__${showVia && viaPlace ? viaPlace.id : ''}__${route.id}`;
     const exists = savedList.some((x) => x.pairId === pairId);
+    const badgeLabel = pickName({ zh: route.badgeZh || '', ja: route.badgeJa || zhToJaText(route.badgeZh || ''), en: route.badgeEn || route.badgeZh || '' }, L);
     let next;
     if (exists) {
       next = savedList.filter((x) => x.pairId !== pairId);
@@ -339,10 +373,10 @@ export default function JourneyPlannerDrawer({
       next = [
         {
           pairId,
-          origin: origin ? { id: origin.id, zh: origin.zh, en: origin.en, lat: origin.lat, lng: origin.lng, stId: origin.stId, osmIdx: origin.osmIdx, type: origin.type, sub: origin.sub } : null,
-          dest: dest ? { id: dest.id, zh: dest.zh, en: dest.en, lat: dest.lat, lng: dest.lng, stId: dest.stId, osmIdx: dest.osmIdx, type: dest.type, sub: dest.sub } : null,
-          via: showVia && viaPlace ? { id: viaPlace.id, zh: viaPlace.zh, en: viaPlace.en, lat: viaPlace.lat, lng: viaPlace.lng, stId: viaPlace.stId, osmIdx: viaPlace.osmIdx, type: viaPlace.type, sub: viaPlace.sub } : null,
-          summary: `${route.depTimeStr}→${route.arrTimeStr} · ${route.badgeZh} · ¥${route.fareJpy.toLocaleString()}`,
+          origin: origin ? { id: origin.id, zh: origin.zh, ja: origin.ja, en: origin.en, lat: origin.lat, lng: origin.lng, stId: origin.stId, osmIdx: origin.osmIdx, type: origin.type, sub: origin.sub } : null,
+          dest: dest ? { id: dest.id, zh: dest.zh, ja: dest.ja, en: dest.en, lat: dest.lat, lng: dest.lng, stId: dest.stId, osmIdx: dest.osmIdx, type: dest.type, sub: dest.sub } : null,
+          via: showVia && viaPlace ? { id: viaPlace.id, zh: viaPlace.zh, ja: viaPlace.ja, en: viaPlace.en, lat: viaPlace.lat, lng: viaPlace.lng, stId: viaPlace.stId, osmIdx: viaPlace.osmIdx, type: viaPlace.type, sub: viaPlace.sub } : null,
+          summary: `${route.depTimeStr}→${route.arrTimeStr} · ${badgeLabel} · ¥${route.fareJpy.toLocaleString()}`,
         },
         ...savedList,
       ].slice(0, 20);
@@ -367,12 +401,26 @@ export default function JourneyPlannerDrawer({
   };
 
   const handleCopyItinerary = async (route) => {
+    const minUnit = tr(L, '分', '分', 'm');
+    const titlePrefix = tr(L, '【日本乘換案內】', '【日本乗換案内】', '[Japan Route Planner]');
+    const viaTag = showVia && viaPlace
+      ? tr(L, ` (經由 ${formatPlaceLabel(viaPlace)})`, ` (${formatPlaceLabel(viaPlace)}経由)`, ` (via ${formatPlaceLabel(viaPlace)})`)
+      : '';
+    const summaryLine = L === 'ja'
+      ? `${route.depTimeStr} 発 → ${route.arrTimeStr} 着｜${formatDuration(route.totalMins, L)}｜¥${route.fareJpy.toLocaleString()}｜乗換 ${route.transfers} 回`
+      : L === 'en'
+        ? `${route.depTimeStr} Dep → ${route.arrTimeStr} Arr | ${formatDuration(route.totalMins, L)} | ¥${route.fareJpy.toLocaleString()} | ${route.transfers} transfers`
+        : `${route.depTimeStr} 出發 → ${route.arrTimeStr} 抵達｜${formatDuration(route.totalMins, L)}｜¥${route.fareJpy.toLocaleString()}｜轉乘 ${route.transfers} 次`;
     const lines = [
-      `【日本乘換案內】${formatPlaceLabel(origin)} → ${formatPlaceLabel(dest)}${showVia && viaPlace ? ` (經由 ${formatPlaceLabel(viaPlace)})` : ''}`,
-      `${route.depTimeStr} 出發 → ${route.arrTimeStr} 抵達｜${formatDuration(route.totalMins, true)}｜¥${route.fareJpy.toLocaleString()}｜轉乘 ${route.transfers} 次`,
+      `${titlePrefix}${formatPlaceLabel(origin)} → ${formatPlaceLabel(dest)}${viaTag}`,
+      summaryLine,
       ...route.segments.map(
-        (s, idx) =>
-          `${idx + 1}. ${s.depTimeStr}-${s.arrTimeStr} [${s.lineName || s.zh}] ${s.fromName || ''} → ${s.toName || ''} (${s.mins}分)${s.platformHint ? ` ${s.platformHint}` : ''}`
+        (s, idx) => {
+          const lineLabel = pickName({ zh: s.lineName || s.zh || '', ja: s.lineJa || s.ja || zhToJaText(s.lineName || s.zh || ''), en: s.lineEn || s.en || s.lineName || s.zh || '' }, L);
+          const fromLabel = pickName({ zh: s.fromName || '', ja: s.fromJa || zhToJaText(s.fromName || ''), en: s.fromEn || s.fromName || '' }, L);
+          const toLabel = pickName({ zh: s.toName || '', ja: s.toJa || zhToJaText(s.toName || ''), en: s.toEn || s.toName || '' }, L);
+          return `${idx + 1}. ${s.depTimeStr}-${s.arrTimeStr} [${lineLabel}] ${fromLabel} → ${toLabel} (${s.mins}${minUnit})${s.platformHint ? ` ${s.platformHint}` : ''}`;
+        }
       ),
     ];
     try {
@@ -420,11 +468,26 @@ export default function JourneyPlannerDrawer({
       <div className="inspector-header norikae-header">
         <div className="norikae-hdr-top">
           <div>
-            <span className="detail-cat-badge" style={{ background: '#0369a1' }}>
-              {isZh ? '🧭 日本乘換案內 Pro' : '🧭 Norikae Annai Pro'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span className="detail-cat-badge" style={{ background: '#0369a1' }}>
+                {tr(L, '🧭 日本乘換案內 Pro', '🧭 日本乗換案内 Pro', '🧭 Norikae Annai Pro')}
+              </span>
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 600,
+                  color: '#0369a1',
+                  background: '#e0f2fe',
+                  padding: '2px 6px',
+                  borderRadius: 4,
+                  fontFamily: 'ui-monospace, monospace',
+                }}
+              >
+                {tr(L, `日本時間 ${liveJst.timeStr} JST`, `日本時間 ${liveJst.timeStr} JST`, `JST ${liveJst.timeStr}`)}
+              </span>
+            </div>
             <h3 className="inspector-title" style={{ marginTop: 4, fontSize: 15 }}>
-              {isZh ? '日本鐵路・新幹線・巴士・航空換乘檢索' : 'Japan Multi-Modal Route Planner'}
+              {tr(L, '日本鐵路・新幹線・巴士・航空換乘檢索', '日本の鉄道・新幹線・高速バス・航空 乗換検索', 'Japan Multi-Modal Route Planner')}
             </h3>
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
@@ -432,11 +495,11 @@ export default function JourneyPlannerDrawer({
               type="button"
               className={`norikae-hdr-btn ${showSavedTab ? 'active' : ''}`}
               onClick={() => setShowSavedTab((v) => !v)}
-              title={isZh ? '收藏與檢索履歷' : 'Saved & History'}
+              title={tr(L, '收藏與檢索履歷', 'お気に入り・検索履歴', 'Saved & History')}
             >
-              ★ {isZh ? '履歷' : 'Saved'} {savedList.length > 0 ? `(${savedList.length})` : ''}
+              ★ {tr(L, '履歷', '履歴', 'Saved')} {savedList.length > 0 ? `(${savedList.length})` : ''}
             </button>
-            <button type="button" className="btn btn-sm" onClick={onClose} title="Close" style={{ padding: '2px 7px' }}>
+            <button type="button" className="btn btn-sm" onClick={onClose} title={tr(L, '關閉', '閉じる', 'Close')} style={{ padding: '2px 7px' }}>
               ✕
             </button>
           </div>
@@ -447,14 +510,17 @@ export default function JourneyPlannerDrawer({
         {showSavedTab && (
           <div className="norikae-saved-panel">
             <div className="norikae-saved-sec">
-              <div className="norikae-sec-title">★ {isZh ? '已收藏路線' : 'Saved Routes'}</div>
+              <div className="norikae-sec-title">★ {tr(L, '已收藏路線', '登録済みルート', 'Saved Routes')}</div>
               {savedList.length === 0 ? (
-                <div className="norikae-empty-hint">{isZh ? '尚未收藏路線（可於下方結果按 ☆ 收藏）' : 'No saved routes yet.'}</div>
+                <div className="norikae-empty-hint">{tr(L, '尚未收藏路線（可於下方結果按 ☆ 收藏）', '保存されたルートはありません（検索結果の ☆ で保存）', 'No saved routes yet.')}</div>
               ) : (
                 savedList.map((item) => (
                   <div key={item.pairId} className="norikae-saved-row">
                     <button type="button" className="norikae-saved-pick" onClick={() => handleRestorePair(item)}>
-                      <strong>{item.origin?.zh} → {item.dest?.zh}{item.via ? ` (經 ${item.via.zh})` : ''}</strong>
+                      <strong>
+                        {formatPlaceLabel(item.origin)} → {formatPlaceLabel(item.dest)}
+                        {item.via ? tr(L, ` (經 ${formatPlaceLabel(item.via)})`, ` (${formatPlaceLabel(item.via)}経由)`, ` (via ${formatPlaceLabel(item.via)})`) : ''}
+                      </strong>
                       <span>{item.summary}</span>
                     </button>
                     <button
@@ -473,14 +539,17 @@ export default function JourneyPlannerDrawer({
               )}
             </div>
             <div className="norikae-saved-sec">
-              <div className="norikae-sec-title">🕘 {isZh ? '最近檢索履歷' : 'Recent Searches'}</div>
+              <div className="norikae-sec-title">🕘 {tr(L, '最近檢索履歷', '最近の検索履歴', 'Recent Searches')}</div>
               {historyList.length === 0 ? (
-                <div className="norikae-empty-hint">{isZh ? '尚無檢索紀錄' : 'No history yet.'}</div>
+                <div className="norikae-empty-hint">{tr(L, '尚無檢索紀錄', '検索履歴はありません', 'No history yet.')}</div>
               ) : (
                 historyList.slice(0, 6).map((item) => (
                   <div key={item.id} className="norikae-saved-row">
                     <button type="button" className="norikae-saved-pick" onClick={() => handleRestorePair(item)}>
-                      <strong>{item.origin?.zh} → {item.dest?.zh}{item.via ? ` (經 ${item.via.zh})` : ''}</strong>
+                      <strong>
+                        {formatPlaceLabel(item.origin)} → {formatPlaceLabel(item.dest)}
+                        {item.via ? tr(L, ` (經 ${formatPlaceLabel(item.via)})`, ` (${formatPlaceLabel(item.via)}経由)`, ` (via ${formatPlaceLabel(item.via)})`) : ''}
+                      </strong>
                       <span>{item.ts}</span>
                     </button>
                   </div>
@@ -499,7 +568,7 @@ export default function JourneyPlannerDrawer({
                 type="text"
                 className="norikae-input"
                 value={originText}
-                placeholder={isZh ? '出發車站 / 機場 / 都市...' : 'Origin station / city...'}
+                placeholder={tr(L, '出發車站 / 機場 / 都市...', '出発駅・空港・都市...', 'Origin station / city...')}
                 onFocus={() => setActiveField('origin')}
                 onChange={(e) => {
                   setActiveField('origin');
@@ -523,7 +592,7 @@ export default function JourneyPlannerDrawer({
                 type="button"
                 className="norikae-gps-btn"
                 onClick={handleUseCurrentLocation}
-                title={isZh ? '定位目前位置最近車站' : 'Use current location'}
+                title={tr(L, '定位目前位置最近車站', '現在地周辺の最寄り駅を取得', 'Use current location')}
               >
                 📍
               </button>
@@ -536,7 +605,7 @@ export default function JourneyPlannerDrawer({
                   type="text"
                   className="norikae-input"
                   value={viaText}
-                  placeholder={isZh ? '途經・換乘指定車站...' : 'Via station...'}
+                  placeholder={tr(L, '途經・換乘指定車站...', '経由駅・乗換駅を指定...', 'Via station...')}
                   onFocus={() => setActiveField('via')}
                   onChange={(e) => {
                     setActiveField('via');
@@ -564,7 +633,7 @@ export default function JourneyPlannerDrawer({
                 type="text"
                 className="norikae-input"
                 value={destText}
-                placeholder={isZh ? '到達車站 / 機場 / 都市...' : 'Destination station / city...'}
+                placeholder={tr(L, '到達車站 / 機場 / 都市...', '到着駅・空港・都市...', 'Destination station / city...')}
                 onFocus={() => setActiveField('dest')}
                 onChange={(e) => {
                   setActiveField('dest');
@@ -592,7 +661,7 @@ export default function JourneyPlannerDrawer({
               type="button"
               className="norikae-swap-btn"
               onClick={handleSwap}
-              title={isZh ? '對調出發與到達地' : 'Swap Origin & Destination'}
+              title={tr(L, '對調出發與到達地', '出発地と目的地を入替', 'Swap Origin & Destination')}
             >
               ⇅
             </button>
@@ -619,18 +688,21 @@ export default function JourneyPlannerDrawer({
             <div className="norikae-suggest-head">
               <span>
                 {activeField === 'origin'
-                  ? (isZh ? '選擇出發地' : 'Pick Origin')
+                  ? tr(L, '選擇出發地', '出発地を選択', 'Pick Origin')
                   : activeField === 'via'
-                  ? (isZh ? '選擇經由站' : 'Pick Via Station')
-                  : (isZh ? '選擇目的地' : 'Pick Destination')}
-                {allStationsData?.s?.length ? ` · ${allStationsData.s.length.toLocaleString()}+ 車站索引` : ''}
+                  ? tr(L, '選擇經由站', '経由駅を選択', 'Pick Via Station')
+                  : tr(L, '選擇目的地', '目的地を選択', 'Pick Destination')}
+                {allStationsData?.s?.length
+                  ? ` · ${allStationsData.s.length.toLocaleString()}+ ${tr(L, '車站索引', '駅インデックス', 'stations')}`
+                  : ''}
               </span>
               <button type="button" onClick={() => setActiveField(null)}>
-                {isZh ? '關閉' : 'Close'}
+                {tr(L, '關閉', '閉じる', 'Close')}
               </button>
             </div>
             {suggestions.map((p) => {
               const badge = PLACE_TYPE_BADGE[p.type] || PLACE_TYPE_BADGE.osm;
+              const pPrimary = formatPlaceLabel(p);
               return (
                 <button
                   key={p.id}
@@ -638,10 +710,10 @@ export default function JourneyPlannerDrawer({
                   className="norikae-suggest-row"
                   onClick={() => selectPlace(activeField, p)}
                 >
-                  <span className={`norikae-type-pill ${badge.cls}`}>{isZh ? badge.zh : badge.en}</span>
+                  <span className={`norikae-type-pill ${badge.cls}`}>{pickName(badge, L)}</span>
                   <span className="norikae-suggest-name">
-                    <strong>{p.zh}</strong>
-                    {p.en && <small> {p.en}</small>}
+                    <strong>{pPrimary}</strong>
+                    {p.en && L !== 'en' && <small> {p.en}</small>}
                   </span>
                   <span className="norikae-suggest-sub">{p.sub}</span>
                 </button>
@@ -659,7 +731,7 @@ export default function JourneyPlannerDrawer({
               className="norikae-popular-chip"
               onClick={() => handleApplyPreset(pr)}
             >
-              {isZh ? pr.labelZh : pr.labelEn}
+              {L === 'ja' ? pr.labelJa : L === 'en' ? pr.labelEn : pr.labelZh}
             </button>
           ))}
         </div>
@@ -668,10 +740,10 @@ export default function JourneyPlannerDrawer({
         <div className="norikae-time-bar">
           <div className="norikae-time-modes">
             {[
-              { id: 'depart', zh: '出發', en: 'Dep' },
-              { id: 'arrive', zh: '到着', en: 'Arr' },
-              { id: 'first', zh: '始發', en: 'First' },
-              { id: 'last', zh: '終電', en: 'Last' },
+              { id: 'depart', zh: '出發', ja: '出発', en: 'Dep' },
+              { id: 'arrive', zh: '到着', ja: '到着', en: 'Arr' },
+              { id: 'first', zh: '始發', ja: '始発', en: 'First' },
+              { id: 'last', zh: '終電', ja: '終電', en: 'Last' },
             ].map((m) => (
               <button
                 key={m.id}
@@ -682,7 +754,7 @@ export default function JourneyPlannerDrawer({
                   setShiftSteps(0);
                 }}
               >
-                {isZh ? m.zh : m.en}
+                {pickName(m, L)}
               </button>
             ))}
           </div>
@@ -691,37 +763,39 @@ export default function JourneyPlannerDrawer({
               type="time"
               className="norikae-time-input"
               value={timeStr}
+              title={tr(L, '指定時間（日本時間 JST）', '時刻を指定（日本時間 JST）', 'Time in Japan Standard Time (JST)')}
               disabled={timeMode === 'first' || timeMode === 'last'}
               onChange={(e) => {
                 if (e.target.value) {
-                  setTimeStr(e.target.value);
+                  setManualTime(e.target.value);
                   setShiftSteps(0);
                 }
               }}
             />
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#0369a1', fontFamily: 'ui-monospace, monospace' }}>JST</span>
             <button
               type="button"
               className="norikae-now-btn"
               onClick={() => {
-                const now = getJstNow(new Date());
-                setTimeStr(now.timeStr);
-                setDiaType(now.dayType);
+                setNowTs(Date.now());
+                setManualTime(null);
+                setManualDia(null);
                 setTimeMode('depart');
                 setShiftSteps(0);
               }}
-              title={isZh ? '重設為日本現在時間' : 'Reset to JST Now'}
+              title={tr(L, '重設為日本現在時間 (JST)', '日本の現在時刻 (JST) に戻す', 'Reset to JST Now')}
             >
-              {isZh ? '現在' : 'Now'}
+              {tr(L, '現在', '現在', 'Now')}
             </button>
             <button
               type="button"
               className={`norikae-dia-btn ${diaType === 'weekend' ? 'weekend' : ''}`}
               onClick={() => {
-                setDiaType((d) => (d === 'weekday' ? 'weekend' : 'weekday'));
+                setManualDia(diaType === 'weekday' ? 'weekend' : 'weekday');
                 setShiftSteps(0);
               }}
             >
-              {diaType === 'weekend' ? (isZh ? '休日' : 'Wknd') : (isZh ? '平日' : 'Wkdy')}
+              {diaType === 'weekend' ? tr(L, '休日', '土休日', 'Wknd') : tr(L, '平日', '平日', 'Wkdy')}
             </button>
           </div>
         </div>
@@ -734,8 +808,8 @@ export default function JourneyPlannerDrawer({
             onClick={() => setShowFilters((v) => !v)}
           >
             <span>
-              ⚙️ {isZh ? '詳細條件' : 'Options'} · {fareType === 'ic' ? 'IC卡' : '切符'} ·{' '}
-              {seatType === 'green' ? 'Green' : seatType === 'reserved' ? '指定席' : '自由席'}
+              ⚙️ {tr(L, '詳細條件', '詳細条件', 'Options')} · {fareType === 'ic' ? tr(L, 'IC卡', 'ICカード', 'IC Card') : tr(L, '切符', 'きっぷ', 'Ticket')} ·{' '}
+              {seatType === 'green' ? tr(L, 'Green車', 'グリーン車', 'Green') : seatType === 'reserved' ? tr(L, '指定席', '指定席', 'Reserved') : tr(L, '自由席', '自由席', 'Non-Res')}
               {jrPass ? ' · JR Pass' : ''}
             </span>
             <span>{showFilters ? '▴' : '▾'}</span>
@@ -744,42 +818,42 @@ export default function JourneyPlannerDrawer({
           {showFilters && (
             <div className="norikae-filter-body">
               <div className="norikae-opt-row">
-                <label>{isZh ? '車資優先' : 'Fare'}</label>
+                <label>{tr(L, '車資優先', '運賃種別', 'Fare')}</label>
                 <div className="norikae-pill-group">
                   <button type="button" className={fareType === 'ic' ? 'active' : ''} onClick={() => setFareType('ic')}>
                     IC (Suica/PASMO)
                   </button>
                   <button type="button" className={fareType === 'cash' ? 'active' : ''} onClick={() => setFareType('cash')}>
-                    {isZh ? '現金/切符' : 'Cash'}
+                    {tr(L, '現金/切符', 'きっぷ・現金', 'Cash')}
                   </button>
                 </div>
               </div>
 
               <div className="norikae-opt-row">
-                <label>{isZh ? '席種' : 'Seat'}</label>
+                <label>{tr(L, '席種', '座席種別', 'Seat')}</label>
                 <div className="norikae-pill-group">
                   <button type="button" className={seatType === 'non_reserved' ? 'active' : ''} onClick={() => setSeatType('non_reserved')}>
-                    {isZh ? '自由席' : 'Non-Res'}
+                    {tr(L, '自由席', '自由席', 'Non-Res')}
                   </button>
                   <button type="button" className={seatType === 'reserved' ? 'active' : ''} onClick={() => setSeatType('reserved')}>
-                    {isZh ? '指定席' : 'Reserved'}
+                    {tr(L, '指定席', '指定席', 'Reserved')}
                   </button>
                   <button type="button" className={seatType === 'green' ? 'active' : ''} onClick={() => setSeatType('green')}>
-                    Green
+                    {tr(L, 'Green', 'グリーン車', 'Green')}
                   </button>
                 </div>
               </div>
 
               <div className="norikae-opt-row">
-                <label>{isZh ? '步速 / 周遊券' : 'Walk & Pass'}</label>
+                <label>{tr(L, '步速 / 周遊券', '徒歩速度・パス', 'Walk & Pass')}</label>
                 <div className="norikae-pill-group">
                   {[
-                    { id: 'fast', zh: '快' },
-                    { id: 'normal', zh: '通常' },
-                    { id: 'slow', zh: '慢' },
+                    { id: 'fast', zh: '步速快', ja: '急いで', en: 'fast' },
+                    { id: 'normal', zh: '步速通常', ja: '少し急いで', en: 'normal' },
+                    { id: 'slow', zh: '步速慢', ja: 'ゆっくり', en: 'slow' },
                   ].map((w) => (
                     <button key={w.id} type="button" className={walkSpeed === w.id ? 'active' : ''} onClick={() => setWalkSpeed(w.id)}>
-                      {isZh ? `步速${w.zh}` : w.id}
+                      {pickName(w, L)}
                     </button>
                   ))}
                   <button
@@ -793,7 +867,7 @@ export default function JourneyPlannerDrawer({
               </div>
 
               <div className="norikae-opt-row" style={{ alignItems: 'flex-start' }}>
-                <label style={{ paddingTop: 4 }}>{isZh ? '利用手段' : 'Modes'}</label>
+                <label style={{ paddingTop: 4 }}>{tr(L, '利用手段', '利用手段', 'Modes')}</label>
                 <div className="norikae-mode-checks">
                   {MODE_OPTIONS.map((m) => (
                     <button
@@ -802,7 +876,7 @@ export default function JourneyPlannerDrawer({
                       className={`norikae-mode-tag ${allowModes[m.key] ? 'on' : ''}`}
                       onClick={() => handleToggleMode(m.key)}
                     >
-                      {allowModes[m.key] ? '✓ ' : ''}{isZh ? m.zh : m.en}
+                      {allowModes[m.key] ? '✓ ' : ''}{pickName(m, L)}
                     </button>
                   ))}
                 </div>
@@ -815,9 +889,9 @@ export default function JourneyPlannerDrawer({
         <div className="norikae-rank-bar">
           <div className="norikae-rank-tabs">
             {[
-              { id: 'fast', tag: '早', zh: '最快', en: 'Fast' },
-              { id: 'cheap', tag: '安', zh: '最省', en: 'Cheap' },
-              { id: 'easy', tag: '楽', zh: '少轉乘', en: 'Easy' },
+              { id: 'fast', tag: '早', zh: '最快', ja: '早い', en: 'Fast' },
+              { id: 'cheap', tag: '安', zh: '最省', ja: '安い', en: 'Cheap' },
+              { id: 'easy', tag: '楽', zh: '少轉乘', ja: '楽', en: 'Easy' },
             ].map((s) => (
               <button
                 key={s.id}
@@ -826,7 +900,7 @@ export default function JourneyPlannerDrawer({
                 onClick={() => setSortBy(s.id)}
               >
                 <span className={`norikae-tag-badge ${s.id}`}>{s.tag}</span>
-                <span>{isZh ? s.zh : s.en}</span>
+                <span>{pickName(s, L)}</span>
               </button>
             ))}
           </div>
@@ -834,16 +908,16 @@ export default function JourneyPlannerDrawer({
             <button
               type="button"
               onClick={() => setShiftSteps((s) => s - 1)}
-              title={isZh ? '前一班次' : 'Earlier train'}
+              title={tr(L, '前一班次', '前の列車・便', 'Earlier train')}
             >
-              ◀ {isZh ? '前一本' : 'Prev'}
+              ◀ {tr(L, '前一本', '一本前', 'Prev')}
             </button>
             {shiftSteps !== 0 && (
               <button
                 type="button"
                 className="reset"
                 onClick={() => setShiftSteps(0)}
-                title={isZh ? '回到基準時間' : 'Reset'}
+                title={tr(L, '回到基準時間', '指定時刻に戻る', 'Reset')}
               >
                 {shiftSteps > 0 ? `+${shiftSteps}` : shiftSteps}
               </button>
@@ -851,16 +925,16 @@ export default function JourneyPlannerDrawer({
             <button
               type="button"
               onClick={() => setShiftSteps((s) => s + 1)}
-              title={isZh ? '後一班次' : 'Later train'}
+              title={tr(L, '後一班次', '次の列車・便', 'Later train')}
             >
-              {isZh ? '後一本' : 'Next'} ▶
+              {tr(L, '後一本', '一本後', 'Next')} ▶
             </button>
           </div>
         </div>
 
         {!allStationsData && (
           <div className="norikae-loading-hint">
-            ⏳ {isZh ? '正在背景載入全國 9,500+ 鐵路站圖路徑引擎...' : 'Loading 9,500+ rail graph in background...'}
+            ⏳ {tr(L, '正在背景載入全國 9,500+ 鐵路站圖路徑引擎...', '全国 9,500+ 駅鉄道ネットワークを読込中...', 'Loading 9,500+ rail graph in background...')}
           </div>
         )}
 
@@ -868,9 +942,12 @@ export default function JourneyPlannerDrawer({
         <div className="journey-results">
           {routes.length === 0 ? (
             <div className="norikae-empty-box">
-              {isZh
-                ? '目前條件下沒有符合的方案，請嘗試放寬交通工具條件或改用主要車站。'
-                : 'No routes found with current filters. Try enabling more modes.'}
+              {tr(
+                L,
+                '目前條件下沒有符合的方案，請嘗試放寬交通工具條件或改用主要車站。',
+                '指定条件に一致する経路が見つかりません。利用手段の条件を緩めるか主要駅を指定してください。',
+                'No routes found with current filters. Try enabling more modes.'
+              )}
             </div>
           ) : (
             routes.map((r) => {
@@ -900,10 +977,12 @@ export default function JourneyPlannerDrawer({
                         {r.isCheapest && <span className="norikae-tag-badge cheap">安</span>}
                         {r.isEasiest && <span className="norikae-tag-badge easy">楽</span>}
                         <span className="journey-mode-badge" style={{ background: r.color }}>
-                          {isZh ? r.badgeZh : r.badgeEn}
+                          {pickName({ zh: r.badgeZh || '', ja: r.badgeJa || zhToJaText(r.badgeZh || ''), en: r.badgeEn || r.badgeZh || '' }, L)}
                         </span>
                       </div>
-                      <span className="norikae-dia-pill">{r.diaLabelZh}</span>
+                      <span className="norikae-dia-pill">
+                        {tr(L, r.diaLabelZh, r.diaLabelJa || r.diaLabelZh, r.diaLabelEn || (diaType === 'weekend' ? 'Weekend' : 'Weekday'))}
+                      </span>
                     </div>
 
                     <div className="norikae-time-hero">
@@ -911,7 +990,7 @@ export default function JourneyPlannerDrawer({
                         <strong>{r.depTimeStr}</strong>
                         <span className="norikae-arrow">→</span>
                         <strong>{r.arrTimeStr}</strong>
-                        <span className="norikae-dur">({formatDuration(r.totalMins, isZh)})</span>
+                        <span className="norikae-dur">({formatDuration(r.totalMins, L)})</span>
                       </div>
                       <div className="norikae-fare-main">
                         <strong>¥{r.fareJpy.toLocaleString()}</strong>
@@ -921,21 +1000,24 @@ export default function JourneyPlannerDrawer({
                     <div className="norikae-meta-row">
                       <span>
                         {r.transfers === 0
-                          ? (isZh ? '🔄 直達免轉乘' : 'Direct')
-                          : (isZh ? `🔄 轉乘 ${r.transfers} 次` : `${r.transfers} transfer(s)`)}
+                          ? tr(L, '🔄 直達免轉乘', '🔄 直通・乗換なし', 'Direct')
+                          : tr(L, `🔄 轉乘 ${r.transfers} 次`, `🔄 乗換 ${r.transfers} 回`, `${r.transfers} transfer(s)`)}
                       </span>
                       <span>📏 {r.distanceKm} km</span>
                       {r.expressFareJpy > 0 && (
                         <span>
-                          {isZh
-                            ? `運賃¥${(r.baseFareJpy || 0).toLocaleString()} + 特急¥${r.expressFareJpy.toLocaleString()}`
-                            : `Base ¥${(r.baseFareJpy || 0).toLocaleString()} + Exp ¥${r.expressFareJpy.toLocaleString()}`}
+                          {tr(
+                            L,
+                            `運賃¥${(r.baseFareJpy || 0).toLocaleString()} + 特急¥${r.expressFareJpy.toLocaleString()}`,
+                            `運賃¥${(r.baseFareJpy || 0).toLocaleString()} + 特急¥${r.expressFareJpy.toLocaleString()}`,
+                            `Base ¥${(r.baseFareJpy || 0).toLocaleString()} + Exp ¥${r.expressFareJpy.toLocaleString()}`
+                          )}
                         </span>
                       )}
                     </div>
 
                     <div className="journey-note">
-                      {isZh ? r.noteZh : r.noteEn}
+                      {L === 'ja' ? (r.noteJa || zhToJaText(r.noteZh || '')) : L === 'en' ? (r.noteEn || r.noteZh) : r.noteZh}
                       <span className="norikae-expand-hint">{isExpanded ? ' ▴' : ' ▾'}</span>
                     </div>
                   </div>
@@ -943,7 +1025,7 @@ export default function JourneyPlannerDrawer({
                   {/* Active Service Alerts on any segment */}
                   {r.alerts?.length > 0 && (
                     <div className="norikae-alert-banner">
-                      ⚠️ {isZh ? '運行情報：' : 'Alert: '}
+                      ⚠️ {tr(L, '運行情報：', '運行情報：', 'Alert: ')}
                       {r.alerts.slice(0, 2).map((a) => `${a.railwayName || ''} ${a.status || ''}`).join(' / ')}
                     </div>
                   )}
@@ -955,6 +1037,18 @@ export default function JourneyPlannerDrawer({
                         const stopKey = `${r.id}_${idx}`;
                         const showStops = Boolean(expandedSegStops[stopKey]);
                         const stopCount = seg.stops || (seg.stopNames?.length ? Math.max(0, seg.stopNames.length - 2) : 0);
+                        const fromText = pickName(
+                          { zh: seg.fromName || '', ja: seg.fromJa || zhToJaText(seg.fromName || ''), en: seg.fromEn || seg.fromName || '' },
+                          L
+                        ) || (idx === 0 ? formatPlaceLabel(origin) : tr(L, '轉乘站', '乗換駅', 'Transfer'));
+                        const toText = pickName(
+                          { zh: seg.toName || '', ja: seg.toJa || zhToJaText(seg.toName || ''), en: seg.toEn || seg.toName || '' },
+                          L
+                        ) || (idx === r.segments.length - 1 ? formatPlaceLabel(dest) : tr(L, '轉乘站', '乗換駅', 'Transfer'));
+                        const lineText = pickName(
+                          { zh: seg.lineName || seg.zh || '', ja: seg.lineJa || seg.ja || zhToJaText(seg.lineName || seg.zh || ''), en: seg.lineEn || seg.en || seg.lineName || seg.zh || '' },
+                          L
+                        );
 
                         return (
                           <div key={stopKey} className="norikae-leg">
@@ -967,7 +1061,7 @@ export default function JourneyPlannerDrawer({
                                 className="norikae-stn-link"
                                 onClick={() => handleStationClick(seg.fromName || (idx === 0 ? origin?.zh : ''), seg)}
                               >
-                                {seg.fromName || (idx === 0 ? formatPlaceLabel(origin) : isZh ? '轉乘站' : 'Transfer')}
+                                {fromText}
                               </button>
                               {seg.platformHint && (
                                 <span className="norikae-plat-tag">{seg.platformHint}</span>
@@ -981,15 +1075,15 @@ export default function JourneyPlannerDrawer({
                                   className="norikae-line-pill"
                                   style={{ background: seg.color, color: seg.textColor || '#ffffff' }}
                                 >
-                                  {seg.lineName || (isZh ? seg.zh : seg.en)}
+                                  {lineText}
                                 </span>
                                 {seg.trainLabel && <span className="norikae-train-no">{seg.trainLabel}</span>}
-                                <span className="norikae-leg-dur">{Math.max(1, Math.round(seg.mins || 0))}{isZh ? '分' : 'm'}</span>
+                                <span className="norikae-leg-dur">{Math.max(1, Math.round(seg.mins || 0))}{tr(L, '分', '分', 'm')}</span>
                                 {seg.distKm > 0 && <span className="norikae-leg-km">{Number(seg.distKm).toFixed(1)}km</span>}
                               </div>
 
                               <div className="norikae-leg-sub">
-                                {isZh ? seg.zh : seg.en}
+                                {L === 'ja' ? (seg.ja || zhToJaText(seg.zh || '')) : L === 'en' ? (seg.en || seg.zh) : seg.zh}
                               </div>
 
                               {seg.carHint && (
@@ -1009,13 +1103,18 @@ export default function JourneyPlannerDrawer({
                                     }
                                   >
                                     {showStops ? '▾ ' : '▸ '}
-                                    {isZh ? `途經 ${stopCount || seg.stopNames.length - 2} 站` : `${stopCount} intermediate stops`}
+                                    {tr(
+                                      L,
+                                      `途經 ${stopCount || seg.stopNames.length - 2} 站`,
+                                      `途中 ${stopCount || seg.stopNames.length - 2} 駅停車`,
+                                      `${stopCount} intermediate stops`
+                                    )}
                                   </button>
                                   {showStops && seg.stopNames?.length > 0 && (
                                     <div className="norikae-stops-list">
                                       {seg.stopNames.map((sn, si) => (
                                         <span key={`${sn}_${si}`} className="norikae-stop-chip">
-                                          {sn}
+                                          {L === 'ja' ? zhToJaText(sn) : sn}
                                         </span>
                                       ))}
                                     </div>
@@ -1038,7 +1137,7 @@ export default function JourneyPlannerDrawer({
                                   )
                                 }
                               >
-                                {seg.toName || (idx === r.segments.length - 1 ? formatPlaceLabel(dest) : isZh ? '轉乘站' : 'Transfer')}
+                                {toText}
                               </button>
                             </div>
                           </div>
@@ -1047,10 +1146,10 @@ export default function JourneyPlannerDrawer({
 
                       {r.commuterPass && (
                         <div className="norikae-commuter-box">
-                          <span>🎟️ {isZh ? '通勤定期券參考' : 'Commuter Pass'}:</span>
-                          <span>1月 ¥{r.commuterPass.m1.toLocaleString()}</span>
-                          <span>3月 ¥{r.commuterPass.m3.toLocaleString()}</span>
-                          <span>6月 ¥{r.commuterPass.m6.toLocaleString()}</span>
+                          <span>🎟️ {tr(L, '通勤定期券參考', '通勤定期券（参考）', 'Commuter Pass')}:</span>
+                          <span>1{tr(L, '月', 'ヶ月', 'M')} ¥{r.commuterPass.m1.toLocaleString()}</span>
+                          <span>3{tr(L, '月', 'ヶ月', 'M')} ¥{r.commuterPass.m3.toLocaleString()}</span>
+                          <span>6{tr(L, '月', 'ヶ月', 'M')} ¥{r.commuterPass.m6.toLocaleString()}</span>
                         </div>
                       )}
                     </div>
@@ -1068,15 +1167,15 @@ export default function JourneyPlannerDrawer({
                       }}
                     >
                       {isSelected
-                        ? (isZh ? '✓ 地圖已繪製' : '✓ Shown on Map')
-                        : (isZh ? '🗺️ 地圖繪製路線' : '🗺️ Show on Map')}
+                        ? tr(L, '✓ 地圖已繪製', '✓ 地図に表示中', '✓ Shown on Map')
+                        : tr(L, '🗺️ 地圖繪製路線', '🗺️ 地図にルート表示', '🗺️ Show on Map')}
                     </button>
                     <button
                       type="button"
                       className="norikae-act-btn"
                       onClick={() => handleCopyItinerary(r)}
                     >
-                      {copiedId === r.id ? (isZh ? '✓ 已複製' : '✓ Copied') : (isZh ? '📋 複製' : '📋 Copy')}
+                      {copiedId === r.id ? tr(L, '✓ 已複製', '✓ コピー済', '✓ Copied') : tr(L, '📋 複製', '📋 コピー', '📋 Copy')}
                     </button>
                     <button
                       type="button"
@@ -1094,7 +1193,7 @@ export default function JourneyPlannerDrawer({
 
         {activeRoute && (
           <button type="button" className="journey-clear-btn" onClick={() => emitRoute?.(null)}>
-            {isZh ? '✕ 清除地圖路線覆蓋' : '✕ Clear Active Map Route'}
+            {tr(L, '✕ 清除地圖路線覆蓋', '✕ 地図ルート表示をクリア', '✕ Clear Active Map Route')}
           </button>
         )}
       </div>

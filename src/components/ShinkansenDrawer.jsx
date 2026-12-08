@@ -4,6 +4,7 @@ import { PREF_BY_ID } from '../data/jpData';
 import { JP_AIRPORTS, JP_ATTRACTIONS } from '../data/jpPoisData';
 import { SHINKANSEN_LINE_BY_CODE, SHINKANSEN_STATIONS } from '../data/shinkansenData';
 import { buildStationTimetable, getContrastTextColor, getRailLineProfile } from '../utils/jpRailTimetable';
+import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 import { haversineKm } from '../utils/metrics';
 import TrainTimetableBoard, { LineRouteDiagram } from './TrainTimetableBoard';
 
@@ -20,9 +21,10 @@ export default function ShinkansenDrawer({
   onStartJourneyFromStation,
   onFocusPoi,
   onHighlightTrainRoute,
+  onCollapseToMap,
   onClose,
 }) {
-  const isZh = lang === 'zh';
+  const L = normalizeLang(lang);
   const station = SHINKANSEN_STATIONS[stationId];
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [lineSel, setLineSel] = useState({ stationId, key: null });
@@ -121,20 +123,17 @@ export default function ShinkansenDrawer({
     }
   };
 
+  const stationLabel = L === 'en' ? station.en : `${pickName(station, L)}駅`;
   return (
-    <aside className="inspector" aria-label="Shinkansen Station Live Hub">
+    <aside className="inspector" aria-label={tr(L, '新幹線與鐵路樞紐詳情', '新幹線・鉄道ハブ詳細', 'Shinkansen Station Live Hub')}>
       <div className="sheet-handle" />
       <div className="inspector-header">
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0066cc', fontWeight: 700 }}>
             <TrainFront size={13} />
             {ttLines.length >= 2
-              ? isZh
-                ? '新幹線・鐵路共同轉乘總覽'
-                : 'Shinkansen & Transfer Hub'
-              : isZh
-              ? '新幹線車站詳情與時刻表'
-              : 'Shinkansen Station & Timetable'}
+              ? tr(L, '新幹線・鐵路共同轉乘總覽', '新幹線・在来線乗換案内', 'Shinkansen & Transfer Hub')
+              : tr(L, '新幹線車站詳情與時刻表', '新幹線駅情報・時刻表', 'Shinkansen Station & Timetable')}
           </span>
           <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
             <X size={14} />
@@ -142,12 +141,12 @@ export default function ShinkansenDrawer({
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 17 }}>
-          🚄 {station.zh}駅 <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-muted)' }}>{station.en}</span>
+          🚄 {stationLabel} {L !== 'en' && <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-muted)' }}>{station.en}</span>}
         </h2>
         <div className="inspector-subtitle">
-          {pref ? (isZh ? `${pref.name_zh} · ${pref.name_ja}` : pref.name_en) : ''}
-          {station.major ? (isZh ? ' · 主要鐵路樞紐' : ' · Major Rail Hub') : ''}
-          {ttLines.length >= 2 ? (isZh ? ` · ${ttLines.length} 路線共同轉乘` : ` · ${ttLines.length} lines`) : ''}
+          {pref ? tr(L, `${pref.name_zh} · ${pref.name_ja}`, pref.name_ja, pref.name_en) : ''}
+          {station.major ? tr(L, ' · 主要鐵路樞紐', ' · 主要ターミナル駅', ' · Major Rail Hub') : ''}
+          {ttLines.length >= 2 ? tr(L, ` · ${ttLines.length} 路線共同轉乘`, ` · ${ttLines.length}路線乗換`, ` · ${ttLines.length} lines`) : ''}
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
@@ -180,7 +179,7 @@ export default function ShinkansenDrawer({
                       cursor: 'pointer',
                     }}
                   >
-                    {ln.code ? (isZh ? SHINKANSEN_LINE_BY_CODE[ln.code]?.zh || ln.lineName : SHINKANSEN_LINE_BY_CODE[ln.code]?.en || ln.lineName) : ln.lineName}
+                    {ln.code ? pickName(SHINKANSEN_LINE_BY_CODE[ln.code], L) || ln.lineName : ln.lineName}
                   </button>
                 );
               })
@@ -199,7 +198,7 @@ export default function ShinkansenDrawer({
                       borderRadius: 999,
                     }}
                   >
-                    {isZh ? line.zh : line.en}
+                    {pickName(line, L)}
                   </span>
                 );
               })}
@@ -209,10 +208,10 @@ export default function ShinkansenDrawer({
       <div className="inspector-body">
         {/* Live Rail Operation Status */}
         <div className="stat-card" style={{ marginBottom: 10 }}>
-          <div className="stat-card-label">{isZh ? 'Yahoo! 路線情報實時狀態' : 'Live Operation Status'}</div>
+          <div className="stat-card-label">{tr(L, 'Yahoo! 路線情報實時狀態', 'Yahoo!路線情報 運行状況', 'Live Operation Status')}</div>
           {matchingAlerts.length === 0 ? (
             <div style={{ fontSize: 12.5, fontWeight: 700, color: '#15803d', marginTop: 4 }}>
-              ✅ {isZh ? '對應新幹線與區域幹線目前無延誤回報' : 'No active disruptions reported on served lines'}
+              ✅ {tr(L, '對應新幹線與區域幹線目前無延誤回報', '該当新幹線・在来線に遅延情報はありません', 'No active disruptions reported on served lines')}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
@@ -231,9 +230,11 @@ export default function ShinkansenDrawer({
         {/* Interactive Live JST Departure Timetable + Unified Multi-Line Joint Transfer Board */}
         {timetable && ttLines.length > 0 && (
           <TrainTimetableBoard
-            isZh={isZh}
-            titleZh="即時發車時刻表（點擊班次看停靠站）"
-            titleEn="Live Departures (Click train for stops)"
+            lang={L}
+            stationName={stationLabel}
+            titleZh="即時發車時刻表（點擊班次看完整停靠站）"
+            titleJa="リアルタイム時刻表（列車タップで詳細表示）"
+            titleEn="Live Departures (Tap train for full run)"
             jst={timetable.jst}
             lines={ttLines}
             unifiedDepartures={timetable.unifiedDepartures || []}
@@ -256,6 +257,8 @@ export default function ShinkansenDrawer({
             formatLineTab={(ln) => (ln.code ? ln.lineName.replace('新幹線', '') : ln.lineName)}
             onJumpToStation={handleJumpToStop}
             onHighlightTrainOnMap={(lineInfo, dep) => onHighlightTrainRoute?.(lineInfo, dep)}
+            onCollapseToMap={onCollapseToMap || onClose}
+            onCloseDrawer={onClose}
           >
             {/* Essential Operational Info Grid */}
             {activeSpecLine && (
@@ -263,28 +266,28 @@ export default function ShinkansenDrawer({
                 <div className="rail-spec-grid">
                   <div className="rail-spec-item">
                     <div className="rail-spec-lbl">
-                      {isZh ? `營運業者 (${activeSpecLine.lineName})` : `Operator (${activeSpecLine.lineName})`}
+                      {tr(L, `營運業者 (${activeSpecLine.lineName})`, `運行事業者 (${activeSpecLine.lineName})`, `Operator (${activeSpecLine.lineName})`)}
                     </div>
                     <div className="rail-spec-val">{activeSpecLine.operator}</div>
                   </div>
                   <div className="rail-spec-item">
-                    <div className="rail-spec-lbl">{isZh ? '平均班距 · 時速' : 'Headway · Max'}</div>
+                    <div className="rail-spec-lbl">{tr(L, '平均班距 · 時速', '運転間隔 · 最高速度', 'Headway · Max')}</div>
                     <div className="rail-spec-val num">
-                      {isZh ? activeProfile.headwayLabelZh : activeProfile.headwayLabelEn} · {activeProfile.maxSpeedKmh}km/h
+                      {tr(L, activeProfile.headwayLabelZh, zhToJaText(activeProfile.headwayLabelZh), activeProfile.headwayLabelEn)} · {activeProfile.maxSpeedKmh}km/h
                     </div>
                   </div>
                   <div className="rail-spec-item">
-                    <div className="rail-spec-lbl">{isZh ? '首末班時間' : 'Service Hours'}</div>
+                    <div className="rail-spec-lbl">{tr(L, '首末班時間', '始発・終電', 'Service Hours')}</div>
                     <div className="rail-spec-val num">{activeProfile.firstTrain} – {activeProfile.lastTrain}</div>
                   </div>
                   <div className="rail-spec-item">
-                    <div className="rail-spec-lbl">{isZh ? '主要車種' : 'Train Types'}</div>
+                    <div className="rail-spec-lbl">{tr(L, '主要車種', '主な列車種別', 'Train Types')}</div>
                     <div className="rail-spec-val">{(activeProfile.services || []).map((s) => s.short).join('・')}</div>
                   </div>
                 </div>
                 <div style={{ fontSize: 10.8, color: 'var(--text-secondary)', marginTop: 7, lineHeight: 1.45 }}>
-                  <div><strong>{isZh ? '🎫 票證：' : '🎫 Tickets: '}</strong>{activeProfile.icCardZh}</div>
-                  <div><strong>{isZh ? '🚄 周遊券：' : '🚄 Pass: '}</strong>{activeProfile.jrPassZh}</div>
+                  <div><strong>{tr(L, '🎫 票證：', '🎫 ICカード：', '🎫 Tickets: ')}</strong>{tr(L, activeProfile.icCardZh, zhToJaText(activeProfile.icCardZh), activeProfile.icCardEn || activeProfile.icCardZh)}</div>
+                  <div><strong>{tr(L, '🚄 周遊券：', '🚄 フリーきっぷ：', '🚄 Pass: ')}</strong>{tr(L, activeProfile.jrPassZh, zhToJaText(activeProfile.jrPassZh), activeProfile.jrPassEn || activeProfile.jrPassZh)}</div>
                 </div>
               </>
             )}
@@ -293,9 +296,9 @@ export default function ShinkansenDrawer({
 
         {/* Transfers & Operators */}
         <div className="stat-card" style={{ marginBottom: 10 }}>
-          <div className="stat-card-label">{isZh ? '轉乘鐵道・機場接駁' : 'Transfers & Rail Connections'}</div>
+          <div className="stat-card-label">{tr(L, '轉乘鐵道・機場接駁', '乗換路線・空港アクセス', 'Transfers & Rail Connections')}</div>
           <div style={{ fontSize: 12.2, color: '#0f172a', fontWeight: 600, marginTop: 3 }}>
-            {station.xfer || (isZh ? '可轉乘 JR 在來線及市區巴士' : 'JR local lines & regional bus connections')}
+            {tr(L, station.xfer || '可轉乘 JR 在來線及市區巴士', zhToJaText(station.xfer || 'JR在来線・路線バス乗換'), station.xfer || 'JR local lines & regional bus connections')}
           </div>
           <div style={{ marginTop: 8, display: 'flex', gap: 6 }}>
             <button
@@ -303,7 +306,7 @@ export default function ShinkansenDrawer({
               className="btn btn-primary btn-sm"
               onClick={() => onStartJourneyFromStation?.(station)}
             >
-              <Compass size={12} /> {isZh ? '從此站規劃全國車程' : 'Plan Journey from Here'}
+              <Compass size={12} /> {tr(L, '從此站規劃全國車程', 'この駅から経路検索', 'Plan Journey from Here')}
             </button>
           </div>
         </div>
@@ -336,7 +339,7 @@ export default function ShinkansenDrawer({
         )}
         {diagramLine && (
           <LineRouteDiagram
-            isZh={isZh}
+            lang={L}
             lineName={diagramLine.lineName}
             lineColor={diagramLine.color}
             orderedStations={diagramLine.orderedStations || []}
@@ -354,13 +357,13 @@ export default function ShinkansenDrawer({
 
         {/* Nearby Airports & Sights */}
         <div className="stat-card">
-          <div className="stat-card-label">{isZh ? '鄰近機場與熱門景點' : 'Nearby Airports & Landmarks'}</div>
+          <div className="stat-card-label">{tr(L, '鄰近機場與熱門景點', '近隣の空港・観光スポット', 'Nearby Airports & Landmarks')}</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
             {nearbyHubs.airports.map((ap) => (
               <div key={ap.icao} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.8 }}>
                 <span>
                   <Plane size={11} color="#0369a1" style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                  {ap.iata} {isZh ? ap.zh : ap.en}
+                  {ap.iata} {pickName(ap, L)}
                 </span>
                 <button
                   type="button"
@@ -376,7 +379,7 @@ export default function ShinkansenDrawer({
               <div key={att.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.8 }}>
                 <span>
                   <MapPin size={11} color="#2563eb" style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                  {isZh ? att.zh : att.en}
+                  {pickName(att, L)}
                 </span>
                 <button
                   type="button"

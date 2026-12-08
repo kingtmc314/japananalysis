@@ -5,6 +5,8 @@ import {
   EXPRESSWAY_CATS,
   evaluateExpresswayLive,
 } from '../data/expresswaysData';
+import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
+import { jpSearchIncludes } from '../utils/jpSearch';
 import { formatJpy } from '../utils/metrics';
 
 export default function ExpresswaysDrawer({
@@ -15,7 +17,7 @@ export default function ExpresswaysDrawer({
   onEnableLayer,
   onClose,
 }) {
-  const isZh = lang === 'zh';
+  const L = normalizeLang(lang);
   const [catFilter, setCatFilter] = useState('all');
   const [query, setQuery] = useState('');
 
@@ -34,12 +36,12 @@ export default function ExpresswaysDrawer({
   );
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     return enriched.filter((it) => {
       if (catFilter !== 'all' && it.cat !== catFilter) return false;
       if (q) {
-        const hay = `${it.zh} ${it.en} ${it.routeCode} ${it.connectsZh} ${it.connectsEn}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+        const hay = `${it.zh} ${it.ja || ''} ${it.en} ${it.routeCode} ${it.connectsZh} ${it.connectsEn}`;
+        if (!jpSearchIncludes(hay, q)) return false;
       }
       return true;
     });
@@ -55,7 +57,7 @@ export default function ExpresswaysDrawer({
       <div className="inspector-header">
         <div className="inspector-breadcrumb">
           <span style={{ color: '#0f766e', fontWeight: 700 }}>
-            🛣️ {isZh ? `全日本高速道路・大橋・長隧道 (${ALL_JP_EXPRESSWAYS.length})` : `JP Expressways & Bridges (${ALL_JP_EXPRESSWAYS.length})`}
+            🛣️ {tr(L, `全日本高速道路・大橋・長隧道 (${ALL_JP_EXPRESSWAYS.length})`, `高速道路・大橋・トンネル (${ALL_JP_EXPRESSWAYS.length})`, `JP Expressways & Bridges (${ALL_JP_EXPRESSWAYS.length})`)}
           </span>
           <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
             <X size={14} />
@@ -63,7 +65,7 @@ export default function ExpresswaysDrawer({
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 16 }}>
-          {isZh ? '高速幹線・跨海大橋・ETC 收費實況' : 'Expressway Live Flow & ETC Tolls'}
+          {tr(L, '高速幹線・跨海大橋・ETC 收費實況', '高速幹線・海峡大橋・ETC料金情報', 'Expressway Live Flow & ETC Tolls')}
         </h2>
 
         <div style={{ display: 'flex', gap: 6, marginTop: 8, alignItems: 'center' }}>
@@ -74,7 +76,7 @@ export default function ExpresswaysDrawer({
               className="search-input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={isZh ? '搜尋 E1 東名、首都高、明石大橋…' : 'Search E1, Shuto, Akashi…'}
+              placeholder={tr(L, '搜尋 E1 東名、首都高、明石大橋…', 'E1 東名・首都高・明石大橋 を検索…', 'Search E1, Shuto, Akashi…')}
             />
           </div>
           <button
@@ -83,7 +85,7 @@ export default function ExpresswaysDrawer({
             style={{ fontSize: 10.5 }}
             onClick={() => onEnableLayer?.('expressways')}
           >
-            {isZh ? '開路況線' : 'Show Lines'}
+            {tr(L, '開路況線', '道路線表示', 'Show Lines')}
           </button>
         </div>
 
@@ -96,7 +98,7 @@ export default function ExpresswaysDrawer({
               onClick={() => setCatFilter(c.id)}
               style={{ fontSize: 10.5, padding: '2px 8px' }}
             >
-              {isZh ? c.zh : c.en}
+              {pickName(c, L)}
             </button>
           ))}
         </div>
@@ -114,7 +116,7 @@ export default function ExpresswaysDrawer({
             fontSize: 11.5,
           }}
         >
-          <span>{isZh ? '受氣象警報／地震／繁忙影響路段' : 'Corridors with Weather/Traffic Alerts'}</span>
+          <span>{tr(L, '受氣象警報／地震／繁忙影響路段', '気象警報・地震・渋滞影響区間', 'Corridors with Weather/Traffic Alerts')}</span>
           <strong className="num" style={{ color: alertCount > 0 ? '#dc2626' : '#15803d' }}>
             {alertCount} / {enriched.length}
           </strong>
@@ -137,19 +139,19 @@ export default function ExpresswaysDrawer({
                     borderRadius: 999,
                   }}
                 >
-                  {isZh ? it.live.zh : it.live.en}
+                  {L === 'en' ? it.live.en : L === 'ja' ? zhToJaText(it.live.zh) : it.live.zh}
                 </span>
               </div>
               <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4, color: '#0f172a' }}>
-                {isZh ? it.zh : it.en}
+                {pickName(it, L)}
               </div>
               <div style={{ fontSize: 11.2, color: '#475569', marginTop: 2 }}>
-                {isZh ? it.connectsZh : it.connectsEn} · {it.lengthKm} km
+                {L === 'en' ? it.connectsEn : L === 'ja' ? zhToJaText(it.connectsZh) : it.connectsZh} · {it.lengthKm} km
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
                 <span className="num" style={{ fontSize: 11, color: '#334155' }}>
-                  ETC: {it.tollEtcJpy ? formatJpy(it.tollEtcJpy) : (isZh ? '免費 / 鐵路' : 'Free')} ·{' '}
-                  <span style={{ color: it.live.color }}>{isZh ? it.live.reasonZh : it.live.reasonEn}</span>
+                  ETC: {it.tollEtcJpy ? formatJpy(it.tollEtcJpy) : tr(L, '免費 / 鐵路', '無料 / 鉄道', 'Free')} ·{' '}
+                  <span style={{ color: it.live.color }}>{L === 'en' ? it.live.reasonEn : L === 'ja' ? zhToJaText(it.live.reasonZh) : it.live.reasonZh}</span>
                 </span>
                 <button
                   type="button"
@@ -160,7 +162,7 @@ export default function ExpresswaysDrawer({
                     onFocusCorridor(it);
                   }}
                 >
-                  <MapPin size={10} /> {isZh ? '查看' : 'Focus'}
+                  <MapPin size={10} /> {tr(L, '查看', '詳細', 'Focus')}
                 </button>
               </div>
             </div>

@@ -314,6 +314,7 @@ export const URBAN_RAIL_LINES = [
   {
     code: 'YAMANOTE',
     zh: 'JR 山手線 (東京環狀)',
+    ja: 'JR 山手線 (東京環状)',
     en: 'JR Yamanote Line (Tokyo)',
     color: '#80c342',
     coords: [
@@ -326,6 +327,7 @@ export const URBAN_RAIL_LINES = [
   {
     code: 'OSAKA_LOOP',
     zh: 'JR 大阪環狀線',
+    ja: 'JR 大阪環状線',
     en: 'JR Osaka Loop Line',
     color: '#ef4444',
     coords: [
@@ -337,6 +339,7 @@ export const URBAN_RAIL_LINES = [
   {
     code: 'NARITA_EXP',
     zh: 'JR 成田特快 N\'EX / 京成Skyliner',
+    ja: 'JR 成田エクスプレス (N\'EX) / 京成スカイライナー',
     en: 'Narita Express / Skyliner Corridor',
     color: '#dc2626',
     coords: [
@@ -347,6 +350,7 @@ export const URBAN_RAIL_LINES = [
   {
     code: 'HARUKA',
     zh: 'JR 關空特急 Haruka 走廊',
+    ja: 'JR 関空特急はるか',
     en: 'Kansai Airport Express Haruka',
     color: '#0284c7',
     coords: [
@@ -357,6 +361,7 @@ export const URBAN_RAIL_LINES = [
   {
     code: 'SAPPORO_RAPID',
     zh: 'JR 快速 Airport (札幌 ↔ 新千歲)',
+    ja: 'JR 快速エアポート (札幌 ↔ 新千歳空港)',
     en: 'JR Rapid Airport (Sapporo–CTS)',
     color: '#0d9488',
     coords: [
@@ -367,6 +372,7 @@ export const URBAN_RAIL_LINES = [
   {
     code: 'MEITETSU_AIR',
     zh: '名鐵空港線 μ-SKY (名古屋 ↔ 中部機場)',
+    ja: '名鉄空港特急ミュースカイ (μ-SKY)',
     en: 'Meitetsu Airport Line (Nagoya–NGO)',
     color: '#e11d48',
     coords: [
@@ -377,6 +383,7 @@ export const URBAN_RAIL_LINES = [
   {
     code: 'YUI_RAIL',
     zh: '沖繩都市單軌電車 Yui Rail',
+    ja: '沖縄都市モノレール ゆいレール',
     en: 'Okinawa Urban Monorail Yui Rail',
     color: '#f97316',
     coords: [
