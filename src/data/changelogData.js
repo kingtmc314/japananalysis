@@ -1,9 +1,32 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.2.0';
+export const APP_VERSION = 'v2.3.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.3.0',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.3.0 — 全鐵路座標對軌校準・纜車輕軌單軌・道之駅/油站/EV・公廁/飲水站',
+    titleEn: 'JP InfoMap Pro v2.3.0 — OSM Rail Calibration, Cable/LRT/Monorail, Michi-no-Eki, Fuel/EV, Toilets & Water',
+    items: [
+      {
+        type: 'feat',
+        zh: '【100% OSM 座標精度與名稱校準】全面修正北陸新幹線越前武生等 118 座新幹線車站對齊實測軌線（誤差 ≤25m）、校準 20 大 SA/PA 位置、補齊角島大橋與伊良部大橋真實跨海幾何，並合併「本線／線」分割路線與修正沖繩ゆいレール等路線名稱。',
+        en: 'Calibrated all 118 Shinkansen station pins (including Echizen-Takefu) and 20 SA/PA hubs directly onto OSM tracks/highways, added OSM geometry for Tsunoshima & Irabu bridges, and unified split line names.',
+      },
+      {
+        type: 'feat',
+        zh: '【新增纜車・輕軌・單軌・其他鐵道 (+沿線車站)】整合全日本空中纜車/登山纜車 (Ropeway/Cable Car)、路面電車/輕軌 (LRT/Tram)、單軌電車/AGT 新交通與觀光小火車為 8 大鐵道分類，維持「有線才有站」連動即時時刻表。',
+        en: 'Expanded rail network to 8 categories adding aerial ropeways, funicular cable cars, LRT/trams, monorails, AGTs & guideway buses with line-bound station timetables.',
+      },
+      {
+        type: 'feat',
+        zh: '【道之駅・全國油站・EV充電站・公眾廁所・免費水站】全面提取 OSM 全日本設施圖層：道之駅 (停車/溫泉/EV/餐飲)、加油站 (ENEOS/出光等＋參考油價)、EV 快充 (CHAdeMO/Tesla/kW)、公眾廁所 (無障礙/尿布台) 與飲水站/湧泉，一律搭載二段式資訊卡與「詳情 ›」完整抽屜。',
+        en: 'Added nationwide OSM Michi-no-Eki, Fuel Stations, EV Chargers, Public Toilets & Drinking Water stations—each with Stage-1 summary cards and full Stage-2 detail drawers.',
+      },
+    ],
+  },
   {
     version: 'v2.2.0',
     date: '2026-12-08',
@@ -17,8 +40,8 @@ export const CHANGELOG_RELEASES = [
       },
       {
         type: 'feat',
-        zh: '【即時日本時間 (JST) 發車時刻表回歸升級】於地圖第一段氣泡卡與「詳情 ›」完整側邊抽屜全面加入 JST 即時發車時刻表（支援新幹線 10 線＋全國 714 條路網車站）、雙向終點站切換、月台番線、車種標記與 Yahoo! 延誤狀態連動。',
-        en: 'Restored and upgraded live JST departure timetables on both Stage-1 popups and Stage-2 drawers across Shinkansen and 714 nationwide lines, with direction/line tabs, platforms, and Yahoo! disruption status.',
+        zh: '【即時日本時間 (JST) 發車時刻表回歸升級】於地圖第一段氣泡卡與「詳情 ›」完整側邊抽屜全面加入 JST 即時發車時刻表（支援新幹線 10 線＋全國鐵路網車站）、雙向終點站切換、月台番線、車種標記與 Yahoo! 延誤狀態連動。',
+        en: 'Restored and upgraded live JST departure timetables on both Stage-1 popups and Stage-2 drawers across Shinkansen and nationwide lines, with direction/line tabs, platforms, and Yahoo! disruption status.',
       },
     ],
   },
@@ -30,8 +53,8 @@ export const CHANGELOG_RELEASES = [
     items: [
       {
         type: 'feat',
-        zh: '【100% OpenStreetMap 實測曲線軌道與高精度里程】全面以 OSM 全日本 8 區提取重建全鐵路網與 53 條高速道路/跨海大橋/長隧道（Polyline5 誤差 ≤2.7m），精準去重新幹線、JR 幹線與私鐵重複碎片並依單線幾何計算真實里程與車站數。',
-        en: 'Rebuilt nationwide Japan railways, stations, and 53 expressways/bridges/tunnels directly from OSM Polyline5 (~2.7m) curves with deduplicated lines and single-track km.',
+        zh: '【100% OpenStreetMap 實測曲線軌道與高精度里程】全面以 OSM 全日本 8 區提取重建全鐵路網與 55 條高速道路/跨海大橋/長隧道（Polyline5 誤差 ≤2.7m），精準去重新幹線、JR 幹線與私鐵重複碎片並依單線幾何計算真實里程與車站數。',
+        en: 'Rebuilt nationwide Japan railways, stations, and expressways/bridges/tunnels directly from OSM Polyline5 (~2.7m) curves with deduplicated lines and single-track km.',
       },
       {
         type: 'feat',
@@ -85,10 +108,10 @@ export const CHANGELOG_RELEASES = [
 
 export const QUICK_GUIDE_SECTIONS = [
   {
-    titleZh: '1. 乾淨啟動與 38 圖層線站連動',
-    titleEn: '1. Clean-Start Map & 38 Line-Bound Layers',
-    bodyZh: '啟動時保持國土地理院乾淨底圖，左側「圖層中心」分頁提供 38 個實時與基礎設施圖層（開啟新幹線或全日本鐵路時自動同步顯示沿線車站、基本營運卡與即時發車時刻表），支援 6 種場景與一鍵清除。',
-    bodyEn: 'Starts on a clean GSI Pale map with 38 layers across 5 tabs. Toggling railway lines automatically reveals their stations, basic info cards, and live JST timetables.',
+    titleZh: '1. 乾淨啟動與 44 圖層線站連動',
+    titleEn: '1. Clean-Start Map & 44 Line-Bound Layers',
+    bodyZh: '啟動時保持國土地理院乾淨底圖，左側「圖層中心」分頁提供 44 個實時、交通與生活設施圖層（開啟新幹線、全日本鐵路或纜車輕軌時自動同步顯示沿線車站、基本營運卡與即時發車時刻表），支援 6 種場景與一鍵清除。',
+    bodyEn: 'Starts on a clean GSI Pale map with 44 layers across 5 tabs. Toggling railway, ropeway, or LRT lines automatically reveals their stations, basic info cards, and live JST timetables.',
   },
   {
     titleZh: '2. 通用二段式地圖資訊卡 & 測距尺',

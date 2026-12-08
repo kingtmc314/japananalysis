@@ -93,6 +93,9 @@ const CAT_LABELS = {
   metro: { zh: '地鐵 / 地下鐵', en: 'Subway / Metro' },
   private: { zh: '私鐵', en: 'Private Rail' },
   third_sector: { zh: '第三部門鐵道', en: 'Third-Sector' },
+  lrt_tram: { zh: '輕軌 / 路面電車', en: 'LRT / Tram' },
+  cable_ropeway: { zh: '纜車 / 登山車', en: 'Ropeway / Cable' },
+  mono_other: { zh: '單軌 / 新交通 / 觀光鐵道', en: 'Monorail / AGT' },
   tram_mono: { zh: '路面 / 單軌 / 纜車', en: 'Tram / Monorail' },
 };
 
@@ -348,7 +351,9 @@ export function getRailLineProfile(line, explicitCategory = null) {
     const isCommuterCore = /山手|大阪環状|中央|京浜東北|総武|埼京|京葉|横浜|東海道|山陽|阪和|関西/.test(name) || km >= 80 && stCount >= 18;
     const isLocalRural = km > 0 && stCount > 0 && stCount / Math.max(1, km) < 0.25 && km < 120 && !isCommuterCore;
     let services;
-    if (isFukuchiyama) {
+    if (/山手線/.test(name)) {
+      services = [{ name: '各駅停車 Local Loop', short: '各停', color: line?.col || '#80c241' }];
+    } else if (isFukuchiyama) {
       services = [
         { name: '丹波路快速 / 快速', short: '丹波路快速', color: '#d97706' },
         { name: '特急 こうのとり', short: '特急', color: '#dc2626' },
@@ -390,26 +395,83 @@ export function getRailLineProfile(line, explicitCategory = null) {
     };
   }
 
-  if (railCat === 'tram_mono') {
-    const isCable = /鋼索|ケーブル|ロープウェイ/.test(name);
+  if (railCat === 'cable_ropeway' || (railCat === 'tram_mono' && /鋼索|ケーブル|ロープウェイ|ロープウェー|ゴンドラ|リフト/.test(name))) {
+    const isFunicular = /鋼索|ケーブル/.test(name);
+    const metaC = CAT_LABELS.cable_ropeway;
     return {
-      categoryKey: 'tram_mono',
-      categoryLabelZh: catMeta.zh,
-      categoryLabelEn: catMeta.en,
+      categoryKey: 'cable_ropeway',
+      categoryLabelZh: metaC.zh,
+      categoryLabelEn: metaC.en,
       operator: op,
-      color: line?.col || '#db2777',
-      firstTrain: isCable ? '08:00' : '05:30',
-      lastTrain: isCable ? '18:30' : '23:30',
-      headwayPeakMin: isCable ? 15 : 6,
-      headwayOffMin: isCable ? 20 : 10,
-      headwayLabelZh: isCable ? '15–20 分/班' : '6–10 分/班',
-      headwayLabelEn: isCable ? 'Every 15–20m' : 'Every 6–10m',
-      maxSpeedKmh: isCable ? 20 : 60,
-      services: [{ name: isCable ? '纜車運行' : '各駅停車', short: isCable ? '纜車' : '各停', color: line?.col || '#db2777' }],
-      icCardZh: isCable ? '現場售票或地區電子票證' : '交通系 IC 通用（部分地方路面電車下車感應/投現）',
-      jrPassZh: 'JR Pass 不適用（建議搭配當地電車一日券）',
+      color: line?.col || '#d97706',
+      firstTrain: '08:30',
+      lastTrain: '17:30',
+      headwayPeakMin: 15,
+      headwayOffMin: 20,
+      headwayLabelZh: '15–20 分/班',
+      headwayLabelEn: 'Every 15–20m',
+      maxSpeedKmh: 18,
+      services: [
+        {
+          name: isFunicular ? '登山纜車 Cable Car' : '空中纜車 Ropeway',
+          short: isFunicular ? '纜車' : 'ロープウェイ',
+          color: line?.col || '#d97706',
+        },
+      ],
+      icCardZh: '現場售票或地區周遊券（部分觀光纜車支援交通系 IC）',
+      jrPassZh: 'JR Pass 不適用（建議搭配箱根/立山/地方周遊券）',
     };
   }
+
+  if (railCat === 'lrt_tram' || railCat === 'tram_mono') {
+    const metaL = CAT_LABELS.lrt_tram;
+    return {
+      categoryKey: 'lrt_tram',
+      categoryLabelZh: metaL.zh,
+      categoryLabelEn: metaL.en,
+      operator: op,
+      color: line?.col || '#ec4899',
+      firstTrain: '05:45',
+      lastTrain: '23:15',
+      headwayPeakMin: 6,
+      headwayOffMin: 10,
+      headwayLabelZh: '6–10 分/班',
+      headwayLabelEn: 'Every 6–10m',
+      maxSpeedKmh: 45,
+      services: [{ name: '各駅停車 Tram / LRT', short: '各停', color: line?.col || '#ec4899' }],
+      icCardZh: '交通系 IC 通用（部分地方路面電車下車感應/投現）',
+      jrPassZh: 'JR Pass 不適用（建議搭配當地路面電車一日券）',
+    };
+  }
+
+  if (railCat === 'mono_other') {
+    const isScenic = /トロッコ|観光/.test(name);
+    const metaM = CAT_LABELS.mono_other;
+    return {
+      categoryKey: 'mono_other',
+      categoryLabelZh: metaM.zh,
+      categoryLabelEn: metaM.en,
+      operator: op,
+      color: line?.col || '#0891b2',
+      firstTrain: isScenic ? '09:00' : '05:15',
+      lastTrain: isScenic ? '17:30' : '23:55',
+      headwayPeakMin: isScenic ? 60 : 5,
+      headwayOffMin: isScenic ? 60 : 10,
+      headwayLabelZh: isScenic ? '約 60 分/班' : '5–10 分/班',
+      headwayLabelEn: isScenic ? 'Hourly' : 'Every 5–10m',
+      maxSpeedKmh: isScenic ? 25 : 75,
+      services: [
+        {
+          name: isScenic ? '觀光列車 Scenic' : '各駅停車 Monorail / AGT',
+          short: isScenic ? '觀光' : '各停',
+          color: line?.col || '#0891b2',
+        },
+      ],
+      icCardZh: '全國交通系 IC 通用（觀光小火車多採全車指定席購票）',
+      jrPassZh: '東京單軌電車適用 JR Pass；其餘單軌/新交通另購車票或一日券',
+    };
+  }
+
 
   // Private & Third Sector
   const isMajorPriv = /東武|西武|京王|小田急|東急|京急|京浜急行|京成|相模鉄道|名鉄|名古屋鉄道|近鉄|近畿日本鉄道|南海|京阪|阪急|阪神|西鉄/.test(

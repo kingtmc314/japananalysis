@@ -31,10 +31,15 @@ const CAT_LABELS = {
   limited_express: { zh: 'JR 特急・觀光列車走廊', en: 'JR Limited Express', color: '#7c3aed' },
   expressways: { zh: '高速道路 / 大橋 / 隧道', en: 'Expressway / Crossing', color: '#0d9488' },
   sa_pa: { zh: '高速公路服務區 SA / PA', en: 'Expressway SA / PA', color: '#0f766e' },
+  michi_no_eki: { zh: '全國道之駅 (道の駅)', en: 'Michi-no-Eki Roadside Station', color: '#d97706' },
+  fuel_stations: { zh: '全國加油站 (OSM)', en: 'Fuel / Gas Station', color: '#ea580c' },
+  ev_chargers: { zh: '全國 EV 電動車充電站', en: 'EV Charging Station', color: '#10b981' },
   airports: { zh: '日本空港 & METAR 氣象', en: 'Airport & METAR', color: '#0369a1' },
   ferries: { zh: '渡輪航線', en: 'Maritime Ferry', color: '#0284c7' },
   cruise_ports: { zh: '國際郵輪與出入境港', en: 'Cruise & Maritime Port', color: '#1d4ed8' },
   ev_energy: { zh: 'EV 快充與加油油價樞紐', en: 'EV & Fuel Benchmark', color: '#10b981' },
+  public_toilets: { zh: '公眾廁所 / 多功能洗手間', en: 'Public Restroom', color: '#0284c7' },
+  water_stations: { zh: '免費飲水站 / 天然湧泉', en: 'Drinking Water & Spring', color: '#06b6d4' },
   live_news: { zh: 'NHK 即時新聞定位', en: 'NHK Live News', color: '#4f46e5' },
   live_webcams: { zh: '日本實時實景攝影機', en: 'Japan Live Webcam', color: '#7c3aed' },
   universities: { zh: '47縣代表國公立/名門大學', en: 'Flagship University', color: '#1e3a8a' },
@@ -822,6 +827,200 @@ export default function PoiDetailDrawer({
               )}
             </div>
           )}
+
+        {poi.category === 'michi_no_eki' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div className="stat-card-label">{isZh ? '道之駅設施與服務清單' : 'Michi-no-Eki Facilities'}</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+              {poi.has24hParking && <span className="popup-spec-pill">🅿 {isZh ? '24H 免費停車' : '24h Parking'}</span>}
+              {poi.hasToilets && <span className="popup-spec-pill">🚻 {isZh ? '24H 廁所' : 'Toilets'}</span>}
+              {poi.hasEv && <span className="popup-spec-pill">⚡ {isZh ? 'EV 充電設備' : 'EV Charging'}</span>}
+              {poi.hasOnsen && <span className="popup-spec-pill">♨ {isZh ? '附設溫泉/足湯' : 'Onsen / Bath'}</span>}
+              {poi.hasShopFood && <span className="popup-spec-pill">🍱 {isZh ? '農產直賣・美食' : 'Market & Dining'}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙設施' : 'Wheelchair'}</span>}
+              {poi.hasWifi && <span className="popup-spec-pill">📶 Free Wi-Fi</span>}
+            </div>
+            {(poi.hours || poi.phone) && (
+              <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8, lineHeight: 1.55 }}>
+                {poi.hours && <div>🕐 {isZh ? '營業時間：' : 'Hours: '}{poi.hours}</div>}
+                {poi.phone && (
+                  <div>
+                    📞 {isZh ? '聯絡電話：' : 'Tel: '}
+                    <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700 }}>{poi.phone}</a>
+                  </div>
+                )}
+              </div>
+            )}
+            {poi.regionalFuel && (
+              <div style={{ fontSize: 11, color: '#475569', background: '#f8fafc', padding: '5px 8px', borderRadius: 6, marginTop: 7 }}>
+                ⛽ {isZh ? '地區油價參考：' : 'Regional Fuel: '}
+                <strong>Regular ¥{poi.regionalFuel.reg}/L · High ¥{poi.regionalFuel.hi}/L · Diesel ¥{poi.regionalFuel.diesel}/L</strong>
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+              {poi.website && (
+                <a href={poi.website} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm" style={{ textDecoration: 'none' }}>
+                  <ExternalLink size={12} /> {isZh ? '官方網站' : 'Official Site'}
+                </a>
+              )}
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${poi.lat},${poi.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MapPin size={12} /> Google Maps
+              </a>
+            </div>
+          </div>
+        )}
+
+        {poi.category === 'fuel_stations' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+              <span style={{ background: '#ea580c', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
+                {poi.brand}
+              </span>
+              {poi.is24h && <span className="popup-spec-pill">🕐 24H</span>}
+              {poi.isSelf && <span className="popup-spec-pill">⛽ セルフ自助</span>}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              <span className="popup-spec-pill">🚗 {isZh ? 'Regular 普通汽油' : 'Regular'}</span>
+              {poi.hasHighOct && <span className="popup-spec-pill">⚡ {isZh ? 'ハイオク 高辛烷' : 'High-Octane'}</span>}
+              {poi.hasDiesel && <span className="popup-spec-pill">🛢 {isZh ? '軽油 Diesel' : 'Diesel'}</span>}
+              {poi.hasKerosene && <span className="popup-spec-pill">🔥 {isZh ? '灯油 Kerosene' : 'Kerosene'}</span>}
+              {poi.hasWash && <span className="popup-spec-pill">🚿 {isZh ? '自動洗車機' : 'Car Wash'}</span>}
+              {poi.hasShop && <span className="popup-spec-pill">🏪 {isZh ? '便利商店' : 'Shop'}</span>}
+              {poi.hasLpg && <span className="popup-spec-pill">LPG AutoGas</span>}
+            </div>
+            {poi.regionalFuel && (
+              <div className="rail-spec-grid" style={{ marginTop: 8 }}>
+                <div className="rail-spec-item">
+                  <div className="rail-spec-lbl">Regular 普通</div>
+                  <div className="rail-spec-val num">¥{poi.regionalFuel.reg}/L</div>
+                </div>
+                <div className="rail-spec-item">
+                  <div className="rail-spec-lbl">High-Octane / Diesel</div>
+                  <div className="rail-spec-val num">¥{poi.regionalFuel.hi} · ¥{poi.regionalFuel.diesel}/L</div>
+                </div>
+              </div>
+            )}
+            {poi.hours && <div style={{ fontSize: 11.2, color: '#475569', marginTop: 6 }}>🕐 {poi.hours}</div>}
+            <div style={{ marginTop: 8 }}>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${poi.lat},${poi.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+              </a>
+            </div>
+          </div>
+        )}
+
+        {poi.category === 'ev_chargers' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+              <span style={{ background: '#10b981', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
+                {poi.operator}
+              </span>
+              {poi.is24h && <span className="popup-spec-pill">🕐 24H</span>}
+              <span className="popup-spec-pill">
+                {poi.isFree ? (isZh ? '🆓 免費充電' : 'Free') : (isZh ? '💳 付費/會員卡' : 'Paid')}
+              </span>
+            </div>
+            <div className="rail-spec-grid">
+              <div className="rail-spec-item">
+                <div className="rail-spec-lbl">{isZh ? '規格插座' : 'Connectors'}</div>
+                <div className="rail-spec-val">
+                  {[poi.hasChademo && 'CHAdeMO快充', poi.hasTesla && 'Tesla', poi.hasAc && '200V AC'].filter(Boolean).join(' · ') || 'EV'}
+                </div>
+              </div>
+              <div className="rail-spec-item">
+                <div className="rail-spec-lbl">{isZh ? '輸出功率 / 車位' : 'Output / Bays'}</div>
+                <div className="rail-spec-val num">
+                  {poi.kw > 0 ? `${poi.kw} kW` : '標準'} · {poi.cap > 0 ? `${poi.cap} 車位` : '1+ 車位'}
+                </div>
+              </div>
+            </div>
+            {poi.gridFreq && (
+              <div style={{ fontSize: 11.2, color: '#475569', marginTop: 6 }}>
+                ⚡ {isZh ? '日本供電網頻率：' : 'Regional Grid: '}<strong>{poi.gridFreq}</strong>
+              </div>
+            )}
+            {poi.hours && <div style={{ fontSize: 11.2, color: '#475569', marginTop: 4 }}>🕐 {poi.hours}</div>}
+            <div style={{ marginTop: 8 }}>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${poi.lat},${poi.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+              </a>
+            </div>
+          </div>
+        )}
+
+        {poi.category === 'public_toilets' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+              <span className="popup-spec-pill">{poi.isPaid ? (isZh ? '🪙 付費清潔' : 'Paid') : (isZh ? '🆓 免費開放' : 'Free')}</span>
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙多功能廁所' : 'Wheelchair Accessible'}</span>}
+              {poi.hasDiaper && <span className="popup-spec-pill">👶 {isZh ? '嬰兒尿布台 / 親子' : 'Baby Changing'}</span>}
+              {poi.is24h && <span className="popup-spec-pill">🕐 {isZh ? '24 小時開放' : 'Open 24/7'}</span>}
+              {poi.isUnisex && <span className="popup-spec-pill">⚧ {isZh ? '性別友善共用' : 'Unisex'}</span>}
+              {poi.isIndoor && <span className="popup-spec-pill">🏠 {isZh ? '室內設施內' : 'Indoor'}</span>}
+              {poi.isTransitOrPark && <span className="popup-spec-pill">🏞 {isZh ? '車站 / 公園 / 休憩設施' : 'Station / Park'}</span>}
+            </div>
+            {poi.hours && <div style={{ fontSize: 11.5, color: '#475569', marginTop: 6 }}>🕐 {poi.hours}</div>}
+            <div style={{ marginTop: 8 }}>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${poi.lat},${poi.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+              </a>
+            </div>
+          </div>
+        )}
+
+        {poi.category === 'water_stations' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+              <span className="popup-spec-pill">💧 {isZh ? '免費取水・飲用' : 'Free Potable Water'}</span>
+              {poi.hasBottle && <span className="popup-spec-pill">🧴 {isZh ? '支援自帶水壺裝填' : 'Bottle Refill'}</span>}
+              {poi.isSpring && <span className="popup-spec-pill">⛰ {isZh ? '天然湧泉・名水' : 'Natural Spring'}</span>}
+              {poi.hasWheelchair && <span className="popup-spec-pill">♿ {isZh ? '無障礙設計' : 'Wheelchair'}</span>}
+              {poi.isIndoor && <span className="popup-spec-pill">🏠 {isZh ? '室內飲水機' : 'Indoor Fountain'}</span>}
+              {poi.is24h && <span className="popup-spec-pill">🕐 24H</span>}
+            </div>
+            {poi.isSpring && (
+              <div style={{ fontSize: 11, color: '#b45309', background: '#fffbeb', padding: '5px 8px', borderRadius: 6, marginTop: 7 }}>
+                ⚠ {isZh ? '天然湧水建議確認現場「飲用可／需煮沸」標示。' : 'Check local signage before drinking untreated natural spring water.'}
+              </div>
+            )}
+            {poi.hours && <div style={{ fontSize: 11.2, color: '#475569', marginTop: 6 }}>🕐 {poi.hours}</div>}
+            <div style={{ marginTop: 8 }}>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${poi.lat},${poi.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MapPin size={12} /> Google Maps {isZh ? '導航' : 'Nav'}
+              </a>
+            </div>
+          </div>
+        )}
 
         {/* Coordinates + Journey CTA */}
         {Number.isFinite(poi.lat) && (

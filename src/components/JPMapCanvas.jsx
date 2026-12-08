@@ -44,6 +44,12 @@ import {
 } from '../data/shinkansenData';
 import { buildVectorPinHtml } from '../utils/mapPinIcons';
 import {
+  buildAmenityPopupHtml,
+  getEvOpColor,
+  getFuelBrandColor,
+  parseAmenityRow,
+} from '../utils/jpAmenityPopups';
+import {
   buildLineDirectionLabels,
   buildLinePopupHtml,
   buildStationPopupHtml,
@@ -160,6 +166,8 @@ export default function JPMapCanvas({
   allRailwaysData,
   allStationsData,
   loadingAllRail,
+  amenityData,
+  loadingAmenities,
   selectedRailCats,
   selectedPrefId,
   onSelectPrefecture,
@@ -196,6 +204,7 @@ export default function JPMapCanvas({
   const prefLayerRef = useRef(null);
   const layersRef = useRef({});
   const allStationsMapRef = useRef(new Map());
+  const densePoiMapsRef = useRef({});
   const liveTrainsRef = useRef([]);
   const routeLayerRef = useRef(null);
   const trailOverlayRef = useRef(null);
@@ -216,6 +225,7 @@ export default function JPMapCanvas({
   }, [isZh, onExpandPoi, onSelectPrefecture, measureMode]);
 
   const [hoveredPref, setHoveredPref] = useState(null);
+  const [mapZoom, setMapZoom] = useState(5.5);
   const [radarFrameIdx, setRadarFrameIdx] = useState(0);
   const [radarPlaying, setRadarPlaying] = useState(false);
   const [measurePts, setMeasurePts] = useState([]);
@@ -344,17 +354,19 @@ export default function JPMapCanvas({
         setMeasurePts((prev) => [...prev, [ev.latlng.lat, ev.latlng.lng]]);
       }
     };
+    const onZoomChange = () => setMapZoom(map.getZoom());
 
     map.on('popupopen', onPopupOpen);
     map.on('popupclose', onPopupClose);
     map.on('click', onMapClick);
+    map.on('zoomend', onZoomChange);
 
     const keys = [
       'earthquakes', 'volcanoes', 'jma_warnings', 'nuclear', 'hospitals', 'evacuation_shelters', 'power_grid',
       'amedas', 'aqi_stations', 'marine_buoys',
-      'all_railways', 'all_rail_stations', 'shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts',
-      'expressways', 'sa_pa', 'airports', 'ferries', 'cruise_ports', 'ev_energy',
-      'live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets',
+      'all_railways', 'cable_lrt_other', 'all_rail_stations', 'shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts',
+      'expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'airports', 'ferries', 'cruise_ports', 'ev_energy',
+      'public_toilets', 'water_stations', 'live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets',
       'attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo',
     ];
     keys.forEach((k) => {
@@ -386,6 +398,7 @@ export default function JPMapCanvas({
       map.off('popupopen', onPopupOpen);
       map.off('popupclose', onPopupClose);
       map.off('click', onMapClick);
+      map.off('zoomend', onZoomChange);
       if (popupObs) popupObs.disconnect();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
@@ -729,12 +742,13 @@ export default function JPMapCanvas({
     };
   }, [overlays.live_trains, selectedShinkansen, railGeo, isZh, onSelectShinkansenStation]);
 
-  // 5c. All Japanese Railways Nationwide (Exact OpenStreetMap Curved Polylines + Basic Info & Status Popups)
+  // 5c. All Japanese Railways + Cable Cars / LRT / Monorails Nationwide (Exact OSM Polylines)
   useEffect(() => {
-    const grp = layersRef.current.all_railways;
-    if (!grp) return;
-    grp.clearLayers();
-    if (!overlays.all_railways || !allRailwaysData?.lines) return;
+    const grpAll = layersRef.current.all_railways;
+    const grpSpecial = layersRef.current.cable_lrt_other;
+    if (grpAll) grpAll.clearLayers();
+    if (grpSpecial) grpSpecial.clearLayers();
+    if ((!overlays.all_railways && !overlays.cable_lrt_other) || !allRailwaysData?.lines) return;
 
     const CAT_META = {
       shinkansen: { zh: '新幹線', w: 2.8 },
@@ -742,21 +756,37 @@ export default function JPMapCanvas({
       metro: { zh: '地鐵 / 地下鐵', w: 2.2 },
       private: { zh: '私鐵', w: 1.8 },
       third_sector: { zh: '第三部門鐵道', w: 1.7 },
-      tram_mono: { zh: '路面 / 單軌 / 纜車', w: 1.5 },
+      lrt_tram: { zh: '輕軌 / 路面電車', w: 2.0 },
+      cable_ropeway: { zh: '纜車 / 登山車', w: 2.3 },
+      mono_other: { zh: '單軌 / 新交通 / 觀光鐵道', w: 2.0 },
+      tram_mono: { zh: '路面 / 單軌 / 纜車', w: 1.8 },
     };
-    const activeCats = new Set(selectedRailCats || ['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'tram_mono']);
+    const SPECIAL_CATS = new Set(['lrt_tram', 'cable_ropeway', 'mono_other', 'tram_mono']);
+    const activeCats = new Set(
+      selectedRailCats || ['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'lrt_tram', 'cable_ropeway', 'mono_other']
+    );
 
-    allRailwaysData.lines.forEach((line) => {
-      if (!activeCats.has(line.c) || !line.s?.length) return;
-      if (overlays.shinkansen && line.c === 'shinkansen') return;
+    const drawRailLine = (targetGrp, line) => {
       const meta = CAT_META[line.c] || { zh: line.c, w: 1.8 };
       const baseW = meta.w;
       const col = line.col || '#15803d';
+      const isRopeway = line.c === 'cable_ropeway';
+      if (isRopeway || targetGrp === grpSpecial) {
+        L.polyline(line.s, {
+          pane: 'allRailPane',
+          color: '#ffffff',
+          weight: baseW + 2.2,
+          opacity: 0.85,
+          smoothFactor: 0.35,
+          interactive: false,
+        }).addTo(targetGrp);
+      }
       const pl = L.polyline(line.s, {
         pane: 'allRailPane',
         color: col,
         weight: baseW,
-        opacity: 0.86,
+        opacity: 0.9,
+        dashArray: isRopeway ? '6 4' : undefined,
         smoothFactor: 0.35,
         lineCap: 'round',
         lineJoin: 'round',
@@ -766,9 +796,10 @@ export default function JPMapCanvas({
         pl.bringToFront();
       });
       pl.on('mouseout', () => {
-        pl.setStyle({ weight: baseW, opacity: 0.86 });
+        pl.setStyle({ weight: baseW, opacity: 0.9 });
       });
-      pl.bindTooltip(`🚆 ${line.n} (${line.o})`, { sticky: true });
+      const iconEm = line.c === 'cable_ropeway' ? '🚡' : line.c === 'lrt_tram' ? '🚊' : line.c === 'mono_other' ? '🚝' : '🚆';
+      pl.bindTooltip(`${iconEm} ${line.n} (${line.o})`, { sticky: true });
       pl.bindPopup(() => {
         const profile = getRailLineProfile(line, 'all_railways');
         const ordSt = allStationsData ? getOrderedStationsForLine(line, allStationsData) : [];
@@ -807,11 +838,33 @@ export default function JPMapCanvas({
           false
         );
       });
-      pl.addTo(grp);
-    });
-  }, [overlays.all_railways, overlays.shinkansen, allRailwaysData, allStationsData, selectedRailCats, cityLive, isZh, onSelectPoi]);
+      pl.addTo(targetGrp);
+    };
 
-  // 5d. Line-Bound Rail Stations (Rendered ONLY when their railway lines are displayed)
+    allRailwaysData.lines.forEach((line) => {
+      if (!line.s?.length) return;
+      const inAll = Boolean(
+        overlays.all_railways && grpAll && activeCats.has(line.c) && !(overlays.shinkansen && line.c === 'shinkansen')
+      );
+      if (inAll) {
+        drawRailLine(grpAll, line);
+      } else if (overlays.cable_lrt_other && grpSpecial && SPECIAL_CATS.has(line.c)) {
+        drawRailLine(grpSpecial, line);
+      }
+    });
+  }, [
+    overlays.all_railways,
+    overlays.cable_lrt_other,
+    overlays.shinkansen,
+    allRailwaysData,
+    allStationsData,
+    selectedRailCats,
+    cityLive,
+    isZh,
+    onSelectPoi,
+  ]);
+
+  // 5d. Line-Bound Rail Stations (Rendered ONLY when their railway/cable/LRT lines are displayed)
   useEffect(() => {
     const map = mapRef.current;
     const grp = layersRef.current.all_rail_stations;
@@ -822,21 +875,30 @@ export default function JPMapCanvas({
 
     const URBAN_OSM_LINES = [
       '山手線', '大阪環状線', '成田線', 'JR成田線', '北総線・京成成田空港線',
-      '関西空港線', 'JR関西空港線', '阪和線', '千歳線', '空港線', '常滑線', '線 (ゆいレール)',
+      '関西空港線', 'JR関西空港線', '阪和線', '千歳線', '空港線', '常滑線',
+      '沖縄都市モノレール線 (ゆいレール)', '沖縄都市モノレール線', 'ゆいレール', '線 (ゆいレール)',
     ];
     const LIMEXP_OSM_LINES = [
       '湖西線', '北陸本線', '東海道本線', '中央本線', '篠ノ井線', '伊東線', '伊豆急行',
       '紀勢本線', '紀勢線', '伯備線', '山陰本線', '山陰線', '函館本線', '室蘭本線',
       '千歳線', '日豊本線', '日豊線', '鹿児島本線', 'JR鹿児島本線', '久大本線', '久大線',
     ];
+    const SPECIAL_CATS = new Set(['lrt_tram', 'cable_ropeway', 'mono_other', 'tram_mono']);
 
     const visibleLineNames = new Set();
-    const activeCats = new Set(selectedRailCats || ['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'tram_mono']);
+    const activeCats = new Set(
+      selectedRailCats || ['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'lrt_tram', 'cable_ropeway', 'mono_other']
+    );
     if (overlays.all_railways && allRailwaysData?.lines) {
       allRailwaysData.lines.forEach((l) => {
         if (!activeCats.has(l.c)) return;
         if (overlays.shinkansen && l.c === 'shinkansen') return;
         visibleLineNames.add(l.n);
+      });
+    }
+    if (overlays.cable_lrt_other && allRailwaysData?.lines) {
+      allRailwaysData.lines.forEach((l) => {
+        if (SPECIAL_CATS.has(l.c)) visibleLineNames.add(l.n);
       });
     }
     if (overlays.urban_rail) {
@@ -860,6 +922,9 @@ export default function JPMapCanvas({
       metro: '#2563eb',
       private: '#ea580c',
       third_sector: '#7c3aed',
+      lrt_tram: '#ec4899',
+      cable_ropeway: '#d97706',
+      mono_other: '#0891b2',
       tram_mono: '#db2777',
     };
     const { o: opsArr, l: linesArr, c: catsArr, s: stArr } = allStationsData;
@@ -876,9 +941,10 @@ export default function JPMapCanvas({
     const syncStations = () => {
       const z = map.getZoom();
       const bounds = map.getBounds().pad(0.15);
-      const isDense = visibleLineIdxSet.size > 60;
-      const minLines = !isDense ? 1 : z < 9 ? 3 : z < 11 ? 2 : 1;
-      const cap = z < 9 ? 160 : z < 11 ? 320 : 520;
+      const isAllDense = overlays.all_railways && visibleLineIdxSet.size > 60;
+      const isSpecialDense = !overlays.all_railways && overlays.cable_lrt_other;
+      const minLines = isAllDense ? (z < 9 ? 3 : z < 11 ? 2 : 1) : 1;
+      const cap = z < 9 ? 160 : z < 11 ? 320 : 540;
 
       const cands = [];
       for (let idx = 0; idx < stArr.length; idx++) {
@@ -889,7 +955,11 @@ export default function JPMapCanvas({
         const isFocusedSt = focusedLineIdx >= 0 && lineIdxArr.includes(focusedLineIdx);
         const visibleMatchCount = lineIdxArr.reduce((acc, li) => (visibleLineIdxSet.has(li) ? acc + 1 : acc), 0);
         if (visibleMatchCount === 0) continue;
-        if (!isFocusedSt && visibleMatchCount < minLines) continue;
+        const stCat = catsArr[row[5]] || 'private';
+        if (isSpecialDense && z < 8 && idx % 2 === 1) continue;
+        if (!isFocusedSt && visibleMatchCount < minLines && !(overlays.cable_lrt_other && z >= 9 && SPECIAL_CATS.has(stCat))) {
+          continue;
+        }
         if (!bounds.contains([lat, lng])) continue;
         cands.push([idx, row, isFocusedSt, visibleMatchCount]);
       }
@@ -916,11 +986,11 @@ export default function JPMapCanvas({
         const opNames = opIdxArr.map((oi) => opsArr[oi]).filter(Boolean);
         const catKey = catsArr[catIdx] || 'private';
         const col = RAIL_CAT_COLORS[catKey] || '#0f766e';
-        const radius = visibleLineNamesForSt.length >= 4 ? 5.5 : visibleLineNamesForSt.length >= 2 ? 4.3 : 3.3;
+        const radius = visibleLineNamesForSt.length >= 4 ? 5.5 : visibleLineNamesForSt.length >= 2 ? 4.3 : 3.4;
 
         const poiObj = {
           id: `allst_${idx}`,
-          zh: `${sname}駅`,
+          zh: catKey === 'cable_ropeway' ? sname : `${sname}駅`,
           en: nameEn ? `${nameEn} Station` : `${sname} Station`,
           lat,
           lng,
@@ -937,7 +1007,8 @@ export default function JPMapCanvas({
           fillColor: col,
           fillOpacity: 0.96,
         });
-        cm.bindTooltip(`🚉 ${sname}駅 (${visibleLineNamesForSt.length}線)`, { direction: 'top', offset: [0, -4] });
+        const dispSt = catKey === 'cable_ropeway' ? `🚡 ${sname}` : `🚉 ${sname}駅`;
+        cm.bindTooltip(`${dispSt} (${visibleLineNamesForSt.length}線)`, { direction: 'top', offset: [0, -4] });
         cm.bindPopup(() => {
           const timetable = buildStationTimetable({
             stationName: sname,
@@ -950,7 +1021,7 @@ export default function JPMapCanvas({
             limitPerDir: 3,
           });
           return buildStationPopupHtml({
-            name: `${sname}駅`,
+            name: sname,
             nameEn,
             operators: opNames,
             timetable,
@@ -982,6 +1053,7 @@ export default function JPMapCanvas({
     };
   }, [
     overlays.all_railways,
+    overlays.cable_lrt_other,
     overlays.shinkansen,
     overlays.urban_rail,
     overlays.limited_express,
@@ -1406,6 +1478,179 @@ export default function JPMapCanvas({
     }
   }, [overlays, liveData, cityLive, marineLive, skiSnowLive, isZh, onSelectPoi]);
 
+  // 12b. Viewport-Culled Dense OSM POIs (Michi-no-Eki, Fuel Stations, EV Chargers, Public Toilets, Water Stations)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return undefined;
+
+    const DENSE_CFGS = [
+      {
+        key: 'michi_no_eki',
+        minZoom: 4,
+        caps: [140, 260, 400],
+        zMid: 8,
+        zHigh: 11,
+        pinType: 'michi_no_eki',
+        size: 24,
+        getLatLng: (r) => [r[1], r[2]],
+        getBg: () => '#d97706',
+        score: (r) => ((r[4] & 8) ? 6 : 0) + ((r[4] & 4) ? 4 : 0) + ((r[4] & 16) ? 2 : 0) + (r[7] ? 2 : 0),
+      },
+      {
+        key: 'ev_chargers',
+        minZoom: 7,
+        caps: [120, 220, 340],
+        zMid: 10,
+        zHigh: 13,
+        pinType: 'ev_charger',
+        size: 22,
+        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
+        getBg: (r, ds) => getEvOpColor(ds?.o?.[r[2]] || ''),
+        score: (r) => (r[5] || 0) + ((r[3] & 4) ? 80 : 0) + ((r[3] & 1) ? 40 : 0) + ((r[3] & 8) ? 10 : 0),
+      },
+      {
+        key: 'fuel_stations',
+        minZoom: 10,
+        caps: [160, 240, 340],
+        zMid: 12,
+        zHigh: 14,
+        pinType: 'fuel',
+        size: 22,
+        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
+        getBg: (r, ds) => getFuelBrandColor(ds?.b?.[r[2]] || ''),
+        score: (r) => ((r[3] & 1) ? 8 : 0) + ((r[3] & 2) ? 3 : 0) + (r[5] ? 2 : 0),
+      },
+      {
+        key: 'public_toilets',
+        minZoom: 12,
+        caps: [160, 240, 320],
+        zMid: 14,
+        zHigh: 16,
+        pinType: 'toilet',
+        size: 21,
+        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
+        getBg: () => '#0284c7',
+        score: (r) => ((r[2] & 4) ? 5 : 0) + ((r[2] & 8) ? 4 : 0) + ((r[2] & 16) ? 3 : 0) + (r[3] ? 2 : 0),
+      },
+      {
+        key: 'water_stations',
+        minZoom: 9,
+        caps: [140, 240, 320],
+        zMid: 12,
+        zHigh: 14,
+        pinType: 'water',
+        size: 22,
+        getLatLng: (r) => [r[0] / 1e5, r[1] / 1e5],
+        getBg: () => '#06b6d4',
+        score: (r) => ((r[2] & 2) ? 6 : 0) + ((r[2] & 1) ? 4 : 0) + (r[3] ? 2 : 0),
+      },
+    ];
+
+    const clearOne = (key) => {
+      const grp = layersRef.current[key];
+      const activeMap = densePoiMapsRef.current[key];
+      if (grp && activeMap) {
+        for (const [mk, marker] of activeMap.entries()) {
+          if (!marker.isPopupOpen()) {
+            grp.removeLayer(marker);
+            activeMap.delete(mk);
+          }
+        }
+        if (activeMap.size === 0) grp.clearLayers();
+      } else if (grp) {
+        grp.clearLayers();
+      }
+    };
+
+    const syncDenseLayer = (cfg) => {
+      const grp = layersRef.current[cfg.key];
+      if (!grp) return;
+      const ds = amenityData?.[cfg.key];
+      if (!overlays[cfg.key] || !ds?.s?.length) {
+        clearOne(cfg.key);
+        return;
+      }
+      if (!densePoiMapsRef.current[cfg.key]) {
+        densePoiMapsRef.current[cfg.key] = new Map();
+      }
+      const activeMap = densePoiMapsRef.current[cfg.key];
+      const z = map.getZoom();
+      if (z < cfg.minZoom) {
+        clearOne(cfg.key);
+        return;
+      }
+
+      const bounds = map.getBounds().pad(0.15);
+      const cap = z < cfg.zMid ? cfg.caps[0] : z < cfg.zHigh ? cfg.caps[1] : cfg.caps[2];
+      const rows = ds.s;
+      const cands = [];
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const [lat, lng] = cfg.getLatLng(r);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        if (!bounds.contains([lat, lng])) continue;
+        cands.push([i, r, cfg.score(r)]);
+      }
+      cands.sort((a, b) => b[2] - a[2]);
+      const chosen = cands.slice(0, cap);
+      const desired = new Set(chosen.map(([idx]) => String(idx)));
+
+      for (const [k, marker] of activeMap.entries()) {
+        if (!desired.has(k) && !marker.isPopupOpen()) {
+          grp.removeLayer(marker);
+          activeMap.delete(k);
+        }
+      }
+
+      chosen.forEach(([idx, r]) => {
+        const k = String(idx);
+        if (activeMap.has(k)) return;
+        const poi = parseAmenityRow(cfg.key, r, ds, idx);
+        if (!poi) return;
+        const bg = cfg.getBg(r, ds);
+        const m = L.marker([poi.lat, poi.lng], {
+          pane: 'poiPane',
+          icon: makePinIcon({ type: cfg.pinType, bg, size: cfg.size }),
+        });
+        m.bindPopup(() => buildAmenityPopupHtml(poi, isZh));
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          onSelectPoi(poi, false);
+        });
+        m.addTo(grp);
+        activeMap.set(k, m);
+      });
+    };
+
+    const syncAll = () => {
+      DENSE_CFGS.forEach(syncDenseLayer);
+    };
+    syncAll();
+
+    let timer = null;
+    const onViewChange = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(syncAll, 80);
+    };
+    map.on('moveend', onViewChange);
+    map.on('zoomend', onViewChange);
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      map.off('moveend', onViewChange);
+      map.off('zoomend', onViewChange);
+    };
+  }, [
+    overlays.michi_no_eki,
+    overlays.fuel_stations,
+    overlays.ev_chargers,
+    overlays.public_toilets,
+    overlays.water_stations,
+    amenityData,
+    isZh,
+    onSelectPoi,
+  ]);
+
   // 13. Active Journey Route Overlay & Trail Highlight Overlay
   useEffect(() => {
     const map = mapRef.current;
@@ -1672,10 +1917,48 @@ export default function JPMapCanvas({
           </button>
         )}
 
-        {loadingAllRail && (overlays.all_railways || overlays.urban_rail || overlays.limited_express || Boolean(activeTrailOverlay?.lineName)) && (
-          <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.5, color: '#059669', fontWeight: 700, whiteSpace: 'nowrap' }}>
-            ⏳ {isZh ? '載入全日本鐵路圖層…' : 'Loading All Japan Rail…'}
+        {loadingAllRail &&
+          (overlays.all_railways ||
+            overlays.cable_lrt_other ||
+            overlays.urban_rail ||
+            overlays.limited_express ||
+            Boolean(activeTrailOverlay?.lineName)) && (
+            <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.5, color: '#059669', fontWeight: 700, whiteSpace: 'nowrap' }}>
+              ⏳ {isZh ? '載入全日本鐵路／纜車圖層…' : 'Loading All Japan Rail…'}
+            </div>
+          )}
+
+        {['michi_no_eki', 'fuel_stations', 'ev_chargers', 'public_toilets', 'water_stations'].some(
+          (k) => overlays[k] && loadingAmenities?.[k]
+        ) && (
+          <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.5, color: '#d97706', fontWeight: 700, whiteSpace: 'nowrap' }}>
+            ⏳ {isZh ? '載入全國道路・生活設施資料…' : 'Loading OSM Amenity Data…'}
           </div>
+        )}
+
+        {((overlays.public_toilets && mapZoom < 12) ||
+          (overlays.fuel_stations && mapZoom < 10) ||
+          (overlays.water_stations && mapZoom < 9) ||
+          (overlays.ev_chargers && mapZoom < 7)) && (
+          <button
+            type="button"
+            className="hud-card btn btn-sm"
+            style={{ padding: '4px 10px', fontSize: 11, color: '#0b5cab', fontWeight: 700, whiteSpace: 'nowrap' }}
+            onClick={() => {
+              const targetZ =
+                overlays.public_toilets && mapZoom < 12
+                  ? 13
+                  : overlays.fuel_stations && mapZoom < 10
+                  ? 11
+                  : overlays.water_stations && mapZoom < 9
+                  ? 10
+                  : 8;
+              const map = mapRef.current;
+              if (map) map.flyTo(map.getCenter(), targetZ, { duration: 0.6 });
+            }}
+          >
+            🔍 {isZh ? '請放大檢視密集設施 (點擊放大)' : 'Zoom in for dense POIs (Click)'}
+          </button>
         )}
       </div>
 

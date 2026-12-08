@@ -36,6 +36,7 @@ import {
   ALL_JP_PARKS_MOUNTAINS,
 } from '../data/jpPoisData';
 import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
+import { parseAmenityRow } from '../utils/jpAmenityPopups';
 import { METRICS, METRIC_BY_KEY } from '../utils/metrics';
 
 const BASEMAP_OPTIONS = [
@@ -52,7 +53,7 @@ const SCENARIOS = [
   { id: 'shinkansen_rail', zh: '🚄 全鐵路網', en: '🚄 All Rail', metric: 'none', overlays: { all_railways: true, shinkansen: true, live_trains: true } },
   { id: 'disaster', zh: '🌋 防災監察', en: '🌋 Hazards', metric: 'none', overlays: { earthquakes: true, volcanoes: true, jma_warnings: true } },
   { id: 'weather_radar', zh: '🌧️ 實時氣象', en: '🌧️ Weather', metric: 'liveTemp', overlays: { rain_radar: true, amedas: true } },
-  { id: 'roads_air', zh: '🛣️ 公路機場', en: '🛣️ Transit', metric: 'none', overlays: { expressways: true, airports: true } },
+  { id: 'roads_air', zh: '🛣️ 公路自駕', en: '🛣️ Road/Drive', metric: 'none', overlays: { expressways: true, michi_no_eki: true, airports: true } },
   { id: 'tourism', zh: '🏯 觀光探索', en: '🏯 Explore', metric: 'none', overlays: { attractions: true, onsen_ski: true, events: true } },
 ];
 
@@ -63,9 +64,9 @@ const HUB_TABS = [
     color: '#0066cc',
     zh: '鐵路',
     en: 'Rail',
-    keys: ['all_railways', 'shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts'],
+    keys: ['all_railways', 'cable_lrt_other', 'shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts'],
     groups: [
-      { titleZh: '路網與新幹線（含車站・時刻表）', titleEn: 'Networks & Shinkansen (+Stations/Times)', keys: ['all_railways', 'shinkansen', 'live_trains'] },
+      { titleZh: '路網・纜車輕軌與新幹線（含車站・時刻表）', titleEn: 'Networks, Cable/LRT & Shinkansen (+Stations)', keys: ['all_railways', 'cable_lrt_other', 'shinkansen', 'live_trains'] },
       { titleZh: '都市特急走廊與運行警報', titleEn: 'Corridors & Live Status', keys: ['urban_rail', 'limited_express', 'rail_alerts'] },
     ],
   },
@@ -75,9 +76,10 @@ const HUB_TABS = [
     color: '#0d9488',
     zh: '海陸空',
     en: 'Road/Sea',
-    keys: ['expressways', 'sa_pa', 'airports', 'ferries', 'cruise_ports', 'ev_energy'],
+    keys: ['expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'airports', 'ferries', 'cruise_ports', 'ev_energy'],
     groups: [
-      { titleZh: '高速・空港・航線', titleEn: 'Expressways, Airports & Sea', keys: ['expressways', 'sa_pa', 'airports', 'ferries', 'cruise_ports', 'ev_energy'] },
+      { titleZh: '高速道路・道之駅・加油・EV充電', titleEn: 'Expressways, Michi-no-Eki, Fuel & EV', keys: ['expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers'] },
+      { titleZh: '空港・渡輪・郵輪・油價概覽', titleEn: 'Airports, Sea & Fuel Benchmark', keys: ['airports', 'ferries', 'cruise_ports', 'ev_energy'] },
     ],
   },
   {
@@ -110,17 +112,18 @@ const HUB_TABS = [
     color: '#ea580c',
     zh: '觀光生活',
     en: 'Explore',
-    keys: ['live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets', 'attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'],
+    keys: ['public_toilets', 'water_stations', 'live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets', 'attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'],
     groups: [
-      { titleZh: '即時與生活', titleEn: 'Civic, News & Food', keys: ['live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets'] },
+      { titleZh: '生活便利・廁所・水站・即時', titleEn: 'Toilets, Water, News & Civic', keys: ['public_toilets', 'water_stations', 'live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets'] },
       { titleZh: '觀光與戶外', titleEn: 'Sights, Onsen & Nature', keys: ['attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'] },
     ],
   },
 ];
 
 const LAYER_META = {
-  all_railways: { zh: '全國鐵路網＋沿線車站 (OSM)', shortZh: '全國鐵路＋車站', shortEn: 'All Rail+Stns', en: 'All Japan Rail + Stations (OSM)', count: '714線', dot: '#059669' },
-  shinkansen: { zh: '新幹線幹線＋108 車站時刻表', shortZh: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Timetables', count: '10線', dot: '#0066cc' },
+  all_railways: { zh: '全國鐵路網＋沿線車站 (OSM)', shortZh: '全國鐵路＋車站', shortEn: 'All Rail+Stns', en: 'All Japan Rail + Stations (OSM)', count: '900+線', dot: '#059669' },
+  cable_lrt_other: { zh: '纜車・輕軌・單軌・其他鐵道 (+車站)', shortZh: '纜車輕軌', shortEn: 'Cable/LRT', en: 'Ropeways, LRT, Monorail (+Stns)', count: '200+線', dot: '#d97706' },
+  shinkansen: { zh: '新幹線幹線＋118 車站時刻表', shortZh: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Timetables', count: '10線', dot: '#0066cc' },
   live_trains: { zh: '新幹線實時模擬列車位置', shortZh: '實時列車', shortEn: 'Live Trains', en: 'Live Shinkansen Trains', dot: '#dc2626', live: true },
   urban_rail: { zh: '都市環狀・機場特急線＋車站', shortZh: '都心機場線', shortEn: 'Urban Rail', en: 'Metro Loops & Airport Exp', count: '7線', dot: '#16a34a' },
   limited_express: { zh: 'JR 主要觀光特急走廊＋車站', shortZh: '觀光特急', shortEn: 'Lim. Exp', en: 'JR Limited Express Corridors', count: '8線', dot: '#7c3aed' },
@@ -128,10 +131,13 @@ const LAYER_META = {
 
   expressways: { zh: '高速道路・跨海大橋・隧道', shortZh: '高速道路', shortEn: 'Expressways', en: 'Expressways & Tunnels', count: '55段', dot: '#0d9488', live: true },
   sa_pa: { zh: '高速道路人氣 SA / PA 服務區', shortZh: 'SA/PA', shortEn: 'SA/PA', en: 'Top Expressway SA/PA', count: '20處', dot: '#0f766e' },
+  michi_no_eki: { zh: '全國道之駅 (道の駅 OSM)', shortZh: '道之駅', shortEn: 'Michi-no-Eki', en: 'Michi-no-Eki Roadside Stations', count: '1.1k+', dot: '#d97706' },
+  fuel_stations: { zh: '全國加油站 (ENEOS/出光等)', shortZh: '全國油站', shortEn: 'Fuel', en: 'Nationwide Fuel Stations (OSM)', count: '15k+', dot: '#ea580c' },
+  ev_chargers: { zh: '全國 EV 充電站 (CHAdeMO/Tesla)', shortZh: 'EV充電站', shortEn: 'EV Chargers', en: 'EV Charging Stations (OSM)', count: '2.5k+', dot: '#10b981' },
   airports: { zh: '全日本商用機場＋METAR', shortZh: '機場', shortEn: 'Airports', en: 'JP Airports + METAR', count: '45座', dot: '#0369a1', live: true },
   ferries: { zh: '跨海渡輪與離島高速船航線', shortZh: '渡輪航線', shortEn: 'Ferries', en: 'Maritime Ferry Routes', count: '12條', dot: '#0284c7' },
   cruise_ports: { zh: '國際郵輪與出入境海關港', shortZh: '郵輪港', shortEn: 'Cruise Ports', en: 'International Cruise Ports', count: '18港', dot: '#1d4ed8' },
-  ev_energy: { zh: '47 縣 EV 快充與參考油價', shortZh: 'EV/油價', shortEn: 'EV/Fuel', en: '47 EV Chargers & Fuel Hubs', count: '47縣', dot: '#10b981' },
+  ev_energy: { zh: '47 縣 EV 快充與參考油價', shortZh: '47縣油價', shortEn: '47 Fuel Ref', en: '47 Pref Fuel Benchmarks', count: '47縣', dot: '#059669' },
 
   earthquakes: { zh: 'P2P 實時地震震央與震度', shortZh: '地震', shortEn: 'Quakes', en: 'P2PQuake Live Epicenters', count: '近30次', dot: '#dc2626', live: true },
   volcanoes: { zh: '氣象廳全國活火山警戒', shortZh: '活火山', shortEn: 'Volcanoes', en: 'JMA Active Volcanoes', count: '117座', dot: '#ea580c', live: true },
@@ -150,6 +156,8 @@ const LAYER_META = {
   aqi_stations: { zh: '47 縣市空氣質素 AQI', shortZh: '空氣質素', shortEn: 'AQI', en: '47-Pref Live AQI / PM2.5', count: '47縣', dot: '#16a34a', live: true },
   marine_buoys: { zh: '沿岸海峽實時浪高與海溫', shortZh: '海象浪高', shortEn: 'Marine', en: 'Coastal Wave & SST', count: '20站', dot: '#0284c7', live: true },
 
+  public_toilets: { zh: '全國公眾廁所 (含無障礙/尿布台)', shortZh: '公眾廁所', shortEn: 'Toilets', en: 'Public Toilets & Restrooms', count: '20k+', dot: '#0284c7' },
+  water_stations: { zh: '免費飲水站・裝水機・天然湧泉', shortZh: '免費水站', shortEn: 'Water', en: 'Drinking Water & Springs', count: '3k+', dot: '#06b6d4' },
   live_news: { zh: 'NHK 即時新聞空間定位', shortZh: '即時新聞', shortEn: 'NHK News', en: 'NHK Live News Pins', dot: '#4f46e5', live: true },
   live_webcams: { zh: '全國實景監察攝影機入口', shortZh: '實景鏡頭', shortEn: 'Webcams', en: 'Japan Live Webcams', count: '24處', dot: '#7c3aed', live: true },
   universities: { zh: '全國旗艦與代表大學', shortZh: '大學', shortEn: 'Universities', en: 'Flagship Universities', count: '50所', dot: '#1e3a8a' },
@@ -180,6 +188,9 @@ export default function LeftControlPanel({
   allStationsData,
   loadingAllRail,
   onEnsureAllRailLoaded,
+  amenityData,
+  loadingAmenities,
+  onEnsureAmenityLoaded,
   onFocusRailLine,
   onOpenRouteSearch,
   activeScenario,
@@ -194,7 +205,7 @@ export default function LeftControlPanel({
   onOpenChangelog,
   measureMode,
   setMeasureMode,
-  totalLayerCount = 38,
+  totalLayerCount = 44,
 }) {
   const isZh = lang === 'zh';
   const [query, setQuery] = useState('');
@@ -206,8 +217,9 @@ export default function LeftControlPanel({
   useEffect(() => {
     if (query.trim().length >= 1) {
       onEnsureAllRailLoaded?.();
+      onEnsureAmenityLoaded?.('michi_no_eki');
     }
-  }, [query, onEnsureAllRailLoaded]);
+  }, [query, onEnsureAllRailLoaded, onEnsureAmenityLoaded]);
 
   const toggleSec = (k) => setOpenSec((p) => ({ ...p, [k]: !p[k] }));
   const activeOverlayKeys = useMemo(() => Object.keys(overlays).filter((k) => overlays[k]), [overlays]);
@@ -345,9 +357,23 @@ export default function LeftControlPanel({
         push('poi', tr.id, isZh ? tr.zh : tr.en, '單車/健行道', { ...tr, lat: tr.coords[0][0], lng: tr.coords[0][1] }, 'outdoor_trails', 10);
       }
     });
+    if (amenityData?.michi_no_eki?.s) {
+      const mArr = amenityData.michi_no_eki.s;
+      let mHits = 0;
+      for (let i = 0; i < mArr.length && mHits < 6; i++) {
+        const row = mArr[i];
+        if (`${row[0]} ${row[8] || ''} 道の駅 道之駅`.toLowerCase().includes(q)) {
+          const parsed = parseAmenityRow('michi_no_eki', row, amenityData.michi_no_eki, i);
+          if (parsed) {
+            push('poi', parsed.id, isZh ? parsed.zh : parsed.en, '道の駅', parsed, 'michi_no_eki', 13);
+            mHits += 1;
+          }
+        }
+      }
+    }
 
-    return results.slice(0, 18);
-  }, [query, isZh, liveData, allRailwaysData, allStationsData]);
+    return results.slice(0, 20);
+  }, [query, isZh, liveData, allRailwaysData, allStationsData, amenityData]);
 
   const handlePickSearch = (res) => {
     setQuery('');
@@ -396,7 +422,7 @@ export default function LeftControlPanel({
       {/* 1. Unified Search */}
       <div className="sidebar-section">
         <div className="section-title">
-          {isZh ? '全日本萬能搜尋 (縣市 / 車站 / 路線 / 景點)' : 'Universal Japan Search'}
+          {isZh ? '全日本萬能搜尋 (縣市 / 車站 / 路線 / 道の駅)' : 'Universal Japan Search'}
         </div>
         <div className="search-wrap">
           <Search size={14} className="search-icon" />
@@ -406,7 +432,7 @@ export default function LeftControlPanel({
             style={{ paddingRight: query ? 28 : 10 }}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isZh ? '搜尋縣市、車站、鐵路線、機場、景點…' : 'Search prefs, stations, rail, airports, sights…'}
+            placeholder={isZh ? '搜尋縣市、車站、纜車、道の駅、機場…' : 'Search prefs, stations, rail, Michi-no-Eki…'}
           />
           {query && (
             <button
@@ -497,7 +523,7 @@ export default function LeftControlPanel({
         )}
       </div>
 
-      {/* 3. Layer Hub (5 Single-Row Tabs -> 38 Sub-Grouped Layers) */}
+      {/* 3. Layer Hub (5 Single-Row Tabs -> 44 Sub-Grouped Layers) */}
       <div className="sidebar-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <div className="section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -546,10 +572,18 @@ export default function LeftControlPanel({
               {grp.keys.map((key) => {
                 const layer = LAYER_META[key];
                 if (!layer) return null;
-                const dynCount =
-                  key === 'all_railways' && allRailwaysData?.lines?.length
-                    ? `${allRailwaysData.lines.length}線`
-                    : layer.count;
+                let dynCount = layer.count;
+                if (key === 'all_railways' && allRailwaysData?.lines?.length) {
+                  dynCount = `${allRailwaysData.lines.length}線`;
+                } else if (key === 'cable_lrt_other' && allRailwaysData?.lines?.length) {
+                  const spCnt = allRailwaysData.lines.filter((l) =>
+                    ['lrt_tram', 'cable_ropeway', 'mono_other', 'tram_mono'].includes(l.c)
+                  ).length;
+                  dynCount = `${spCnt}線`;
+                } else if (amenityData?.[key]?.meta?.count != null) {
+                  dynCount = `${amenityData[key].meta.count.toLocaleString()}`;
+                }
+                const isLoadingAmen = Boolean(loadingAmenities?.[key]);
                 return (
                   <label
                     key={key}
@@ -561,7 +595,11 @@ export default function LeftControlPanel({
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {isZh ? layer.zh : layer.en}
                       </span>
-                      {dynCount && <span className="toggle-count-pill num">{dynCount}</span>}
+                      {isLoadingAmen ? (
+                        <span className="toggle-count-pill">⏳</span>
+                      ) : (
+                        dynCount && <span className="toggle-count-pill num">{dynCount}</span>
+                      )}
                       {layer.live && <span className="live-tag" style={{ flexShrink: 0 }}>LIVE</span>}
                     </div>
                     <input
@@ -579,18 +617,18 @@ export default function LeftControlPanel({
 
         {hubTab === 'rail' && overlays.all_railways && (
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border-light)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 4 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 4, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
                 {isZh
-                  ? `篩選全鐵路分類 (${allRailwaysData?.lines?.length || 'OSM 全線'})`
-                  : `Filter Rail Categories (${allRailwaysData?.lines?.length || 'OSM All'})`}
+                  ? `篩選 8 大鐵道分類 (${allRailwaysData?.lines?.length || 'OSM 全線'})`
+                  : `Filter 8 Rail Categories (${allRailwaysData?.lines?.length || 'OSM All'})`}
               </span>
-              <div style={{ display: 'flex', gap: 3 }}>
+              <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-sm"
                   style={{ padding: '1px 5px', fontSize: 9.8 }}
-                  onClick={() => setSelectedRailCats?.(['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'tram_mono'])}
+                  onClick={() => setSelectedRailCats?.(['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'lrt_tram', 'cable_ropeway', 'mono_other'])}
                 >
                   {isZh ? '全選' : 'All'}
                 </button>
@@ -606,9 +644,17 @@ export default function LeftControlPanel({
                   type="button"
                   className="btn btn-sm"
                   style={{ padding: '1px 5px', fontSize: 9.8 }}
-                  onClick={() => setSelectedRailCats?.(['metro', 'private', 'tram_mono'])}
+                  onClick={() => setSelectedRailCats?.(['metro', 'private'])}
                 >
                   {isZh ? '地鐵私鐵' : 'Metro/Priv'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ padding: '1px 5px', fontSize: 9.8 }}
+                  onClick={() => setSelectedRailCats?.(['lrt_tram', 'cable_ropeway', 'mono_other'])}
+                >
+                  {isZh ? '纜車輕軌' : 'Cable/LRT'}
                 </button>
               </div>
             </div>
@@ -619,7 +665,9 @@ export default function LeftControlPanel({
                 { id: 'metro', zh: '地鐵', en: 'Metro', color: '#2563eb' },
                 { id: 'private', zh: '私鐵', en: 'Private', color: '#ea580c' },
                 { id: 'third_sector', zh: '第三部門', en: '3rd-Sec', color: '#7c3aed' },
-                { id: 'tram_mono', zh: '路面/單軌', en: 'Tram/Mono', color: '#db2777' },
+                { id: 'lrt_tram', zh: '輕軌/市電', en: 'LRT/Tram', color: '#ec4899' },
+                { id: 'cable_ropeway', zh: '纜車', en: 'Ropeway', color: '#d97706' },
+                { id: 'mono_other', zh: '單軌/其他', en: 'Monorail', color: '#0891b2' },
               ].map((cat) => {
                 const on = (selectedRailCats || []).includes(cat.id);
                 const cnt = allRailwaysData?.lines ? allRailwaysData.lines.filter((l) => l.c === cat.id).length : null;
@@ -710,7 +758,7 @@ export default function LeftControlPanel({
                   setQuickLineQuery(v);
                   if (v.trim()) onEnsureAllRailLoaded?.();
                 }}
-                placeholder={isZh ? '快速聚焦單一鐵路線（如：山手線、小田急）…' : 'Quick-focus single line (Yamanote, Odakyu)…'}
+                placeholder={isZh ? '快速聚焦單一鐵路線（如：山手線、箱根ロープウェイ）…' : 'Quick-focus single line (Yamanote, Hakone)…'}
               />
               {quickLineQuery && (
                 <button
@@ -765,17 +813,21 @@ export default function LeftControlPanel({
               }}
             >
               <Search size={12} />
-              <span>{isZh ? '搜尋全國 714+ 鐵路路線與時刻表 ›' : 'Search All 714+ Rail Lines & Timetables ›'}</span>
+              <span>
+                {isZh
+                  ? `搜尋全國 ${allRailwaysData?.lines?.length || '900+'} 條鐵路・纜車・輕軌路線 ›`
+                  : `Search All ${allRailwaysData?.lines?.length || '900+'} Rail & Cable Lines ›`}
+              </span>
             </button>
 
             <div style={{ fontSize: 10, color: '#64748b', lineHeight: 1.4 }}>
               {loadingAllRail
                 ? isZh
-                  ? '⏳ 正在載入 OpenStreetMap 日本全鐵路與車站幾何…'
-                  : '⏳ Loading OpenStreetMap Japan rail geometries…'
+                  ? '⏳ 正在載入 OpenStreetMap 日本全鐵路與纜車幾何…'
+                  : '⏳ Loading OpenStreetMap Japan rail & cableway geometries…'
                 : isZh
-                ? `💡 「有線才有站」：開啟或聚焦路線後顯示沿線車站（支援${(allStationsData?.s?.length || 9176).toLocaleString()}站即時時刻表）`
-                : `💡 Stations follow visible lines only (${(allStationsData?.s?.length || 9176).toLocaleString()} OSM stations with live JST timetables)`}
+                ? `💡 「有線才有站」：開啟或聚焦路線後顯示沿線車站（支援${(allStationsData?.s?.length || 9500).toLocaleString()}站即時時刻表）`
+                : `💡 Stations follow visible lines only (${(allStationsData?.s?.length || 9500).toLocaleString()} OSM stations with live JST timetables)`}
             </div>
           </div>
         )}

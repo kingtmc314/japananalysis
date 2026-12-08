@@ -41,7 +41,7 @@ import {
   decodeRailGeo,
 } from './utils/polylineCodec';
 
-// All 38 map overlays strictly default to false (Clean-Start Invariant from SKILL.md)
+// All 44 map overlays strictly default to false (Clean-Start Invariant)
 const DEFAULT_OVERLAYS = {
   earthquakes: false,
   volcanoes: false,
@@ -63,13 +63,19 @@ const DEFAULT_OVERLAYS = {
   urban_rail: false,
   limited_express: false,
   all_railways: false,
+  cable_lrt_other: false,
   rail_alerts: false,
   expressways: false,
   sa_pa: false,
+  michi_no_eki: false,
+  fuel_stations: false,
+  ev_chargers: false,
   airports: false,
   ferries: false,
   cruise_ports: false,
   ev_energy: false,
+  public_toilets: false,
+  water_stations: false,
   live_news: false,
   live_webcams: false,
   universities: false,
@@ -83,6 +89,16 @@ const DEFAULT_OVERLAYS = {
   sakura_koyo: false,
 };
 
+const ALL_RAIL_CATS = ['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'lrt_tram', 'cable_ropeway', 'mono_other'];
+
+const AMENITY_FILES = {
+  michi_no_eki: './data/jp-michi-no-eki.json?v=1',
+  fuel_stations: './data/jp-fuel-stations.json?v=1',
+  ev_chargers: './data/jp-ev-chargers.json?v=1',
+  public_toilets: './data/jp-toilets.json?v=1',
+  water_stations: './data/jp-water-stations.json?v=1',
+};
+
 export default function App() {
   const [lang, setLang] = useState('zh');
   const [activeView, setActiveView] = useState('map'); // 'map' | 'command' | 'compare' | 'finder' | 'analytics'
@@ -93,7 +109,7 @@ export default function App() {
   const [overlays, setOverlays] = useState(() => ({ ...DEFAULT_OVERLAYS }));
   const [activeScenario, setActiveScenario] = useState('clean');
   const [selectedShinkansen, setSelectedShinkansen] = useState(() => ALL_SHINKANSEN_LINES.map((l) => l.code));
-  const [selectedRailCats, setSelectedRailCats] = useState(['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'tram_mono']);
+  const [selectedRailCats, setSelectedRailCats] = useState(() => [...ALL_RAIL_CATS]);
   const [measureMode, setMeasureMode] = useState(false);
 
   const [prefGeoJson, setPrefGeoJson] = useState(null);
@@ -103,6 +119,9 @@ export default function App() {
   const [allStationsData, setAllStationsData] = useState(null);
   const [loadingAllRail, setLoadingAllRail] = useState(false);
   const allRailLoadedRef = useRef(false);
+  const [amenityData, setAmenityData] = useState({});
+  const [loadingAmenities, setLoadingAmenities] = useState({});
+  const amenityLoadedRef = useRef({});
   const [liveData, setLiveData] = useState(null);
   const [cityLive, setCityLive] = useState(null);
   const [marineLive, setMarineLive] = useState(null);
@@ -192,11 +211,11 @@ export default function App() {
     allRailLoadedRef.current = true;
     setLoadingAllRail(true);
     Promise.all([
-      fetch('./data/jp-all-railways.json?v=3').then((r) => {
+      fetch('./data/jp-all-railways.json?v=4').then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       }),
-      fetch('./data/jp-all-stations.json?v=3').then((r) => {
+      fetch('./data/jp-all-stations.json?v=4').then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       }),
@@ -212,16 +231,38 @@ export default function App() {
       .finally(() => setLoadingAllRail(false));
   }, []);
 
+  const ensureAmenityLoaded = useCallback((key) => {
+    const url = AMENITY_FILES[key];
+    if (!url || amenityLoadedRef.current[key]) return;
+    amenityLoadedRef.current[key] = true;
+    setLoadingAmenities((p) => ({ ...p, [key]: true }));
+    fetch(url)
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((json) => {
+        setAmenityData((p) => ({ ...p, [key]: json }));
+      })
+      .catch((err) => {
+        console.error(`Failed to load amenity ${key}:`, err);
+        amenityLoadedRef.current[key] = false;
+      })
+      .finally(() => {
+        setLoadingAmenities((p) => ({ ...p, [key]: false }));
+      });
+  }, []);
+
   useEffect(() => {
     fetch('./data/jp-47-prefectures.geojson?v=1')
       .then((r) => r.json())
       .then((gj) => setPrefGeoJson(gj))
       .catch((err) => console.error('Failed to load 47-pref GeoJSON:', err));
-    fetch('./data/jp-rail-geo.json?v=3')
+    fetch('./data/jp-rail-geo.json?v=4')
       .then((r) => r.json())
       .then((rg) => setRailGeo(decodeRailGeo(rg)))
       .catch((err) => console.error('Failed to load JP curved rail JSON:', err));
-    fetch('./data/jp-expressways-geo.json?v=3')
+    fetch('./data/jp-expressways-geo.json?v=4')
       .then((r) => r.json())
       .then((eg) => setExpresswaysGeo(decodeExpresswaysGeo(eg)))
       .catch((err) => console.error('Failed to load JP expressways JSON:', err));
@@ -240,6 +281,7 @@ export default function App() {
   useEffect(() => {
     if (
       overlays.all_railways ||
+      overlays.cable_lrt_other ||
       overlays.urban_rail ||
       overlays.limited_express ||
       showRouteSearchDrawer ||
@@ -249,11 +291,25 @@ export default function App() {
     }
   }, [
     overlays.all_railways,
+    overlays.cable_lrt_other,
     overlays.urban_rail,
     overlays.limited_express,
     showRouteSearchDrawer,
     activeTrailOverlay,
     ensureAllRailLoaded,
+  ]);
+
+  useEffect(() => {
+    ['michi_no_eki', 'fuel_stations', 'ev_chargers', 'public_toilets', 'water_stations'].forEach((k) => {
+      if (overlays[k]) ensureAmenityLoaded(k);
+    });
+  }, [
+    overlays.michi_no_eki,
+    overlays.fuel_stations,
+    overlays.ev_chargers,
+    overlays.public_toilets,
+    overlays.water_stations,
+    ensureAmenityLoaded,
   ]);
 
   useEffect(() => {
@@ -562,6 +618,9 @@ export default function App() {
             allStationsData={allStationsData}
             loadingAllRail={loadingAllRail}
             onEnsureAllRailLoaded={ensureAllRailLoaded}
+            amenityData={amenityData}
+            loadingAmenities={loadingAmenities}
+            onEnsureAmenityLoaded={ensureAmenityLoaded}
             onFocusRailLine={(line) => {
               ensureAllRailLoaded();
               setActiveTrailOverlay({ segments: line.s, color: line.col, lineName: line.n, lineObj: line });
@@ -598,6 +657,8 @@ export default function App() {
             allRailwaysData={allRailwaysData}
             allStationsData={allStationsData}
             loadingAllRail={loadingAllRail}
+            amenityData={amenityData}
+            loadingAmenities={loadingAmenities}
             selectedRailCats={selectedRailCats}
             selectedPrefId={selectedPrefId}
             onSelectPrefecture={handleSelectPrefecture}

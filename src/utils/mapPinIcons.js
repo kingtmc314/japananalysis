@@ -75,6 +75,18 @@ const SVG_GLYPHS = {
     '<path d="M3 10.5c2.2-2 4.3-2 6.5 0s4.3 2 6.5 0 3.5-1.5 5 0M3 16c2.2-2 4.3-2 6.5 0s4.3 2 6.5 0 3.5-1.5 5 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>',
   sapa:
     '<rect x="4" y="5" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 16V8.5h3.2a2.3 2.3 0 0 1 0 4.6H9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  michi_no_eki:
+    '<path d="M3.5 10.5L12 4.5l8.5 6v9h-17v-9Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 19.5v-5.5h6v5.5M8 10h8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  fuel:
+    '<rect x="4.5" y="4.5" width="9.5" height="15" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="7" y="7" width="4.5" height="4" fill="currentColor"/><path d="M14 9l3.5-2.5v8.8a1.7 1.7 0 0 1-3.5 0V12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  ev_charger:
+    '<rect x="4.5" y="4.5" width="10" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="10.2 7 7.5 11.8 9.8 11.8 9.1 16.5 12.2 11.2 9.8 11.2" fill="currentColor"/><path d="M14.5 9.5H17v6a1.5 1.5 0 0 0 3 0v-4l-1.5-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  toilet:
+    '<circle cx="7.5" cy="5.5" r="1.6" fill="currentColor"/><path d="M5.5 9.5h4l-.5 5h-3l-.5-5ZM7.5 14.5V19" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="1.6" opacity="0.65"/><circle cx="16.5" cy="5.5" r="1.6" fill="currentColor"/><path d="M14.2 14l1.3-4.5h2l1.3 4.5h-4.6ZM16.5 14v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  water:
+    '<path d="M12 3.5C8.5 8.5 6.5 11.5 6.5 14.5a5.5 5.5 0 0 0 11 0c0-3-2-6-5.5-11Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  cable_car:
+    '<line x1="3" y1="6.5" x2="21" y2="3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="5" x2="12" y2="9" stroke="currentColor" stroke-width="2"/><rect x="6" y="9" width="12" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><line x1="6" y1="14" x2="18" y2="14" stroke="currentColor" stroke-width="1.6"/><line x1="12" y1="9" x2="12" y2="14" stroke="currentColor" stroke-width="1.6"/>',
   notice:
     '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12" y1="10.5" x2="12" y2="16" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.2" fill="currentColor"/>',
 };
