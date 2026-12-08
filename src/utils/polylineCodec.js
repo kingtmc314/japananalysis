@@ -83,3 +83,27 @@ export function decodeAllRailways(raw) {
     })),
   };
 }
+
+export function sliceTrackBetween(pts, startPt, endPt) {
+  if (!pts || pts.length < 2 || !startPt || !endPt) return null;
+  let i0 = 0;
+  let d0 = Infinity;
+  let i1 = 0;
+  let d1 = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const a = Math.hypot(pts[i][0] - startPt[0], pts[i][1] - startPt[1]);
+    if (a < d0) {
+      d0 = a;
+      i0 = i;
+    }
+    const b = Math.hypot(pts[i][0] - endPt[0], pts[i][1] - endPt[1]);
+    if (b < d1) {
+      d1 = b;
+      i1 = i;
+    }
+  }
+  if (d0 > 0.25 || d1 > 0.25) return null;
+  const sliced = i0 <= i1 ? pts.slice(i0, i1 + 1) : pts.slice(i1, i0 + 1).reverse();
+  if (sliced.length < 2) return [startPt, endPt];
+  return [startPt, ...sliced, endPt];
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Clock, ExternalLink, MapPin, Plane, TrainFront, X } from 'lucide-react';
+import { AlertTriangle, ExternalLink, MapPin, Plane, TrainFront, X } from 'lucide-react';
 import { PREF_BY_ID } from '../data/jpData';
 import { ALL_JP_AIRPORTS } from '../data/jpPoisData';
 import { SHINKANSEN_STATIONS, SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
@@ -11,6 +11,7 @@ import {
   matchRailAlertsForLine,
 } from '../utils/jpRailTimetable';
 import { formatJpy, getShindoMeta, getVolcanoLevelStyle, haversineKm } from '../utils/metrics';
+import TrainTimetableBoard, { LineRouteDiagram } from './TrainTimetableBoard';
 
 const CAT_LABELS = {
   earthquakes: { zh: '地震震央實況', en: 'Earthquake Epicenter', color: '#dc2626' },
@@ -62,6 +63,7 @@ export default function PoiDetailDrawer({
   onFocusRailLine,
   onSelectRailStation,
   onSelectShinkansenStation,
+  onHighlightTrainRoute,
   onStartJourneyToPoi,
   onClose,
 }) {
@@ -446,65 +448,26 @@ export default function PoiDetailDrawer({
               </div>
 
               {repTt && activeLine && activeDir && (
-                <div className="tt-card">
-                  <div className="tt-header">
-                    <div className="stat-card-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <Clock size={12} color="#0b5cab" />
-                      <span>
-                        {isZh
-                          ? `代表站時刻 (${repStation?.name || railInfo.lineName})`
-                          : `Departures (${repStation?.name || railInfo.lineName})`}
-                      </span>
-                    </div>
-                    <span className="tt-clock-pill num">
-                      JST {repTt.jst.timeStr} · {isZh ? repTt.jst.dayLabelZh : repTt.jst.dayLabelEn}
-                    </span>
-                  </div>
-
-                  {activeLine.directions?.length > 0 && (
-                    <div className="tt-dir-tabs">
-                      {activeLine.directions.map((dir) => {
-                        const active = dir.dirId === activeDir?.dirId;
-                        return (
-                          <button
-                            key={dir.dirId}
-                            type="button"
-                            className={`tt-tab-btn ${active ? 'active' : ''}`}
-                            onClick={() => setDirSel({ poiKey, dirId: dir.dirId })}
-                          >
-                            {isZh ? dir.labelZh : dir.labelEn}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  <div className="tt-list">
-                    {activeDir.departures.map((dep, idx) => (
-                      <div key={`${dep.timeStr}_${idx}`} className="tt-row">
-                        <span className="tt-time num">{dep.timeStr}</span>
-                        <span className="tt-svc" style={{ background: dep.serviceColor }}>{dep.service}</span>
-                        <span className="tt-dest">{dep.destination}{isZh ? '行' : ''}</span>
-                        <div className="tt-right">
-                          <span className="tt-plat num">{dep.platform}</span>
-                          <span className="tt-eta num">
-                            {dep.isNextDay
-                              ? isZh
-                                ? '明首班'
-                                : 'Next'
-                              : dep.waitMin <= 1
-                              ? isZh
-                                ? '即將進站'
-                                : 'Due'
-                              : isZh
-                              ? `${dep.waitMin}分後`
-                              : `${dep.waitMin}m`}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <TrainTimetableBoard
+                  isZh={isZh}
+                  titleZh={`代表站時刻 (${repStation?.name || railInfo.lineName})`}
+                  titleEn={`Departures (${repStation?.name || railInfo.lineName})`}
+                  jst={repTt.jst}
+                  lines={repTt.lines}
+                  activeLine={activeLine}
+                  showLineTabs={false}
+                  activeDir={activeDir}
+                  onSelectDir={(dirId) => setDirSel({ poiKey, dirId })}
+                  resetKey={`${poiKey}_rep`}
+                  onJumpToStation={(stop) => {
+                    if (stop?.isShk) {
+                      onSelectShinkansenStation?.(stop.id);
+                    } else if (stop) {
+                      onSelectRailStation?.(stop, true);
+                    }
+                  }}
+                  onHighlightTrainOnMap={(lineInfo, dep) => onHighlightTrainRoute?.(lineInfo, dep)}
+                />
               )}
 
               {orderedStations.length > 0 && (
@@ -530,7 +493,9 @@ export default function PoiDetailDrawer({
                           <span className="num" style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', width: 20 }}>
                             {String(idx + 1).padStart(2, '0')}
                           </span>
-                          <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>{st.name}駅</span>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
+                            {st.name.endsWith('駅') ? st.name : `${st.name}駅`}
+                          </span>
                           {st.nameEn && <span style={{ fontSize: 10.5, color: '#64748b' }}>{st.nameEn}</span>}
                         </span>
                         <span style={{ fontSize: 10.5, fontWeight: 700, color: '#0b5cab', flexShrink: 0 }}>
@@ -554,10 +519,6 @@ export default function PoiDetailDrawer({
             activeLine?.directions?.[0] ||
             null;
           const allLinesList = poi.allLines?.length ? poi.allLines : poi.lines || [];
-          const ord = activeLine?.orderedStations || [];
-          const curIdx = ord.findIndex((s) => s.name === railInfo.cleanName);
-          const prevSt = curIdx > 0 ? ord[curIdx - 1] : null;
-          const nextSt = curIdx >= 0 && curIdx < ord.length - 1 ? ord[curIdx + 1] : null;
 
           return (
             <>
@@ -639,98 +600,23 @@ export default function PoiDetailDrawer({
               </div>
 
               {tt && activeLine && (
-                <div className="tt-card">
-                  <div className="tt-header">
-                    <div className="stat-card-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <Clock size={12} color="#0b5cab" />
-                      <span>{isZh ? '即時發車時刻表' : 'Live Departure Board'}</span>
-                    </div>
-                    <span className="tt-clock-pill num">
-                      JST {tt.jst.timeStr} · {isZh ? tt.jst.dayLabelZh : tt.jst.dayLabelEn}
-                    </span>
-                  </div>
-
-                  {ttLines.length > 1 && (
-                    <div className="tt-line-tabs">
-                      {ttLines.map((ln) => {
-                        const active = ln.lineName === activeLine.lineName;
-                        return (
-                          <button
-                            key={ln.lineName}
-                            type="button"
-                            className={`tt-tab-btn ${active ? 'active' : ''}`}
-                            style={active ? { background: ln.color, borderColor: ln.color } : undefined}
-                            onClick={() => {
-                              setLineSel({ poiKey, lineName: ln.lineName });
-                              setDirSel({ poiKey, dirId: null });
-                            }}
-                          >
-                            {ln.lineName}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {activeLine.directions?.length > 0 && (
-                    <div className="tt-dir-tabs">
-                      {activeLine.directions.map((dir) => {
-                        const active = dir.dirId === activeDir?.dirId;
-                        return (
-                          <button
-                            key={dir.dirId}
-                            type="button"
-                            className={`tt-tab-btn ${active ? 'active' : ''}`}
-                            onClick={() => setDirSel({ poiKey, dirId: dir.dirId })}
-                          >
-                            {isZh ? `${dir.labelZh} (${dir.platform}番線)` : `${dir.labelEn} (P${dir.platform})`}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {activeDir && (
-                    <div className="tt-list">
-                      {activeDir.departures.map((dep, idx) => {
-                        const isSusp = activeLine.alertStatus === 'suspended';
-                        const isDel = activeLine.alertStatus === 'delayed';
-                        const etaLabel = dep.isNextDay
-                          ? isZh
-                            ? '明首班'
-                            : 'Next'
-                          : isSusp
-                          ? isZh
-                            ? '停駛注意'
-                            : 'Check'
-                          : isDel
-                          ? isZh
-                            ? '可能延誤'
-                            : 'Delayed'
-                          : dep.waitMin <= 1
-                          ? isZh
-                            ? '即將進站'
-                            : 'Due'
-                          : isZh
-                          ? `${dep.waitMin}分後`
-                          : `${dep.waitMin}m`;
-                        return (
-                          <div key={`${dep.timeStr}_${idx}`} className="tt-row">
-                            <span className="tt-time num">{dep.timeStr}</span>
-                            <span className="tt-svc" style={{ background: dep.serviceColor }}>{dep.service}</span>
-                            <span className="tt-dest">{dep.destination}{isZh ? '行' : ''}</span>
-                            <div className="tt-right">
-                              <span className="tt-plat num">{dep.platform}</span>
-                              <span className={`tt-eta num ${(isSusp || isDel) && !dep.isNextDay ? 'delayed' : ''}`}>
-                                {etaLabel}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
+                <TrainTimetableBoard
+                  isZh={isZh}
+                  titleZh="即時發車時刻表（點擊班次看停靠站）"
+                  titleEn="Live Departures (Click train for stops)"
+                  jst={tt.jst}
+                  lines={ttLines}
+                  activeLine={activeLine}
+                  onSelectLine={(ln) => {
+                    setLineSel({ poiKey, lineName: ln.lineName });
+                    setDirSel({ poiKey, dirId: null });
+                  }}
+                  activeDir={activeDir}
+                  onSelectDir={(dirId) => setDirSel({ poiKey, dirId })}
+                  resetKey={poiKey}
+                  onJumpToStation={(stop) => stop && onSelectRailStation?.(stop, true)}
+                  onHighlightTrainOnMap={(lineInfo, dep) => onHighlightTrainRoute?.(lineInfo, dep)}
+                >
                   {activeLine.profile && (
                     <>
                       <div className="rail-spec-grid">
@@ -751,35 +637,23 @@ export default function PoiDetailDrawer({
                       </div>
                     </>
                   )}
-                </div>
+                </TrainTimetableBoard>
               )}
 
-              {(prevSt || nextSt) && (
-                <div className="stat-card" style={{ marginBottom: 10 }}>
-                  <div className="stat-card-label">
-                    {isZh ? `${activeLine?.lineName || ''} 相鄰車站跳轉` : 'Adjacent Stations'}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, marginTop: 6 }}>
-                    {prevSt ? (
-                      <button
-                        type="button"
-                        className="pill-btn"
-                        onClick={() => onSelectRailStation?.(prevSt, true)}
-                      >
-                        ‹ {prevSt.name}駅
-                      </button>
-                    ) : <span />}
-                    {nextSt && (
-                      <button
-                        type="button"
-                        className="pill-btn"
-                        onClick={() => onSelectRailStation?.(nextSt, true)}
-                      >
-                        {nextSt.name}駅 ›
-                      </button>
-                    )}
-                  </div>
-                </div>
+              {activeLine && (
+                <LineRouteDiagram
+                  isZh={isZh}
+                  lineName={activeLine.lineName}
+                  lineColor={activeLine.color}
+                  orderedStations={activeLine.orderedStations || []}
+                  currentIdx={activeLine.currentIdx ?? -1}
+                  onJumpToStation={(stop) => stop && onSelectRailStation?.(stop, true)}
+                  onHighlightFullLine={
+                    activeLine.lineObj?.s?.length
+                      ? () => onFocusRailLine?.(activeLine.lineObj)
+                      : undefined
+                  }
+                />
               )}
             </>
           );

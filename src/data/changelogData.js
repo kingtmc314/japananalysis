@@ -1,9 +1,27 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.3.0';
+export const APP_VERSION = 'v2.3.1';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.3.1',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.3.1 — 可展開列車詳細停靠路線・全線車站時間軸・地圖直顯班次',
+    titleEn: 'JP InfoMap Pro v2.3.1 — Expandable Per-Train Stopping Routes, Full-Line Timelines & Map Highlighting',
+    items: [
+      {
+        type: 'feat',
+        zh: '【點擊班次展開詳細停靠路線】新幹線與全國 1,068 條鐵路／纜車／輕軌時刻表每一班次均可點擊展開：顯示該車次完整停靠與通過站、預估到達／出發時間、行車時間與累計里程、轉乘提示、僅看停靠站切換，並可展開始發前段或點擊「地圖顯示路線」直接在 OSM 軌線上高亮停靠／通過站。',
+        en: 'Click any departure row across Shinkansen and 1,068 nationwide rail/cable/LRT lines to inspect its full stop/pass sequence, estimated arrival times, cumulative duration & distance, upstream stops, and 1-click OSM map route highlighting.',
+      },
+      {
+        type: 'fix',
+        zh: '【真實直通運行與車種終點修正】修正上越「たにがわ」終點至越後湯澤、北陸/上越/山形/秋田/北海道新幹線直通東京車站序列與「のぞみ／かがやき／はやぶさ／とき」等快慢車通過站標記；車站詳情底部的上下站卡片升級為「詳細路線」全線車站時間軸＋全線高亮按鈕。',
+        en: 'Fixed authentic Shinkansen through-service corridors (including Tokyo runs and Tanigawa terminating at Echigo-Yuzawa), accurate express passing patterns, and upgraded station drawers with full-line vertical station route diagrams.',
+      },
+    ],
+  },
   {
     version: 'v2.3.0',
     date: '2026-12-08',

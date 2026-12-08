@@ -27,7 +27,7 @@ import { APP_VERSION } from './data/changelogData';
 import { JP_PREFECTURES, JP_REGIONS } from './data/jpData';
 import { JP_MARINE_POINTS } from './data/jpExtendedData';
 import { ALL_JP_ONSEN_SKI } from './data/jpPoisData';
-import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATIONS } from './data/shinkansenData';
+import { ALL_SHINKANSEN_LINES, SHINKANSEN_LINE_BY_CODE, SHINKANSEN_STATIONS } from './data/shinkansenData';
 import { fetchJpCityLiveSnapshot } from './services/jpLiveApi';
 import {
   fetchAllJpRealtimeData,
@@ -35,10 +35,12 @@ import {
   fetchJapanSkiSnowLive,
   fetchLiveJpyRates,
 } from './services/jpRealtimeApi';
+import { SHINKANSEN_FULL_CORRIDORS } from './utils/jpRailTimetable';
 import {
   decodeAllRailways,
   decodeExpresswaysGeo,
   decodeRailGeo,
+  sliceTrackBetween,
 } from './utils/polylineCodec';
 
 // All 44 map overlays strictly default to false (Clean-Start Invariant)
@@ -445,6 +447,115 @@ export default function App() {
     setPoiExpanded(true);
   }, []);
 
+  const handleHighlightTrainRoute = useCallback(
+    (lineInfo, dep = null) => {
+      if (!lineInfo) return;
+      const stopsToPlot =
+        dep?.route?.stops?.filter((s) => s.relPos !== 'before') ||
+        lineInfo.orderedStations ||
+        [];
+
+      if (lineInfo.code) {
+        const code = lineInfo.code;
+        const junctions = {
+          HOKKAIDO: { leg1: 'TOHOKU', leg2: 'HOKKAIDO', junction: 'SHINAOMORI' },
+          HOKURIKU: { leg1: 'JOETSU', leg2: 'HOKURIKU', junction: 'TAKASAKI' },
+          YAMAGATA: { leg1: 'TOHOKU', leg2: 'YAMAGATA', junction: 'FUKUSHIMA' },
+          AKITA: { leg1: 'TOHOKU', leg2: 'AKITA', junction: 'MORIOKA' },
+        };
+
+        let slicedLegs = [];
+        const firstSt = stopsToPlot[0];
+        const lastSt = stopsToPlot[stopsToPlot.length - 1];
+        const shkGeo = railGeo?.shinkansen;
+
+        if (dep && firstSt && lastSt && shkGeo) {
+          const splitCfg = junctions[code];
+          if (splitCfg) {
+            const corr = SHINKANSEN_FULL_CORRIDORS[code] || [];
+            const jIdx = corr.indexOf(splitCfg.junction);
+            const jSt = SHINKANSEN_STATIONS[splitCfg.junction];
+            const idxA = corr.indexOf(firstSt.id);
+            const idxB = corr.indexOf(lastSt.id);
+            const lo = idxA >= 0 && idxB >= 0 ? Math.min(idxA, idxB) : -1;
+            const hi = idxA >= 0 && idxB >= 0 ? Math.max(idxA, idxB) : -1;
+            if (jIdx >= 0 && lo >= 0 && hi >= 0 && jSt) {
+              if (hi <= jIdx) {
+                const s1 = sliceTrackBetween(shkGeo[splitCfg.leg1]?.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
+                if (s1?.length >= 2) slicedLegs.push(s1);
+              } else if (lo >= jIdx) {
+                const s2 = sliceTrackBetween(shkGeo[splitCfg.leg2]?.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
+                if (s2?.length >= 2) slicedLegs.push(s2);
+              } else {
+                const headSt = idxA <= idxB ? firstSt : lastSt;
+                const tailSt = idxA <= idxB ? lastSt : firstSt;
+                const s1 = sliceTrackBetween(shkGeo[splitCfg.leg1]?.continuous, [headSt.lat, headSt.lng], [jSt.lat, jSt.lng]);
+                const s2 = sliceTrackBetween(shkGeo[splitCfg.leg2]?.continuous, [jSt.lat, jSt.lng], [tailSt.lat, tailSt.lng]);
+                if (s1?.length >= 2) slicedLegs.push(s1);
+                if (s2?.length >= 2) slicedLegs.push(s2);
+              }
+            }
+          } else {
+            const s0 = sliceTrackBetween(shkGeo[code]?.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
+            if (s0?.length >= 2) slicedLegs.push(s0);
+          }
+        }
+
+        if (!slicedLegs.length && shkGeo) {
+          const splitCfg = junctions[code];
+          if (splitCfg && !dep) {
+            const tokyoSt = SHINKANSEN_STATIONS.TOKYO;
+            const jSt = SHINKANSEN_STATIONS[splitCfg.junction];
+            const trunkSlice =
+              tokyoSt && jSt
+                ? sliceTrackBetween(shkGeo[splitCfg.leg1]?.continuous, [tokyoSt.lat, tokyoSt.lng], [jSt.lat, jSt.lng])
+                : null;
+            slicedLegs = [
+              ...(trunkSlice?.length >= 2 ? [trunkSlice] : []),
+              ...(shkGeo[code]?.segments || []),
+            ];
+          } else {
+            slicedLegs = shkGeo[code]?.segments || [];
+          }
+        }
+        if (!slicedLegs.length && stopsToPlot.length >= 2) {
+          slicedLegs = [stopsToPlot.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng)).map((s) => [s.lat, s.lng])];
+        }
+
+        const trainTitle = dep
+          ? `${dep.service} · ${firstSt?.name || ''}→${dep.destination}`
+          : lineInfo.lineName;
+        setActiveTrailOverlay({
+          segments: slicedLegs,
+          color: dep?.serviceColor || lineInfo.color,
+          trainTitle,
+          isShinkansen: true,
+          stops: stopsToPlot,
+          lineObj: SHINKANSEN_LINE_BY_CODE[code],
+        });
+        return;
+      }
+
+      if (lineInfo.lineObj?.s?.length) {
+        const firstSt = stopsToPlot[0];
+        const trainTitle = dep
+          ? `${dep.service} · ${firstSt?.name || ''}→${dep.destination}`
+          : lineInfo.lineName;
+        setActiveTrailOverlay({
+          segments: lineInfo.lineObj.s,
+          color: dep?.serviceColor || lineInfo.color,
+          lineName: lineInfo.lineName,
+          trainTitle,
+          stops: stopsToPlot,
+          lineObj: lineInfo.lineObj,
+        });
+      } else {
+        ensureAllRailLoaded();
+      }
+    },
+    [railGeo, ensureAllRailLoaded]
+  );
+
   const handleFocusPoi = useCallback(
     (poi, layerKey) => {
       if (layerKey) setOverlays((p) => ({ ...p, [layerKey]: true }));
@@ -720,6 +831,7 @@ export default function App() {
                 const st = SHINKANSEN_STATIONS[id];
                 if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
               }}
+              onHighlightTrainRoute={handleHighlightTrainRoute}
               onStartJourneyToPoi={() => {
                 closeAllDrawers();
                 setShowJourneyDrawer(true);
@@ -747,6 +859,7 @@ export default function App() {
                 setShowJourneyDrawer(true);
               }}
               onFocusPoi={handleFocusPoi}
+              onHighlightTrainRoute={handleHighlightTrainRoute}
               onClose={() => {
                 setSelectedStationId(null);
                 setPoiExpanded(false);

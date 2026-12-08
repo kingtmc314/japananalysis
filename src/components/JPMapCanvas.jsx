@@ -66,6 +66,7 @@ import {
   getVolcanoLevelStyle,
   haversineKm,
 } from '../utils/metrics';
+import { sliceTrackBetween } from '../utils/polylineCodec';
 
 const BASEMAP_QUICK_OPTIONS = [
   { id: 'gsi_pale', zh: '地理院淡色', en: 'GSI Pale' },
@@ -127,30 +128,6 @@ function samplePolylineAt(pts, t) {
     }
   }
   return pts[pts.length - 1];
-}
-
-function sliceTrackBetween(pts, startPt, endPt) {
-  if (!pts || pts.length < 2 || !startPt || !endPt) return null;
-  let i0 = 0;
-  let d0 = Infinity;
-  let i1 = 0;
-  let d1 = Infinity;
-  for (let i = 0; i < pts.length; i++) {
-    const a = Math.hypot(pts[i][0] - startPt[0], pts[i][1] - startPt[1]);
-    if (a < d0) {
-      d0 = a;
-      i0 = i;
-    }
-    const b = Math.hypot(pts[i][0] - endPt[0], pts[i][1] - endPt[1]);
-    if (b < d1) {
-      d1 = b;
-      i1 = i;
-    }
-  }
-  if (d0 > 0.25 || d1 > 0.25) return null;
-  const sliced = i0 <= i1 ? pts.slice(i0, i1 + 1) : pts.slice(i1, i0 + 1).reverse();
-  if (sliced.length < 2) return [startPt, endPt];
-  return [startPt, ...sliced, endPt];
 }
 
 export default function JPMapCanvas({
@@ -1768,6 +1745,34 @@ export default function JPMapCanvas({
       });
     }
     pl.addTo(grp);
+    if (Array.isArray(activeTrailOverlay.stops) && activeTrailOverlay.stops.length > 0) {
+      const stops = activeTrailOverlay.stops;
+      const lastStop = stops[stops.length - 1];
+      const baseColor = activeTrailOverlay.color || '#0284c7';
+      stops.forEach((s) => {
+        if (!Number.isFinite(s?.lat) || !Number.isFinite(s?.lng)) return;
+        const isCur = Boolean(s.isCurrent || s.relPos === 'current');
+        const isTerm = s === lastStop;
+        const isStop = s.isStop !== false;
+        const m = L.circleMarker([s.lat, s.lng], {
+          radius: isCur ? 7 : isTerm ? 6.5 : isStop ? 5 : 3,
+          fillColor: isCur ? '#ffffff' : isTerm ? baseColor : isStop ? '#ffffff' : '#f8fafc',
+          color: isCur || isStop ? baseColor : '#94a3b8',
+          weight: isCur ? 3.5 : isStop ? 2.5 : 1.5,
+          fillOpacity: isStop ? 1 : 0.9,
+          pane: 'railStationPane',
+        }).addTo(grp);
+        const stLabel = s.name?.endsWith?.('駅') || s.name?.includes?.('環狀一周') ? s.name : `${s.name}駅`;
+        const tip = isCur
+          ? `🚉 ${stLabel}${s.timeStr ? ` (${s.timeStr} ${isZh ? '出發' : 'dep'})` : ''}`
+          : isTerm
+          ? `🏁 ${stLabel}${s.timeStr ? ` (${isZh ? '終點' : 'Dest'} ${s.timeStr})` : ''}`
+          : isStop
+          ? `● ${stLabel}${s.timeStr ? ` (${s.timeStr} · +${s.offsetMin}${isZh ? '分' : 'm'})` : ''}`
+          : `┆ ${stLabel} (${isZh ? '通過' : 'Pass'})`;
+        m.bindTooltip(tip, { direction: 'top', offset: [0, -4] });
+      });
+    }
     trailOverlayRef.current = grp;
     if (lastFittedTrailRef.current !== activeTrailOverlay) {
       lastFittedTrailRef.current = activeTrailOverlay;
@@ -1912,8 +1917,14 @@ export default function JPMapCanvas({
         )}
 
         {activeTrailOverlay && (
-          <button type="button" className="btn btn-sm hud-card btn-active" onClick={onClearTrailOverlay}>
-            ✕ {isZh ? '清除路線' : 'Clear Trail'}
+          <button
+            type="button"
+            className="btn btn-sm hud-card btn-active"
+            style={{ maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            onClick={onClearTrailOverlay}
+            title={activeTrailOverlay.trainTitle || ''}
+          >
+            ✕ {isZh ? '清除路線' : 'Clear'}{activeTrailOverlay.trainTitle ? ` (${activeTrailOverlay.trainTitle})` : ''}
           </button>
         )}
 

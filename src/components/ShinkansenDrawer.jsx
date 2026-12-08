@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Clock, Compass, MapPin, Plane, TrainFront, X } from 'lucide-react';
+import { AlertTriangle, Compass, MapPin, Plane, TrainFront, X } from 'lucide-react';
 import { PREF_BY_ID } from '../data/jpData';
 import { JP_AIRPORTS, JP_ATTRACTIONS } from '../data/jpPoisData';
 import { SHINKANSEN_LINE_BY_CODE, SHINKANSEN_STATIONS } from '../data/shinkansenData';
 import { buildStationTimetable, getRailLineProfile } from '../utils/jpRailTimetable';
 import { haversineKm } from '../utils/metrics';
+import TrainTimetableBoard, { LineRouteDiagram } from './TrainTimetableBoard';
 
 export default function ShinkansenDrawer({
   lang,
@@ -13,6 +14,7 @@ export default function ShinkansenDrawer({
   onSelectStation,
   onStartJourneyFromStation,
   onFocusPoi,
+  onHighlightTrainRoute,
   onClose,
 }) {
   const isZh = lang === 'zh';
@@ -39,6 +41,7 @@ export default function ShinkansenDrawer({
     if (!station) return null;
     return buildStationTimetable({
       stationName: station.zh,
+      stationId: station.id,
       shinkansenCodes: station.lines || [],
       railAlerts: cityLive?.railAlerts || [],
       nowDate: new Date(nowTs),
@@ -141,100 +144,26 @@ export default function ShinkansenDrawer({
           )}
         </div>
 
-        {/* Live JST Departure Timetable Board */}
+        {/* Interactive Live JST Departure Timetable + Expandable Per-Train Route */}
         {timetable && activeTtLine && (
-          <div className="tt-card">
-            <div className="tt-header">
-              <div className="stat-card-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Clock size={12} color="#0b5cab" />
-                <span>{isZh ? '即時發車時刻表' : 'Live Departure Board'}</span>
-              </div>
-              <span className="tt-clock-pill num">
-                JST {timetable.jst.timeStr} · {isZh ? timetable.jst.dayLabelZh : timetable.jst.dayLabelEn}
-              </span>
-            </div>
-
-            {ttLines.length > 1 && (
-              <div className="tt-line-tabs">
-                {ttLines.map((ln) => {
-                  const active = ln.code === activeTtLine.code;
-                  return (
-                    <button
-                      key={ln.code}
-                      type="button"
-                      className={`tt-tab-btn ${active ? 'active' : ''}`}
-                      style={active ? { background: ln.color, borderColor: ln.color } : undefined}
-                      onClick={() => {
-                        setLineSel({ stationId, code: ln.code });
-                        setDirSel({ stationId, dirId: null });
-                      }}
-                    >
-                      {ln.lineName.replace('新幹線', '')}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {activeTtLine.directions?.length > 0 && (
-              <div className="tt-dir-tabs">
-                {activeTtLine.directions.map((dir) => {
-                  const active = dir.dirId === activeDir?.dirId;
-                  return (
-                    <button
-                      key={dir.dirId}
-                      type="button"
-                      className={`tt-tab-btn ${active ? 'active' : ''}`}
-                      onClick={() => setDirSel({ stationId, dirId: dir.dirId })}
-                    >
-                      {isZh ? `${dir.labelZh} (${dir.platform}番線)` : `${dir.labelEn} (P${dir.platform})`}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {activeDir && (
-              <div className="tt-list">
-                {activeDir.departures.map((dep, idx) => {
-                  const isSusp = activeTtLine.alertStatus === 'suspended';
-                  const isDel = activeTtLine.alertStatus === 'delayed';
-                  const etaLabel = dep.isNextDay
-                    ? isZh
-                      ? '明首班'
-                      : 'Next day'
-                    : isSusp
-                    ? isZh
-                      ? '停駛注意'
-                      : 'Check'
-                    : isDel
-                    ? isZh
-                      ? '可能延誤'
-                      : 'Delayed'
-                    : dep.waitMin <= 1
-                    ? isZh
-                      ? '即將進站'
-                      : 'Due'
-                    : isZh
-                    ? `${dep.waitMin}分後`
-                    : `${dep.waitMin}m`;
-                  return (
-                    <div key={`${dep.timeStr}_${idx}`} className="tt-row">
-                      <span className="tt-time num">{dep.timeStr}</span>
-                      <span className="tt-svc" style={{ background: dep.serviceColor }}>{dep.service}</span>
-                      <span className="tt-dest">{dep.destination}{isZh ? '行' : ''}</span>
-                      <div className="tt-right">
-                        <span className="tt-plat num">{dep.platform}</span>
-                        <span className={`tt-eta num ${(isSusp || isDel) && !dep.isNextDay ? 'delayed' : ''}`}>
-                          {etaLabel}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
+          <TrainTimetableBoard
+            isZh={isZh}
+            titleZh="即時發車時刻表（點擊班次看停靠站）"
+            titleEn="Live Departures (Click train for stops)"
+            jst={timetable.jst}
+            lines={ttLines}
+            activeLine={activeTtLine}
+            onSelectLine={(ln) => {
+              setLineSel({ stationId, code: ln.code });
+              setDirSel({ stationId, dirId: null });
+            }}
+            activeDir={activeDir}
+            onSelectDir={(dirId) => setDirSel({ stationId, dirId })}
+            resetKey={stationId}
+            formatLineTab={(ln) => ln.lineName.replace('新幹線', '')}
+            onJumpToStation={(stop) => stop?.id && onSelectStation?.(stop.id)}
+            onHighlightTrainOnMap={(lineInfo, dep) => onHighlightTrainRoute?.(lineInfo, dep)}
+          >
             {/* Essential Operational Info Grid */}
             <div className="rail-spec-grid">
               <div className="rail-spec-item">
@@ -260,7 +189,7 @@ export default function ShinkansenDrawer({
               <div><strong>{isZh ? '🎫 票證：' : '🎫 Tickets: '}</strong>{activeProfile.icCardZh}</div>
               <div><strong>{isZh ? '🚄 周遊券：' : '🚄 Pass: '}</strong>{activeProfile.jrPassZh}</div>
             </div>
-          </div>
+          </TrainTimetableBoard>
         )}
 
         {/* Transfers & Operators */}
@@ -280,36 +209,18 @@ export default function ShinkansenDrawer({
           </div>
         </div>
 
-        {/* Neighboring Stations along lines */}
-        <div className="stat-card" style={{ marginBottom: 10 }}>
-          <div className="stat-card-label">{isZh ? '同線前後車站快速跳轉' : 'Adjacent Shinkansen Stations'}</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
-            {station.lines.map((code) => {
-              const line = SHINKANSEN_LINE_BY_CODE[code];
-              if (!line) return null;
-              const idx = line.stationIds.indexOf(station.id);
-              const prevSt = idx > 0 ? SHINKANSEN_STATIONS[line.stationIds[idx - 1]] : null;
-              const nextSt = idx < line.stationIds.length - 1 ? SHINKANSEN_STATIONS[line.stationIds[idx + 1]] : null;
-              return (
-                <div key={code} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, fontSize: 11.5 }}>
-                  <span style={{ color: line.color, fontWeight: 700 }}>{line.zh.replace('新幹線', '')}</span>
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    {prevSt && (
-                      <button type="button" className="pill-btn" style={{ fontSize: 10.5 }} onClick={() => onSelectStation(prevSt.id)}>
-                        ‹ {prevSt.zh}
-                      </button>
-                    )}
-                    {nextSt && (
-                      <button type="button" className="pill-btn" style={{ fontSize: 10.5 }} onClick={() => onSelectStation(nextSt.id)}>
-                        {nextSt.zh} ›
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        {/* Full Corridor Detailed Route Timeline */}
+        {activeTtLine && (
+          <LineRouteDiagram
+            isZh={isZh}
+            lineName={activeTtLine.lineName}
+            lineColor={activeTtLine.color}
+            orderedStations={activeTtLine.orderedStations || []}
+            currentIdx={activeTtLine.currentIdx ?? -1}
+            onJumpToStation={(stop) => stop?.id && onSelectStation?.(stop.id)}
+            onHighlightFullLine={() => onHighlightTrainRoute?.(activeTtLine, null)}
+          />
+        )}
 
         {/* Nearby Airports & Sights */}
         <div className="stat-card">
