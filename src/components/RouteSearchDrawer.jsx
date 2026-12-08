@@ -20,7 +20,7 @@ export default function RouteSearchDrawer({
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('all'); // 'all' | 'all_rail' | 'shinkansen' | 'rail' | 'expressway' | 'ferry' | 'airport'
 
-  const railAlerts = cityLive?.railAlerts || [];
+  const railAlerts = useMemo(() => cityLive?.railAlerts || [], [cityLive?.railAlerts]);
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -165,7 +165,9 @@ export default function RouteSearchDrawer({
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 16 }}>
-          {isZh ? '🔍 全日本 730+ 鐵路・高速・海空幹線檢索' : '🔍 Japan 730+ Rail & Corridor Search'}
+          {isZh
+            ? `🔍 ${allRailwaysData?.lines?.length ? `全日本 ${allRailwaysData.lines.length + 127} 條` : '全日本'}鐵路・高速・海空幹線檢索`
+            : `🔍 Japan ${allRailwaysData?.lines?.length ? `${allRailwaysData.lines.length + 127} ` : ''}Rail & Corridor Search`}
         </h2>
 
         <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>

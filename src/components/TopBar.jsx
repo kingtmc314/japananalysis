@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   BarChart3,
   ChevronDown,
-  CloudRain,
   CloudSun,
   Coins,
   Compass,
@@ -14,13 +13,11 @@ import {
   Map as MapIcon,
   Menu,
   Newspaper,
-  Plane,
   RefreshCw,
   ShieldAlert,
   Sliders,
   Sparkles,
   TrainFront,
-  Zap,
 } from 'lucide-react';
 import { APP_VERSION } from '../data/changelogData';
 import { getShindoMeta } from '../utils/metrics';
@@ -180,8 +177,8 @@ export default function TopBar({
             </h1>
             <div className="brand-subtitle">
               {isZh
-                ? '35實時圖層 · 47都道府縣 · 災害國土圖 · 新幹線動態 · 匯率海象'
-                : '35 Layers · 47 Prefs · GSI Hazards · Live Shinkansen · FX & Marine'}
+                ? '47都道府縣 · OSM實測鐵路 · 防災氣象實況'
+                : '47 Prefs · OSM Exact Rail · Live Hazards'}
             </div>
           </div>
         </div>
@@ -266,7 +263,7 @@ export default function TopBar({
             {openMenu === 'transit' && (
               <div className="nav-dropdown-menu" role="menu">
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'route_search' ? 'active' : ''}`} onClick={() => runNavAction(onOpenRouteSearch)}>
-                  <span>🔍 {isZh ? '搜尋全國 140+ 交通幹線' : 'Search All 140+ JP Routes'}</span>
+                  <span>🔍 {isZh ? '搜尋全國鐵路・高速・海空路線' : 'Search All JP Rail & Corridors'}</span>
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'journey' ? 'active' : ''}`} onClick={() => runNavAction(onOpenJourneyPlanner)}>
                   <span>🚄 {isZh ? '新幹線 / 航空 / 高速 車程計算' : 'Shinkansen / Air / Drive Planner'}</span>
@@ -323,58 +320,82 @@ export default function TopBar({
             )}
           </div>
 
-          <button
-            id="tab-command"
-            type="button"
-            className={`nav-tab ${activeView === 'command' ? 'active' : ''}`}
-            onClick={() => {
-              setOpenMenu(null);
-              setActiveView('command');
-            }}
-          >
-            <ShieldAlert size={14} />
-            <span>{isZh ? '防災戰情' : 'Command'}</span>
-          </button>
-
-          <button
-            id="tab-compare"
-            type="button"
-            className={`nav-tab ${activeView === 'compare' ? 'active' : ''}`}
-            onClick={() => {
-              setOpenMenu(null);
-              setActiveView('compare');
-            }}
-          >
-            <GitCompareArrows size={14} />
-            <span>{isZh ? '縣市比較' : 'Compare'}</span>
-            {compareCount > 0 && <span className="tab-badge">{compareCount}</span>}
-          </button>
-
-          <button
-            id="tab-finder"
-            type="button"
-            className={`nav-tab ${activeView === 'finder' ? 'active' : ''}`}
-            onClick={() => {
-              setOpenMenu(null);
-              setActiveView('finder');
-            }}
-          >
-            <Sliders size={14} />
-            <span>{isZh ? '智能選區' : 'Finder'}</span>
-          </button>
-
-          <button
-            id="tab-analytics"
-            type="button"
-            className={`nav-tab ${activeView === 'analytics' ? 'active' : ''}`}
-            onClick={() => {
-              setOpenMenu(null);
-              setActiveView('analytics');
-            }}
-          >
-            <BarChart3 size={14} />
-            <span>{isZh ? '數據分析' : 'Analytics'}</span>
-          </button>
+          {/* Analytics & Command Dropdown */}
+          <div className="nav-dropdown-wrap">
+            <button
+              id="tab-analytics-menu"
+              type="button"
+              className={`nav-tab ${openMenu === 'analytics' || ['command', 'compare', 'finder', 'analytics'].includes(activeView) ? 'active' : ''}`}
+              onClick={() => setOpenMenu((m) => (m === 'analytics' ? null : 'analytics'))}
+              aria-expanded={openMenu === 'analytics'}
+            >
+              <BarChart3 size={14} />
+              <span>{isZh ? '戰情分析' : 'Analytics'}</span>
+              {compareCount > 0 && <span className="tab-badge">{compareCount}</span>}
+              <ChevronDown size={12} />
+            </button>
+            {openMenu === 'analytics' && (
+              <div className="nav-dropdown-menu" role="menu">
+                <button
+                  id="tab-command"
+                  type="button"
+                  className={`nav-dropdown-item ${activeView === 'command' ? 'active' : ''}`}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setActiveView('command');
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <ShieldAlert size={13} color="#dc2626" />
+                    {isZh ? '防災戰情中心' : 'Disaster Command'}
+                  </span>
+                </button>
+                <button
+                  id="tab-compare"
+                  type="button"
+                  className={`nav-dropdown-item ${activeView === 'compare' ? 'active' : ''}`}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setActiveView('compare');
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <GitCompareArrows size={13} color="#0b5cab" />
+                    {isZh ? '47縣市橫向比較' : '47-Pref Compare'}
+                  </span>
+                  {compareCount > 0 && <span className="nav-dropdown-badge on">{compareCount}</span>}
+                </button>
+                <button
+                  id="tab-finder"
+                  type="button"
+                  className={`nav-dropdown-item ${activeView === 'finder' ? 'active' : ''}`}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setActiveView('finder');
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <Sliders size={13} color="#059669" />
+                    {isZh ? '智能移居選區' : 'Smart Finder'}
+                  </span>
+                </button>
+                <button
+                  id="tab-analytics"
+                  type="button"
+                  className={`nav-dropdown-item ${activeView === 'analytics' ? 'active' : ''}`}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setActiveView('analytics');
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <BarChart3 size={13} color="#7c3aed" />
+                    {isZh ? '全國數據分析' : 'National Analytics'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
         </nav>
 
         <div className="topbar-actions">
@@ -420,28 +441,21 @@ export default function TopBar({
         </div>
       </header>
 
-      {/* Live KPI Chip Ribbon: strictly keeps 5 core chips on mobile; secondary chips hidden via .kpi-desktop-only */}
+      {/* Streamlined Live KPI Chip Ribbon: 5 core mobile chips + 1 FX/TEPCO desktop chip */}
       <div className="kpi-ribbon" aria-label="Japan Live KPI Ribbon">
-        {/* 1. Mobile Core: Tokyo Temp */}
+        {/* 1. Core: Tokyo Temp (+ inline AQI on desktop) */}
         <button type="button" className="kpi-chip" onClick={() => runNavAction(onOpenWeatherDrawer)}>
           <CloudSun size={12} color="#0284c7" />
           <span className="kpi-label">{isZh ? '東京氣溫' : 'Tokyo'}</span>
           <span className="kpi-value num">{tokyoTemp != null ? `${tokyoTemp.toFixed(1)}°C` : '—'}</span>
+          {tokyoAqi != null && (
+            <span className="kpi-sub kpi-desktop-only num" style={{ color: '#15803d' }}>
+              · AQI {Math.round(tokyoAqi)}
+            </span>
+          )}
         </button>
 
-        {/* 2. Mobile Core: NHK Live News */}
-        <button
-          type="button"
-          className="kpi-chip"
-          onClick={() => runNavAction(() => onOpenAlertsDrawer('news'))}
-          style={activeDrawer === 'alerts' ? { borderColor: '#4f46e5', background: '#eef2ff' } : undefined}
-        >
-          <Newspaper size={12} color="#4f46e5" />
-          <span className="kpi-label">{isZh ? '即時新聞' : 'News'}</span>
-          <span className="kpi-value num" style={{ color: '#4f46e5' }}>{newsCount}</span>
-        </button>
-
-        {/* 3. Mobile Core: Quake / Volcano */}
+        {/* 2. Core: Quake / Volcano */}
         <button
           type="button"
           className={`kpi-chip ${maxRecentScale >= 40 ? 'kpi-chip-warn' : ''}`}
@@ -451,58 +465,17 @@ export default function TopBar({
           <Activity size={12} color={maxRecentScale >= 30 ? '#dc2626' : '#0f766e'} />
           <span className="kpi-label">{isZh ? '地震/火山' : 'Quake'}</span>
           <span className="kpi-value num" style={{ color: maxRecentScale >= 30 ? '#dc2626' : '#0f766e' }}>
-            {latestQuake ? `${shindoMeta.zh}` : '正常'}
+            {maxRecentScale >= 40 && latestQuake
+              ? `M${latestQuake.magnitude?.toFixed(1)} ${shindoMeta.zh}`
+              : latestQuake
+              ? shindoMeta.zh
+              : isZh
+              ? '正常'
+              : 'Normal'}
           </span>
         </button>
 
-        {/* 4. Mobile Core: Rail / Expressway */}
-        <button type="button" className="kpi-chip" onClick={() => runNavAction(onOpenExpresswaysDrawer)}>
-          <TrainFront size={12} color="#0b5cab" />
-          <span className="kpi-label">{isZh ? '鐵路/高速' : 'Transit'}</span>
-          <span className="kpi-value num" style={{ color: railAlertsCount > 0 ? '#ea580c' : '#0b5cab' }}>
-            {railAlertsCount > 0 ? `${railAlertsCount}延` : '55道'}
-          </span>
-        </button>
-
-        {/* Desktop-only KPIs */}
-        <button type="button" className="kpi-chip kpi-desktop-only" onClick={() => runNavAction(onOpenToolkitDrawer)}>
-          <Coins size={12} color="#0b5cab" />
-          <span className="kpi-label">¥100</span>
-          <span className="kpi-value num" style={{ color: '#0b5cab' }}>
-            {hkdPer100Jpy ? `HK$${hkdPer100Jpy}` : 'FX'}
-          </span>
-        </button>
-
-        <button type="button" className="kpi-chip kpi-desktop-only" onClick={() => runNavAction(onOpenToolkitDrawer)}>
-          <Zap size={12} color="#eab308" />
-          <span className="kpi-label">{isZh ? '東電負荷' : 'TEPCO'}</span>
-          <span className="kpi-value num" style={{ color: (tepco?.usagePct || 0) >= 92 ? '#dc2626' : '#0f766e' }}>
-            {tepco ? `${tepco.usagePct}%` : '50Hz'}
-          </span>
-        </button>
-
-        <button type="button" className="kpi-chip kpi-desktop-only" onClick={() => runNavAction(() => toggleOverlay('rain_radar'))}>
-          <CloudRain size={12} color="#0284c7" />
-          <span className="kpi-label">{isZh ? '降水雷達' : 'Radar'}</span>
-          <span className="kpi-value num" style={{ color: overlays?.rain_radar ? '#0284c7' : '#64748b' }}>
-            {overlays?.rain_radar ? 'ON' : '+60m'}
-          </span>
-        </button>
-
-        <button type="button" className="kpi-chip kpi-desktop-only" onClick={() => runNavAction(onOpenAirportDrawer)}>
-          <Plane size={12} color="#0369a1" />
-          <span className="kpi-label">{isZh ? '機場' : 'Air'}</span>
-          <span className="kpi-value num" style={{ color: '#0369a1' }}>{metarCount || 45}</span>
-        </button>
-
-        <button type="button" className="kpi-chip kpi-desktop-only" onClick={() => runNavAction(onOpenWeatherDrawer)}>
-          <span className="kpi-label">AQI</span>
-          <span className="kpi-value num" style={{ color: '#15803d' }}>
-            {tokyoAqi != null ? Math.round(tokyoAqi) : '—'}
-          </span>
-        </button>
-
-        {/* 5. Mobile Core: JMA Warnings */}
+        {/* 3. Core: JMA Warnings */}
         <button
           type="button"
           className={`kpi-chip ${specialPrefCount > 0 || warningPrefCount > 0 ? 'kpi-chip-warn' : ''}`}
@@ -515,13 +488,40 @@ export default function TopBar({
           </span>
         </button>
 
-        {latestQuake && (
-          <button type="button" className="kpi-chip kpi-chip-incident kpi-desktop-only" onClick={() => runNavAction(onOpenQuakeDrawer)}>
-            <span style={{ color: maxRecentScale >= 40 ? '#dc2626' : '#0f172a', fontWeight: 700 }}>
-              🌋 {latestQuake.hypocenter} · M{latestQuake.magnitude?.toFixed(1)} · {shindoMeta.zh}
+        {/* 4. Core: Rail / Expressway */}
+        <button type="button" className="kpi-chip" onClick={() => runNavAction(onOpenExpresswaysDrawer)}>
+          <TrainFront size={12} color="#0b5cab" />
+          <span className="kpi-label">{isZh ? '鐵路/高速' : 'Transit'}</span>
+          <span className="kpi-value num" style={{ color: railAlertsCount > 0 ? '#ea580c' : '#0f766e' }}>
+            {railAlertsCount > 0 ? `${railAlertsCount}延` : isZh ? '順暢' : 'Clear'}
+          </span>
+        </button>
+
+        {/* 5. Core: NHK Live News */}
+        <button
+          type="button"
+          className="kpi-chip"
+          onClick={() => runNavAction(() => onOpenAlertsDrawer('news'))}
+          style={activeDrawer === 'alerts' ? { borderColor: '#4f46e5', background: '#eef2ff' } : undefined}
+        >
+          <Newspaper size={12} color="#4f46e5" />
+          <span className="kpi-label">{isZh ? '即時新聞' : 'News'}</span>
+          <span className="kpi-value num" style={{ color: '#4f46e5' }}>{newsCount}</span>
+        </button>
+
+        {/* 6. Desktop-only: JPY FX (+ TEPCO Load) */}
+        <button type="button" className="kpi-chip kpi-desktop-only" onClick={() => runNavAction(onOpenToolkitDrawer)}>
+          <Coins size={12} color="#0b5cab" />
+          <span className="kpi-label">¥100</span>
+          <span className="kpi-value num" style={{ color: '#0b5cab' }}>
+            {hkdPer100Jpy ? `HK$${hkdPer100Jpy}` : 'FX'}
+          </span>
+          {tepco && (
+            <span className="kpi-sub num" style={{ color: (tepco?.usagePct || 0) >= 92 ? '#dc2626' : '#0f766e' }}>
+              · {isZh ? '東電' : 'Grid'} {tepco.usagePct}%
             </span>
-          </button>
-        )}
+          )}
+        </button>
       </div>
 
       {/* High-Visibility Active Japan Disaster / Weather Banner */}

@@ -180,12 +180,139 @@ def normalize_op(op):
     return op
 
 
+SHINKANSEN_CANON = (
+    ('西九州新幹線', '九州旅客鉄道'),
+    ('九州新幹線', '九州旅客鉄道'),
+    ('東海道新幹線', '東海旅客鉄道'),
+    ('山陽新幹線', '西日本旅客鉄道'),
+    ('北海道新幹線', '北海道旅客鉄道'),
+    ('東北新幹線', '東日本旅客鉄道'),
+    ('上越新幹線', '東日本旅客鉄道'),
+    ('北陸新幹線', '東日本・西日本旅客鉄道'),
+    ('山形新幹線', '東日本旅客鉄道'),
+    ('秋田新幹線', '東日本旅客鉄道'),
+)
+
+KEEP_JR_PREFIX_LINES = {
+    'JR京都線', 'JR神戸線', 'JR東西線', 'JR宝塚線', 'JRゆめ咲線',
+}
+
+GARBAGE_LINE_SUBSTRS = (
+    '貨物', '専用鉄道', '専用線', '側線', '基地線', '線路跡', '廃線',
+    'Parked', '踏切', '番線', '引込線', '連絡線（貨物', 'トロッコ王国',
+    'リリートレイン', '三笠トロッコ', '奥のとトロッコ',
+)
+
+
 def normalize_line_name(name):
     if not name:
         return ''
     s = name.replace('\u3000', ' ').strip()
-    s = re.sub(r'\s*[（(](上り|下り|内回り|外回り|北行|南行|東行|西行|本線|支線?用?)[）)]\s*$', '', s).strip()
+    for _ in range(2):
+        prev = s
+        s = re.sub(r';.*$', '', s).strip()
+        s = re.sub(r'\s*[:：]\s*.*$', '', s).strip()
+        s = re.sub(
+            r'\s*[（(][^()（）]*(?:=>|->|→|←|上り|下り|内回り|外回り|北行|南行|東行|西行|標準軌|三線軌条|本線|支線?用?|廃線|貨物)[^()（）]*[)）]\s*$',
+            '',
+            s,
+        ).strip()
+        s = re.sub(r"\s*\([A-Za-z0-9\s\-–—'.,ōūāīē/]+\)\s*$", '', s).strip()
+        s = re.sub(r'\s*[（(](上り|下り|内回り|外回り|北行|南行|東行|西行|本線|支線?用?)[）)]\s*$', '', s).strip()
+        if s == prev:
+            break
     return s
+
+
+def is_garbage_line_name(name):
+    if not name or len(name) < 2:
+        return True
+    if any(g in name for g in GARBAGE_LINE_SUBSTRS):
+        return True
+    if name.endswith(('トンネル', '隧道', '橋梁', '橋りょう', '高架橋', '信号場', '車庫')):
+        return True
+    if name.isascii() and len(name) < 5:
+        return True
+    return False
+
+
+def canonicalize_shinkansen(raw_name):
+    if not raw_name:
+        return None, None
+    for sname, sop in SHINKANSEN_CANON:
+        if sname in raw_name:
+            return sname, sop
+    return None, None
+
+
+def canonicalize_line_for_op(op, name):
+    if not name:
+        return ''
+    if ('旅客鉄道' in op or op == 'JR') and '新幹線' not in name:
+        if name.startswith('JR') and name not in KEEP_JR_PREFIX_LINES:
+            rest = name[2:].strip()
+            if len(rest) >= 2:
+                return rest
+    elif op and '新幹線' not in name and name.startswith(op):
+        rest = name[len(op):].strip()
+        if len(rest) >= 3 and '線' in rest and not rest.startswith(('営', '立')) and rest not in ('本線', '支線', '新線', '空港線', '鋼索線'):
+            return rest
+    return name
+
+
+def infer_jr_op(lat, lng):
+    if lat >= 41.2:
+        return '北海道旅客鉄道'
+    if lat <= 34.0 and lng <= 132.2:
+        return '九州旅客鉄道'
+    if 32.7 <= lat <= 34.6 and 132.0 <= lng <= 134.8:
+        return '四国旅客鉄道'
+    if lng < 136.4 or (lat < 36.2 and lng < 136.7):
+        return '西日本旅客鉄道'
+    if lat < 35.45 and lng < 139.0:
+        return '東海旅客鉄道'
+    return '東日本旅客鉄道'
+
+
+def compute_route_km(chains):
+    """Approximate single-track route length (km) using a ~60m grid to deduplicate parallel tracks."""
+    if not chains:
+        return 0.0
+
+    def chain_len(c):
+        return sum(haversine_km(c[i - 1], c[i]) for i in range(1, len(c)))
+
+    ordered = sorted(chains, key=chain_len, reverse=True)
+    occupied = set()
+    total_km = 0.0
+    for c in ordered:
+        chain_cells = []
+        for i in range(1, len(c)):
+            a, b = c[i - 1], c[i]
+            seg_km = haversine_km(a, b)
+            if seg_km <= 0:
+                continue
+            steps = max(1, int(math.ceil(seg_km / 0.05)))
+            step_km = seg_km / steps
+            for k in range(steps):
+                t = (k + 0.5) / steps
+                mlat = a[0] + (b[0] - a[0]) * t
+                mlng = a[1] + (b[1] - a[1]) * t
+                cx = int(math.floor(mlat * 1800))
+                cy = int(math.floor(mlng * 1800))
+                seen_near = False
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        if (cx + dx, cy + dy) in occupied:
+                            seen_near = True
+                            break
+                    if seen_near:
+                        break
+                if not seen_near:
+                    total_km += step_km
+                chain_cells.append((cx, cy))
+        occupied.update(chain_cells)
+    return total_km
 
 
 def valid_hex_color(c):
@@ -216,18 +343,28 @@ def pick_rail_color(op, name, cat, osm_col=None):
     return CAT_FALLBACK_COLORS.get(cat, '#334155')
 
 
-def classify_rail(op, name, railway_type, props):
-    if '新幹線' in name or props.get('highspeed') == 'yes':
+def classify_rail(op, name, railway_type):
+    if '新幹線' in name:
         return 'shinkansen'
     if railway_type in ('tram', 'monorail', 'funicular', 'narrow_gauge'):
         return 'tram_mono'
-    if railway_type == 'subway':
+    if railway_type == 'subway' and (
+        op in SUBWAY_OPS
+        or '地下鉄' in name
+        or 'メトロ' in name
+        or '都営' in name
+        or '高速電気軌道' in op
+        or '高速鉄道' in op
+    ):
         return 'metro'
     if railway_type == 'light_rail' and op not in SUBWAY_OPS:
         return 'tram_mono'
-    if '旅客鉄道' in op or op.startswith('JR') or name.startswith('JR'):
+    if '旅客鉄道' in op or op == 'JR':
         return 'jr'
-    if any(k in op for k in THIRD_SECTOR_KEYWORDS) or ((op in ('東京都', '北海道') or op.endswith(('市', '県', '交通局', '公社'))) and railway_type != 'subway'):
+    if any(k in op for k in THIRD_SECTOR_KEYWORDS) or (
+        (op in ('東京都', '北海道') or op.endswith(('市', '県', '交通局', '公社')))
+        and railway_type != 'subway'
+    ):
         return 'third_sector'
     return 'private'
 
@@ -593,8 +730,10 @@ def main():
                     rel_lines = []
                     rel_ops = []
                     for _prio, rtags in r_entries:
-                        rn = normalize_line_name(rtags.get('name') or rtags.get('name:ja') or '')
-                        if rn and rn not in rel_lines:
+                        raw_rn = (rtags.get('name') or rtags.get('name:ja') or '').replace('\u3000', ' ').strip()
+                        shk_n, _ = canonicalize_shinkansen(raw_rn)
+                        rn = shk_n or normalize_line_name(raw_rn)
+                        if rn and not is_garbage_line_name(rn) and rn not in rel_lines:
                             rel_lines.append(rn)
                         ro = normalize_op(rtags.get('operator') or '')
                         if ro and ro not in rel_ops:
@@ -606,6 +745,7 @@ def main():
                         'lat': lat,
                         'lng': lng,
                         'rtype': rtype,
+                        'is_shk': (props.get('highspeed') == 'yes' or 'shinkansen' in str(props.get('station') or '').lower()),
                         'op': normalize_op(props.get('operator') or ''),
                         'lines': rel_lines,
                         'ops': rel_ops,
@@ -624,28 +764,57 @@ def main():
                         continue
 
                     r_entries = rail_way_rels.get(fid, [])
-                    rel_names = [normalize_line_name(rt.get('name') or rt.get('name:ja') or '') for _p, rt in r_entries]
-                    rel_names = [rn for rn in rel_names if rn]
+                    all_rel_names = []
+                    prio0_names = []
+                    prio1_names = []
+                    shk_from_rel = (None, None)
+                    for _p, rt in r_entries:
+                        raw_rn = (rt.get('name') or rt.get('name:ja') or '').replace('\u3000', ' ').strip()
+                        if raw_rn:
+                            soft_rn = re.sub(r'\s*[（(](上り|下り|内回り|外回り)[）)]\s*$', '', raw_rn).strip()
+                            if soft_rn and soft_rn not in all_rel_names:
+                                all_rel_names.append(soft_rn)
+                            if _p <= 1 and not shk_from_rel[0]:
+                                shk_from_rel = canonicalize_shinkansen(raw_rn)
+                        rn = normalize_line_name(raw_rn)
+                        if rn and not is_garbage_line_name(rn):
+                            if _p == 0 and rn not in prio0_names:
+                                prio0_names.append(rn)
+                            elif _p == 1 and rn not in prio1_names:
+                                prio1_names.append(rn)
 
-                    wname = normalize_line_name(props.get('name') or props.get('name:ja') or '')
-                    # Prefer canonical route=railway name if way name is missing or route=railway exists
-                    canon_name = wname
-                    if not canon_name and rel_names:
-                        canon_name = rel_names[0]
+                    raw_wname = (props.get('name') or props.get('name:ja') or '').replace('\u3000', ' ').strip()
+                    wname_clean = normalize_line_name(raw_wname)
+                    if is_garbage_line_name(wname_clean):
+                        wname_clean = ''
+
+                    shk_name, shk_op = canonicalize_shinkansen(raw_wname)
+                    if not shk_name:
+                        shk_name, shk_op = shk_from_rel
+
+                    if shk_name:
+                        canon_name = shk_name
+                    elif wname_clean:
+                        canon_name = wname_clean
+                    elif prio0_names:
+                        canon_name = prio0_names[0]
+                    else:
+                        canon_name = prio1_names[0] if prio1_names else ''
                     if not canon_name:
                         continue
 
-                    wop = normalize_op(props.get('operator') or '')
-                    if not wop:
-                        for _p, rt in r_entries:
-                            ro = normalize_op(rt.get('operator') or '')
-                            if ro:
-                                wop = ro
-                                break
-                    if not wop:
-                        for jrc in ('JR',):
-                            if canon_name.startswith(jrc):
-                                wop = 'JR'
+                    if shk_name:
+                        wop = shk_op
+                    else:
+                        wop = normalize_op(props.get('operator') or '')
+                        if not wop:
+                            for _p, rt in r_entries:
+                                ro = normalize_op(rt.get('operator') or '')
+                                if ro:
+                                    wop = ro
+                                    break
+                        if not wop and canon_name.startswith('JR'):
+                            wop = 'JR'
                     if wop in ('JR Freight', '日本貨物鉄道', 'JR貨物', 'JR貨物は', 'operator'):
                         continue
 
@@ -664,7 +833,7 @@ def main():
                     rail_ways.append({
                         'id': fid,
                         'name': canon_name,
-                        'relNames': rel_names,
+                        'relNames': all_rel_names,
                         'op': wop,
                         'rtype': rtype,
                         'col': wcol,
@@ -675,35 +844,73 @@ def main():
     print(f'  Unique OSM passenger rail ways : {len(rail_ways):,}')
     print(f'  Unique OSM rail station nodes  : {len(raw_stations):,}')
 
-    # Merge ways lacking operator into the dominant operator for the same line name if nearby
-    dominant_op_by_name = collections.defaultdict(collections.Counter)
+    # Unify operators ('', 'JR') & canonicalize line prefixes per operator
+    dominant_op_by_base = collections.defaultdict(collections.Counter)
     for w in rail_ways:
-        if w['op']:
-            dominant_op_by_name[w['name']][w['op']] += 1
-    for w in rail_ways:
-        if not w['op'] and dominant_op_by_name[w['name']]:
-            w['op'] = dominant_op_by_name[w['name']].most_common(1)[0][0]
-        if not w['op']:
-            w['op'] = '日本鉄道'
+        if w['op'] and w['op'] not in ('JR', '日本鉄道'):
+            norm_n = canonicalize_line_for_op(w['op'], w['name'])
+            base_n = norm_n[2:].strip() if (norm_n.startswith('JR') and norm_n not in KEEP_JR_PREFIX_LINES) else norm_n
+            dominant_op_by_base[base_n][w['op']] += 1
 
-    # Group ways by (op, line_name, category)
-    by_line = collections.defaultdict(list)
+    for w in rail_ways:
+        if w['op'] in ('', 'JR'):
+            n = w['name']
+            base_n = n[2:].strip() if (n.startswith('JR') and n not in KEEP_JR_PREFIX_LINES) else n
+            cand_counts = dominant_op_by_base.get(base_n)
+            if w['op'] == 'JR' and cand_counts:
+                jr_cands = {k: v for k, v in cand_counts.items() if '旅客鉄道' in k}
+                if jr_cands:
+                    w['op'] = max(jr_cands.items(), key=lambda x: x[1])[0]
+            if w['op'] == '' and cand_counts:
+                w['op'] = cand_counts.most_common(1)[0][0]
+            if w['op'] == 'JR' or (not w['op'] and w['name'].startswith('JR')):
+                pt0 = w['segs'][0][0]
+                w['op'] = infer_jr_op(pt0[0], pt0[1])
+            elif not w['op']:
+                w['op'] = '日本鉄道'
+        w['name'] = canonicalize_line_for_op(w['op'], w['name'])
+
+    # Group ways by (op, line_name) FIRST, then assign one canonical category per line
+    by_line_segs = collections.defaultdict(list)
+    by_line_rtype_w = collections.defaultdict(collections.Counter)
     line_cols = collections.defaultdict(collections.Counter)
-    line_meta_sample = {}
 
     for w in rail_ways:
-        cat = classify_rail(w['op'], w['name'], w['rtype'], w['props'])
-        key = (w['op'], w['name'], cat)
+        key2 = (w['op'], w['name'])
+        seg_pts = sum(len(s) for s in w['segs'])
+        by_line_rtype_w[key2][w['rtype']] += max(1, seg_pts)
         for seg in w['segs']:
-            by_line[key].append(seg)
+            by_line_segs[key2].append(seg)
         hx = valid_hex_color(w['col'])
         if hx and hx not in ('#000000', '#ffffff'):
-            line_cols[key][hx] += 1
-        line_meta_sample[key] = True
+            line_cols[key2][hx] += 1
 
-    # Build fast spatial grid index of railway points to match stations -> lines cleanly
+    by_line = {}
+    line_cat_map = {}
+    ops_by_line_name = collections.defaultdict(list)
+    line_bboxes = {}
+    for (op, lname), segs in by_line_segs.items():
+        dom_rtype = by_line_rtype_w[(op, lname)].most_common(1)[0][0]
+        cat = classify_rail(op, lname, dom_rtype)
+        by_line[(op, lname, cat)] = segs
+        line_cat_map[(op, lname)] = cat
+        ops_by_line_name[lname].append((op, cat))
+        la0 = min(p[0] for seg in segs for p in seg)
+        la1 = max(p[0] for seg in segs for p in seg)
+        lo0 = min(p[1] for seg in segs for p in seg)
+        lo1 = max(p[1] for seg in segs for p in seg)
+        line_bboxes[(op, lname)] = (la0, lo0, la1, lo1)
+
+    valid_line_names = set(ops_by_line_name.keys())
+    shk_def_pts = load_shinkansen_definitions()
+    SHK_CODE_TO_ZH = {
+        'TOKAIDO': '東海道新幹線', 'SANYO': '山陽新幹線', 'KYUSHU': '九州新幹線',
+        'NISHIKYUSHU': '西九州新幹線', 'TOHOKU': '東北新幹線', 'HOKKAIDO': '北海道新幹線',
+        'JOETSU': '上越新幹線', 'HOKURIKU': '北陸新幹線', 'YAMAGATA': '山形新幹線', 'AKITA': '秋田新幹線',
+    }
+
+    # Build fast spatial grid index of railway points for spatial fallback matching
     print('\n=== 3. Grouping OSM Stations & Matching Serving Lines ===')
-    # Grid key: (int(lat * 50), int(lng * 50)) -> ~0.02 deg (~2 km)
     line_grid = collections.defaultdict(list)
     for (op, lname, cat), segs in by_line.items():
         for seg in segs:
@@ -713,6 +920,24 @@ def main():
                 line_grid[(int(math.floor(lat * 50)), int(math.floor(lng * 50)))].append((lat, lng, lname, op, cat))
             lat, lng = seg[-1]
             line_grid[(int(math.floor(lat * 50)), int(math.floor(lng * 50)))].append((lat, lng, lname, op, cat))
+
+    def resolve_station_line_name(raw_ln, cand_ops):
+        if not raw_ln:
+            return None
+        if raw_ln in valid_line_names:
+            return raw_ln
+        for op in cand_ops:
+            cn = canonicalize_line_for_op(op, raw_ln)
+            if cn in valid_line_names:
+                return cn
+        if raw_ln.startswith('JR') and raw_ln not in KEEP_JR_PREFIX_LINES:
+            stripped = raw_ln[2:].strip()
+            if stripped in valid_line_names:
+                return stripped
+        shk_n, _ = canonicalize_shinkansen(raw_ln)
+        if shk_n and shk_n in valid_line_names:
+            return shk_n
+        return None
 
     # Group same-name station nodes within ~0.0045 deg (~500m)
     st_by_name = collections.defaultdict(list)
@@ -741,6 +966,8 @@ def main():
             ops_set = []
             cats_set = set()
             en_name = ''
+            raw_cand_lines = []
+            has_shk_node = any(nd.get('is_shk') for nd in cl['nodes'])
             for nd in cl['nodes']:
                 if not en_name and nd['en']:
                     en_name = nd['en']
@@ -750,25 +977,59 @@ def main():
                     if ro and ro not in ops_set:
                         ops_set.append(ro)
                 for rl in nd['lines']:
-                    if rl and rl not in lines_set:
-                        lines_set.append(rl)
+                    if rl and rl not in raw_cand_lines:
+                        raw_cand_lines.append(rl)
                 net = normalize_line_name(nd['props'].get('network') or '')
-                if net and ('線' in net or '鉄道' in net) and net not in lines_set:
-                    lines_set.append(net)
+                if net and net not in raw_cand_lines:
+                    raw_cand_lines.append(net)
                 if nd['rtype'] == 'tram_stop':
                     cats_set.add('tram_mono')
 
-            # Spatial match against all OSM track vertices within 0.0028 deg (~300m)
-            gx, gy = int(math.floor(lat * 50)), int(math.floor(lng * 50))
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    for plat, plng, lname, op, cat in line_grid.get((gx + dx, gy + dy), ()):
-                        if abs(plat - lat) <= 0.0028 and abs(plng - lng) <= 0.0028:
-                            if lname not in lines_set:
-                                lines_set.append(lname)
-                            if op and op != '日本鉄道' and op not in ops_set:
-                                ops_set.append(op)
-                            cats_set.add(cat)
+            for rln in raw_cand_lines:
+                matched_ln = resolve_station_line_name(rln, ops_set)
+                if matched_ln and matched_ln not in lines_set:
+                    lines_set.append(matched_ln)
+                    for cand_op, cand_cat in ops_by_line_name[matched_ln]:
+                        if not ops_set or cand_op in ops_set:
+                            cats_set.add(cand_cat)
+                            if cand_op != '日本鉄道' and cand_op not in ops_set:
+                                ops_set.append(cand_op)
+
+            # Attach Shinkansen line if station is within ~400m of a curated Shinkansen station or tagged station=shinkansen
+            for scode, spts in shk_def_pts.items():
+                szh = SHK_CODE_TO_ZH.get(scode)
+                if not szh or szh not in valid_line_names:
+                    continue
+                if any(abs(lat - p[0]) <= 0.004 and abs(lng - p[1]) <= 0.004 for p in spts):
+                    if szh not in lines_set:
+                        lines_set.append(szh)
+                    cats_set.add('shinkansen')
+
+            # Tight spatial fallback (~150m) ONLY when relations gave 0 lines; never attach shinkansen unless node is tagged shinkansen
+            if not lines_set:
+                gx, gy = int(math.floor(lat * 50)), int(math.floor(lng * 50))
+                nearby_hits = []
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        for plat, plng, lname, op, cat in line_grid.get((gx + dx, gy + dy), ()):
+                            if cat == 'shinkansen' and not has_shk_node:
+                                continue
+                            dlat = abs(plat - lat)
+                            dlng = abs(plng - lng)
+                            if dlat <= 0.0014 and dlng <= 0.0014:
+                                op_bonus = 0 if (not ops_set or op in ops_set) else 1
+                                nearby_hits.append((op_bonus, dlat + dlng, lname, op, cat))
+                nearby_hits.sort()
+                for _ob, _d, lname, op, cat in nearby_hits:
+                    if ops_set and op not in ops_set and any(x[0] == 0 for x in nearby_hits):
+                        continue
+                    if lname not in lines_set:
+                        lines_set.append(lname)
+                    if op and op != '日本鉄道' and op not in ops_set:
+                        ops_set.append(op)
+                    cats_set.add(cat)
+                    if len(lines_set) >= 6:
+                        break
 
             if not cats_set:
                 cats_set.add('jr' if any('旅客鉄道' in o for o in ops_set) else 'private')
@@ -783,11 +1044,31 @@ def main():
                 'cat': best_cat,
             })
 
-    # Count unique grouped stations per line name
-    st_count_by_line = collections.Counter()
+    # Count unique grouped stations per (op, line_name) accurately
+    st_count_by_op_line = collections.Counter()
     for gs in grouped_stations:
+        slat, slng = gs['lat'], gs['lng']
+        s_ops = set(gs['ops'])
         for ln in gs['lines']:
-            st_count_by_line[ln] += 1
+            cands = ops_by_line_name.get(ln, [])
+            if len(cands) == 1:
+                st_count_by_op_line[(cands[0][0], ln)] += 1
+            elif cands:
+                matched_ops = [op for op, _c in cands if op in s_ops]
+                if not matched_ops:
+                    best_op = min(
+                        (op for op, _c in cands),
+                        key=lambda op: (
+                            0.0 if (
+                                line_bboxes[(op, ln)][0] - 0.05 <= slat <= line_bboxes[(op, ln)][2] + 0.05
+                                and line_bboxes[(op, ln)][1] - 0.05 <= slng <= line_bboxes[(op, ln)][3] + 0.05
+                            ) else abs(slat - (line_bboxes[(op, ln)][0] + line_bboxes[(op, ln)][2]) / 2)
+                            + abs(slng - (line_bboxes[(op, ln)][1] + line_bboxes[(op, ln)][3]) / 2)
+                        ),
+                    )
+                    matched_ops = [best_op]
+                for mop in matched_ops:
+                    st_count_by_op_line[(mop, ln)] += 1
 
     print(f'  Grouped unique stations: {len(grouped_stations):,}')
 
@@ -798,13 +1079,14 @@ def main():
     def build_all_rail_with_eps(eps):
         lines_out = []
         ops_seen = set()
+        kept_names = set()
         total_pts = 0
         fuku_pts = 0
         for op, name, cat in sorted_keys:
             raw_segs = by_line[(op, name, cat)]
             chains = fast_stitch(raw_segs, prec=6)
+            simp_chains = []
             enc_list = []
-            km_total = 0.0
             min_lat, min_lng = 90.0, 180.0
             max_lat, max_lng = -90.0, -180.0
             pts_line = 0
@@ -812,29 +1094,36 @@ def main():
                 pts = rdp(c, eps)
                 if len(pts) < 2:
                     continue
-                total_pts += len(pts)
+                simp_chains.append(pts)
                 pts_line += len(pts)
                 enc_list.append(encode_polyline(pts, 1e5))
-                for i, p in enumerate(pts):
+                for p in pts:
                     if p[0] < min_lat: min_lat = p[0]
                     if p[0] > max_lat: max_lat = p[0]
                     if p[1] < min_lng: min_lng = p[1]
                     if p[1] > max_lng: max_lng = p[1]
-                    if i > 0:
-                        km_total += haversine_km(pts[i - 1], p)
             if not enc_list:
                 continue
+            km_total = compute_route_km(simp_chains)
+            st_cnt = st_count_by_op_line.get((op, name), 0)
+            if st_cnt == 0 and km_total < 0.8 and cat != 'shinkansen':
+                continue
+            if op == '日本鉄道' and (st_cnt == 0 or km_total < 1.0):
+                continue
+
+            total_pts += pts_line
             if '福知山線' in name:
                 fuku_pts += pts_line
             ops_seen.add(op)
-            osm_col = line_cols[(op, name, cat)].most_common(1)[0][0] if line_cols[(op, name, cat)] else None
+            kept_names.add(name)
+            osm_col = line_cols[(op, name)].most_common(1)[0][0] if line_cols[(op, name)] else None
             lines_out.append({
                 'id': f'r_{len(lines_out):04d}',
                 'n': name,
                 'o': op,
                 'c': cat,
                 'col': pick_rail_color(op, name, cat, osm_col),
-                'st': st_count_by_line.get(name, 0),
+                'st': st_cnt,
                 'km': round(km_total, 1),
                 'bb': [round(min_lat, 4), round(min_lng, 4), round(max_lat, 4), round(max_lng, 4)],
                 'p': enc_list,
@@ -849,13 +1138,13 @@ def main():
             'operators': sorted(ops_seen),
             'lines': lines_out,
         }
-        return payload, total_pts, fuku_pts
+        return payload, total_pts, fuku_pts, kept_names
 
-    all_rail_payload, tot_pts, fuku_pts = build_all_rail_with_eps(0.000025)
+    all_rail_payload, tot_pts, fuku_pts, kept_names = build_all_rail_with_eps(0.000025)
     raw_rail_bytes = json.dumps(all_rail_payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     if len(raw_rail_bytes) > 2.8 * 1024 * 1024:
         print(f'  Payload {len(raw_rail_bytes)/1024:.1f} KB > 2.8 MB; tightening eps to 0.000035 (~3.8m)...')
-        all_rail_payload, tot_pts, fuku_pts = build_all_rail_with_eps(0.000035)
+        all_rail_payload, tot_pts, fuku_pts, kept_names = build_all_rail_with_eps(0.000035)
         raw_rail_bytes = json.dumps(all_rail_payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
     with open(OUT_ALL_RAIL, 'wb') as f:
@@ -866,13 +1155,15 @@ def main():
     print(f'  Fukuchiyama Line  : {fuku_pts:,} curve vertices')
     print(f'  Wrote {OUT_ALL_RAIL}: {len(raw_rail_bytes)/1024:.1f} KB (gzip {gz_rail/1024:.1f} KB)')
 
-    # Build compact stations payload
+    # Build compact stations payload (sync line names against kept lines)
     st_ops_list, st_ops_idx = [], {}
     st_lns_list, st_lns_idx = [], {}
     st_compact = []
     for gs in grouped_stations:
         l_idx = []
         for ln in gs['lines']:
+            if ln not in kept_names:
+                continue
             if ln not in st_lns_idx:
                 st_lns_idx[ln] = len(st_lns_list)
                 st_lns_list.append(ln)

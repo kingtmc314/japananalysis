@@ -10,12 +10,12 @@ import {
   History,
   Layers,
   Map as MapIcon,
-  Newspaper,
   Ruler,
   Search,
   Sparkles,
   TrainFront,
   Trash2,
+  X,
 } from 'lucide-react';
 import { APP_VERSION } from '../data/changelogData';
 import { ALL_JP_EXPRESSWAYS } from '../data/expresswaysData';
@@ -36,131 +36,132 @@ import {
   ALL_JP_PARKS_MOUNTAINS,
 } from '../data/jpPoisData';
 import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
-import { METRICS } from '../utils/metrics';
+import { METRICS, METRIC_BY_KEY } from '../utils/metrics';
 
 const BASEMAP_OPTIONS = [
-  { id: 'gsi_pale', zh: '地理院淡色 (預設)', en: 'GSI Pale' },
-  { id: 'gsi_std', zh: '地理院標準', en: 'GSI Std' },
+  { id: 'gsi_pale', zh: '地理院淡色', en: 'GSI Pale' },
   { id: 'osm', zh: 'OSM 街道', en: 'OpenStreetMap' },
+  { id: 'gsi_std', zh: '地理院標準', en: 'GSI Std' },
   { id: 'gsi_aerial', zh: '衛星影像', en: 'GSI Aerial' },
   { id: 'gsi_relief', zh: '陰影地形', en: 'GSI Relief' },
   { id: 'dark', zh: '暗黑模式', en: 'Dark' },
 ];
 
 const SCENARIOS = [
-  { id: 'clean', zh: '🗺️ 淨空底圖', en: '🗺️ Clean', metric: 'none', overlays: {} },
-  { id: 'disaster', zh: '🌋 地震火山', en: '🌋 Quakes', metric: 'none', overlays: { earthquakes: true, volcanoes: true, jma_warnings: true, nuclear: true, evacuation_shelters: true } },
-  { id: 'hazard_map', zh: '🌊 海嘯洪水', en: '🌊 Hazard', metric: 'seismicRisk', overlays: { hazard_tsunami: true, hazard_flood: true, earthquakes: true } },
-  { id: 'weather_radar', zh: '🌧️ 雷達衛星', en: '🌧️ Radar', metric: 'liveTemp', overlays: { rain_radar: true, himawari: true, amedas: true } },
-  { id: 'shinkansen_rail', zh: '🚄 全日本鐵路', en: '🚄 All JP Rail', metric: 'none', overlays: { all_railways: true, all_rail_stations: true, shinkansen: true, live_trains: true, rail_alerts: true } },
-  { id: 'roads_air', zh: '🛣️ 高速機場', en: '🛣️ Roads/Air', metric: 'none', overlays: { expressways: true, sa_pa: true, airports: true } },
-  { id: 'tourism', zh: '🏯 世界遺產', en: '🏯 Heritage', metric: 'none', overlays: { attractions: true, gourmet_markets: true, shopping_districts: true, events: true } },
-  { id: 'ski_marine', zh: '🎿 滑雪追櫻', en: '🎿 Ski/Sakura', metric: 'none', overlays: { onsen_ski: true, marine_buoys: true, sakura_koyo: true, outdoor_trails: true } },
+  { id: 'clean', zh: '🗺️ 淨空', en: '🗺️ Clean', metric: 'none', overlays: {} },
+  { id: 'shinkansen_rail', zh: '🚄 全鐵路網', en: '🚄 All Rail', metric: 'none', overlays: { all_railways: true, all_rail_stations: true, live_trains: true } },
+  { id: 'disaster', zh: '🌋 防災監察', en: '🌋 Hazards', metric: 'none', overlays: { earthquakes: true, volcanoes: true, jma_warnings: true } },
+  { id: 'weather_radar', zh: '🌧️ 實時氣象', en: '🌧️ Weather', metric: 'liveTemp', overlays: { rain_radar: true, amedas: true } },
+  { id: 'roads_air', zh: '🛣️ 公路機場', en: '🛣️ Transit', metric: 'none', overlays: { expressways: true, airports: true } },
+  { id: 'tourism', zh: '🏯 觀光探索', en: '🏯 Explore', metric: 'none', overlays: { attractions: true, onsen_ski: true, events: true } },
 ];
 
 const HUB_TABS = [
   {
-    id: 'disaster',
-    icon: Activity,
-    color: '#dc2626',
-    zh: '防災災害',
-    en: 'Disaster',
-    keys: ['earthquakes', 'volcanoes', 'jma_warnings', 'hazard_tsunami', 'hazard_flood', 'hazard_landslide', 'evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'],
-  },
-  {
-    id: 'weather',
-    icon: CloudSun,
-    color: '#0284c7',
-    zh: '氣象海洋',
-    en: 'Weather',
-    keys: ['rain_radar', 'himawari', 'amedas', 'aqi_stations', 'marine_buoys'],
-  },
-  {
     id: 'rail',
     icon: TrainFront,
     color: '#0066cc',
-    zh: '鐵路新幹線',
+    zh: '鐵路',
     en: 'Rail',
     keys: ['all_railways', 'all_rail_stations', 'shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts'],
+    groups: [
+      { titleZh: '路網與車站', titleEn: 'Networks & Stations', keys: ['all_railways', 'all_rail_stations', 'shinkansen', 'live_trains'] },
+      { titleZh: '專題與警報', titleEn: 'Corridors & Alerts', keys: ['urban_rail', 'limited_express', 'rail_alerts'] },
+    ],
   },
   {
     id: 'roads_air',
     icon: Compass,
     color: '#0d9488',
-    zh: '公路海空',
+    zh: '海陸空',
     en: 'Road/Sea',
     keys: ['expressways', 'sa_pa', 'airports', 'ferries', 'cruise_ports', 'ev_energy'],
+    groups: [
+      { titleZh: '高速・空港・航線', titleEn: 'Expressways, Airports & Sea', keys: ['expressways', 'sa_pa', 'airports', 'ferries', 'cruise_ports', 'ev_energy'] },
+    ],
   },
   {
-    id: 'news',
-    icon: Newspaper,
-    color: '#4f46e5',
-    zh: '生活新聞',
-    en: 'Civic/News',
-    keys: ['live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets'],
+    id: 'disaster',
+    icon: Activity,
+    color: '#dc2626',
+    zh: '防災',
+    en: 'Hazard',
+    keys: ['earthquakes', 'volcanoes', 'jma_warnings', 'hazard_tsunami', 'hazard_flood', 'hazard_landslide', 'evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'],
+    groups: [
+      { titleZh: '即時災情', titleEn: 'Live Incidents', keys: ['earthquakes', 'volcanoes', 'jma_warnings'] },
+      { titleZh: '國土風險圖 (GSI)', titleEn: 'GSI Official Risk Maps', keys: ['hazard_tsunami', 'hazard_flood', 'hazard_landslide'] },
+      { titleZh: '防災設施與能源', titleEn: 'Shelters, Nuclear & Grid', keys: ['evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'] },
+    ],
+  },
+  {
+    id: 'weather',
+    icon: CloudSun,
+    color: '#0284c7',
+    zh: '氣象',
+    en: 'Weather',
+    keys: ['rain_radar', 'himawari', 'amedas', 'aqi_stations', 'marine_buoys'],
+    groups: [
+      { titleZh: '氣象衛星・觀測・海象', titleEn: 'Radar, Satellite & Marine', keys: ['rain_radar', 'himawari', 'amedas', 'aqi_stations', 'marine_buoys'] },
+    ],
   },
   {
     id: 'travel',
     icon: Flame,
     color: '#ea580c',
-    zh: '觀光戶外',
-    en: 'Travel',
-    keys: ['attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'],
+    zh: '觀光生活',
+    en: 'Explore',
+    keys: ['live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets', 'attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'],
+    groups: [
+      { titleZh: '即時與生活', titleEn: 'Civic, News & Food', keys: ['live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets'] },
+      { titleZh: '觀光與戶外', titleEn: 'Sights, Onsen & Nature', keys: ['attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo'] },
+    ],
   },
 ];
 
-const HUB_LAYERS = {
-  disaster: [
-    { key: 'earthquakes', zh: 'P2P 實時地震震央與震度 (近30次)', en: 'P2PQuake Live Epicenters (30)', dot: '#dc2626', live: true },
-    { key: 'volcanoes', zh: '氣象廳 全國 117 座活火山警戒', en: 'JMA 117 Active Volcanoes', dot: '#ea580c', live: true },
-    { key: 'jma_warnings', zh: 'JMA 全國特別警報／氣象警報標記', en: 'JMA Active Warnings Badges', dot: '#d97706', live: true },
-    { key: 'hazard_tsunami', zh: '國土地理院 官方海嘯浸水風險圖 (Raster)', en: 'MLIT/GSI Official Tsunami Hazard', dot: '#0284c7', live: true },
-    { key: 'hazard_flood', zh: '國土地理院 官方河川洪水浸水圖 (Raster)', en: 'MLIT/GSI Official Flood Hazard', dot: '#2563eb', live: true },
-    { key: 'hazard_landslide', zh: '國土地理院 官方土石流・急傾斜警戒圖', en: 'MLIT/GSI Landslide Hazard', dot: '#b45309', live: true },
-    { key: 'evacuation_shelters', zh: '全國 47 縣廣域災害避難樞紐', en: '47 Wide-Area Evacuation Sites', dot: '#dc2626' },
-    { key: 'nuclear', zh: '全國 17 座核電廠狀態與監測點', en: '17 Nuclear Power Plants', dot: '#ca8a04' },
-    { key: 'hospitals', zh: '全國 48 所基幹災害據點醫院 (DMAT)', en: '48 Disaster Base Hospitals', dot: '#b91c1c' },
-    { key: 'power_grid', zh: '全國 10 大地域電力電網 (50/60Hz)', en: '10 Regional Power Grids (50/60Hz)', dot: '#eab308', live: true },
-  ],
-  weather: [
-    { key: 'rain_radar', zh: 'JMA 高解析實時＋未來60分降水雷達', en: 'JMA Animated +60m Rain Radar', dot: '#0284c7', live: true },
-    { key: 'himawari', zh: '向日葵9號 (Himawari-9) 實時衛星雲圖', en: 'JMA Himawari-9 Satellite IR', dot: '#7c3aed', live: true },
-    { key: 'amedas', zh: 'AMeDAS 實時氣象觀測網 (~250站)', en: 'AMeDAS Live Stations (~250)', dot: '#0ea5e9', live: true },
-    { key: 'aqi_stations', zh: '47 縣市空氣質素 US AQI / PM2.5', en: '47-Pref Live AQI / PM2.5', dot: '#16a34a', live: true },
-    { key: 'marine_buoys', zh: '沿岸海峽 20 站實時浪高與海溫', en: '20 Coastal Marine Wave/SST Points', dot: '#0284c7', live: true },
-  ],
-  rail: [
-    { key: 'all_railways', zh: '全日本全部鐵路網 (OSM 實測曲線)', en: 'All Japan Railways (OSM Exact Curves)', dot: '#059669' },
-    { key: 'all_rail_stations', zh: '全日本全部鐵路車站 (縮放顯示 · OSM)', en: 'All Japan Rail Stations (Zoom · OSM)', dot: '#0f766e' },
-    { key: 'shinkansen', zh: '全國 10 線新幹線＋108 車站', en: 'All 10 Shinkansen Lines (108 Stns)', dot: '#0066cc' },
-    { key: 'live_trains', zh: '新幹線動態模擬列車位置 (實時追蹤)', en: 'Live Moving Shinkansen Trains', dot: '#dc2626', live: true },
-    { key: 'urban_rail', zh: '都市圈環狀・機場特急走廊 (山手/大阪/機場)', en: 'Metro Loops & Airport Express', dot: '#16a34a' },
-    { key: 'limited_express', zh: 'JR 主要觀光特急走廊 (雷鳥/梓號/由布院等8線)', en: '8 JR Limited Express Corridors', dot: '#7c3aed' },
-    { key: 'rail_alerts', zh: 'Yahoo! 鐵路實時延誤・停駛線區警報', en: 'Yahoo Transit Live Disruptions', dot: '#ef4444', live: true },
-  ],
-  roads_air: [
-    { key: 'expressways', zh: '高速道路・跨海大橋・長隧道實況 (55段)', en: 'Expressways, Bridges & Tunnels (55)', dot: '#0d9488', live: true },
-    { key: 'sa_pa', zh: '人氣高速公路服務區 SA / PA (20選)', en: 'Top Expressway SA/PA Stops (20)', dot: '#0f766e' },
-    { key: 'airports', zh: '全日本 45 座機場＋22 實時 METAR', en: 'All 45 JP Airports + 22 METAR', dot: '#0369a1', live: true },
-    { key: 'ferries', zh: '主要跨海渡輪・離島高速船航線 (12條)', en: '12 Maritime & Island Ferry Routes', dot: '#0284c7' },
-    { key: 'cruise_ports', zh: '國際郵輪與出入境海關港 (18港)', en: '18 International Cruise Ports', dot: '#1d4ed8' },
-    { key: 'ev_energy', zh: '47 縣 EV 快充與區內參考油價樞紐', en: '47 EV Chargers & Fuel Hubs', dot: '#10b981' },
-  ],
-  news: [
-    { key: 'live_news', zh: 'NHK 即時新聞空間定位標記 (地震/災情/經濟)', en: 'NHK Live News Geocoded Pins', dot: '#4f46e5', live: true },
-    { key: 'live_webcams', zh: '全日本 24 處實景監察攝影機入口', en: '24 Japan Live Webcams', dot: '#7c3aed', live: true },
-    { key: 'universities', zh: '全國 50 所舊帝大及47縣代表大學', en: '50 Flagship Universities (All 47 Prefs)', dot: '#1e3a8a' },
-    { key: 'shopping_districts', zh: '全國 24 大百貨商圈 / Premium Outlets', en: '24 Major Shopping & Outlets', dot: '#db2777' },
-    { key: 'gourmet_markets', zh: '47 縣代表海鮮市場・美食名物街', en: '47 Regional Gourmet Markets', dot: '#ea580c' },
-  ],
-  travel: [
-    { key: 'attractions', zh: '全部 26 世界遺產・現存12天守・名勝 (82選)', en: 'All 26 UNESCO, 12 Castles & Sights (82)', dot: '#2563eb' },
-    { key: 'onsen_ski', zh: '日本名湯溫泉・粉雪滑雪場 (50選+72h新雪)', en: '50 Onsen & Ski (+72h Snowfall)', dot: '#db2777', live: true },
-    { key: 'mountains', zh: '全部 34 國立公園＋百名山 (54選)', en: 'All 34 National Parks & Peaks (54)', dot: '#15803d' },
-    { key: 'events', zh: '四季祭典・櫻花・紅葉・花火盛事 (42選)', en: '42 Seasonal Festivals & Fireworks', dot: '#e11d48' },
-    { key: 'outdoor_trails', zh: '島波海道/琵琶湖/皇居/富士山 單車跑步步道 (15)', en: '15 Cycling, Running & Hiking Trails', dot: '#16a34a' },
-    { key: 'sakura_koyo', zh: '47 縣櫻花開花日序・紅葉前線標記', en: '47-Pref Sakura & Koyo Front', dot: '#db2777' },
-  ],
+const LAYER_META = {
+  all_railways: { zh: '全日本鐵路網 (OSM)', shortZh: '全鐵路', shortEn: 'All Rail', en: 'All Japan Railways (OSM)', count: '全線', dot: '#059669' },
+  all_rail_stations: { zh: '全國鐵路車站 (縮放顯示)', shortZh: '全車站', shortEn: 'Stations', en: 'All Rail Stations (OSM)', count: '9千站', dot: '#0f766e' },
+  shinkansen: { zh: '新幹線幹線與車站', shortZh: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Stns', count: '10線', dot: '#0066cc' },
+  live_trains: { zh: '新幹線動態模擬列車', shortZh: '實時列車', shortEn: 'Live Trains', en: 'Live Shinkansen Trains', dot: '#dc2626', live: true },
+  urban_rail: { zh: '都市環狀・機場特急線', shortZh: '都心機場線', shortEn: 'Urban Rail', en: 'Metro Loops & Airport Exp', count: '7線', dot: '#16a34a' },
+  limited_express: { zh: 'JR 主要觀光特急走廊', shortZh: '觀光特急', shortEn: 'Lim. Exp', en: 'JR Limited Express Corridors', count: '8線', dot: '#7c3aed' },
+  rail_alerts: { zh: 'Yahoo! 鐵路延誤停駛警報', shortZh: '鐵路延誤', shortEn: 'Rail Alerts', en: 'Yahoo Transit Disruptions', dot: '#ef4444', live: true },
+
+  expressways: { zh: '高速道路・跨海大橋・隧道', shortZh: '高速道路', shortEn: 'Expressways', en: 'Expressways & Tunnels', count: '55段', dot: '#0d9488', live: true },
+  sa_pa: { zh: '高速道路人氣 SA / PA 服務區', shortZh: 'SA/PA', shortEn: 'SA/PA', en: 'Top Expressway SA/PA', count: '20處', dot: '#0f766e' },
+  airports: { zh: '全日本商用機場＋METAR', shortZh: '機場', shortEn: 'Airports', en: 'JP Airports + METAR', count: '45座', dot: '#0369a1', live: true },
+  ferries: { zh: '跨海渡輪與離島高速船航線', shortZh: '渡輪航線', shortEn: 'Ferries', en: 'Maritime Ferry Routes', count: '12條', dot: '#0284c7' },
+  cruise_ports: { zh: '國際郵輪與出入境海關港', shortZh: '郵輪港', shortEn: 'Cruise Ports', en: 'International Cruise Ports', count: '18港', dot: '#1d4ed8' },
+  ev_energy: { zh: '47 縣 EV 快充與參考油價', shortZh: 'EV/油價', shortEn: 'EV/Fuel', en: '47 EV Chargers & Fuel Hubs', count: '47縣', dot: '#10b981' },
+
+  earthquakes: { zh: 'P2P 實時地震震央與震度', shortZh: '地震', shortEn: 'Quakes', en: 'P2PQuake Live Epicenters', count: '近30次', dot: '#dc2626', live: true },
+  volcanoes: { zh: '氣象廳全國活火山警戒', shortZh: '活火山', shortEn: 'Volcanoes', en: 'JMA Active Volcanoes', count: '117座', dot: '#ea580c', live: true },
+  jma_warnings: { zh: 'JMA 全國特別・氣象警報', shortZh: '氣象警報', shortEn: 'Warnings', en: 'JMA Active Warnings Badges', dot: '#d97706', live: true },
+  hazard_tsunami: { zh: '海嘯浸水風險圖 (GSI)', shortZh: '海嘯風險', shortEn: 'Tsunami Map', en: 'GSI Tsunami Hazard (Raster)', dot: '#0284c7', live: true },
+  hazard_flood: { zh: '河川洪水浸水圖 (GSI)', shortZh: '洪水風險', shortEn: 'Flood Map', en: 'GSI Flood Hazard (Raster)', dot: '#2563eb', live: true },
+  hazard_landslide: { zh: '土石流急傾斜警戒圖 (GSI)', shortZh: '土石流', shortEn: 'Landslide', en: 'GSI Landslide Hazard', dot: '#b45309', live: true },
+  evacuation_shelters: { zh: '全國廣域災害避難樞紐', shortZh: '避難樞紐', shortEn: 'Shelters', en: 'Wide-Area Evacuation Sites', count: '47縣', dot: '#dc2626' },
+  nuclear: { zh: '全國核電廠狀態與監測點', shortZh: '核電廠', shortEn: 'Nuclear', en: 'Nuclear Power Plants', count: '17座', dot: '#ca8a04' },
+  hospitals: { zh: '基幹災害據點醫院 (DMAT)', shortZh: '災害醫院', shortEn: 'Hospitals', en: 'Disaster Base Hospitals', count: '48所', dot: '#b91c1c' },
+  power_grid: { zh: '全國 10 大地域電力電網', shortZh: '電力電網', shortEn: 'Power Grid', en: '10 Regional Power Grids', count: '10區', dot: '#eab308', live: true },
+
+  rain_radar: { zh: 'JMA 實時＋60分降水雷達', shortZh: '降水雷達', shortEn: 'Rain Radar', en: 'JMA +60m Rain Radar', dot: '#0284c7', live: true },
+  himawari: { zh: '向日葵 9 號衛星紅外雲圖', shortZh: '衛星雲圖', shortEn: 'Satellite', en: 'Himawari-9 Satellite IR', dot: '#7c3aed', live: true },
+  amedas: { zh: 'AMeDAS 實時氣象觀測網', shortZh: '氣象站', shortEn: 'AMeDAS', en: 'AMeDAS Live Stations', count: '250站', dot: '#0ea5e9', live: true },
+  aqi_stations: { zh: '47 縣市空氣質素 AQI', shortZh: '空氣質素', shortEn: 'AQI', en: '47-Pref Live AQI / PM2.5', count: '47縣', dot: '#16a34a', live: true },
+  marine_buoys: { zh: '沿岸海峽實時浪高與海溫', shortZh: '海象浪高', shortEn: 'Marine', en: 'Coastal Wave & SST', count: '20站', dot: '#0284c7', live: true },
+
+  live_news: { zh: 'NHK 即時新聞空間定位', shortZh: '即時新聞', shortEn: 'NHK News', en: 'NHK Live News Pins', dot: '#4f46e5', live: true },
+  live_webcams: { zh: '全國實景監察攝影機入口', shortZh: '實景鏡頭', shortEn: 'Webcams', en: 'Japan Live Webcams', count: '24處', dot: '#7c3aed', live: true },
+  universities: { zh: '全國旗艦與代表大學', shortZh: '大學', shortEn: 'Universities', en: 'Flagship Universities', count: '50所', dot: '#1e3a8a' },
+  shopping_districts: { zh: '主要百貨商圈 / Outlets', shortZh: '商圈Outlets', shortEn: 'Shopping', en: 'Shopping & Outlets', count: '24選', dot: '#db2777' },
+  gourmet_markets: { zh: '47 縣代表海鮮美食市場', shortZh: '美食市場', shortEn: 'Markets', en: 'Regional Gourmet Markets', count: '47選', dot: '#ea580c' },
+  attractions: { zh: '世界遺產・天守・名勝', shortZh: '遺產名勝', shortEn: 'Sights', en: 'UNESCO, Castles & Sights', count: '82選', dot: '#2563eb' },
+  onsen_ski: { zh: '名湯溫泉・72h 新雪滑雪場', shortZh: '溫泉滑雪', shortEn: 'Onsen/Ski', en: 'Onsen & Ski (+72h Snow)', count: '50選', dot: '#db2777', live: true },
+  mountains: { zh: '全部國立公園＋百名山', shortZh: '國立公園', shortEn: 'Parks', en: 'National Parks & Peaks', count: '54選', dot: '#15803d' },
+  events: { zh: '四季祭典・花火盛事', shortZh: '四季祭典', shortEn: 'Events', en: 'Festivals & Fireworks', count: '42選', dot: '#e11d48' },
+  outdoor_trails: { zh: '單車・跑步・富士山步道', shortZh: '單車步道', shortEn: 'Trails', en: 'Cycling & Hiking Trails', count: '15條', dot: '#16a34a' },
+  sakura_koyo: { zh: '47 縣櫻花花期・紅葉前線', shortZh: '櫻楓前線', shortEn: 'Sakura', en: 'Sakura & Koyo Front', count: '47縣', dot: '#db2777' },
 };
 
 export default function LeftControlPanel({
@@ -193,12 +194,13 @@ export default function LeftControlPanel({
   onOpenChangelog,
   measureMode,
   setMeasureMode,
+  totalLayerCount = 39,
 }) {
   const isZh = lang === 'zh';
   const [query, setQuery] = useState('');
-  const [hubTab, setHubTab] = useState('disaster');
+  const [hubTab, setHubTab] = useState('rail');
   const [metricGroup, setMetricGroup] = useState('realtime');
-  const [openSec, setOpenSec] = useState({ metrics: true, basemap: false });
+  const [openSec, setOpenSec] = useState({ regions: false, metrics: false, basemap: false });
 
   useEffect(() => {
     if (query.trim().length >= 1) {
@@ -207,7 +209,9 @@ export default function LeftControlPanel({
   }, [query, onEnsureAllRailLoaded]);
 
   const toggleSec = (k) => setOpenSec((p) => ({ ...p, [k]: !p[k] }));
-  const activeLayerCount = Object.values(overlays).filter(Boolean).length;
+  const activeOverlayKeys = useMemo(() => Object.keys(overlays).filter((k) => overlays[k]), [overlays]);
+  const activeLayerCount = activeOverlayKeys.length;
+  const activeTabObj = HUB_TABS.find((t) => t.id === hubTab) || HUB_TABS[0];
 
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -378,23 +382,35 @@ export default function LeftControlPanel({
   };
 
   const groupedMetrics = METRICS.filter((m) => m.group === metricGroup);
+  const activeMetricMeta = activeMetric !== 'none' ? METRIC_BY_KEY[activeMetric] : null;
 
   return (
     <aside className={`sidebar ${isOpen ? 'open' : ''}`} aria-label="Japan Map Controls">
-      {/* Unified Search */}
+      {/* 1. Unified Search */}
       <div className="sidebar-section">
         <div className="section-title">
-          {isZh ? '全日本萬能搜尋 (縣市 / 車站 / 機場 / 景點)' : 'Universal Japan Search'}
+          {isZh ? '全日本萬能搜尋 (縣市 / 車站 / 路線 / 景點)' : 'Universal Japan Search'}
         </div>
         <div className="search-wrap">
           <Search size={14} className="search-icon" />
           <input
             type="text"
             className="search-input"
+            style={{ paddingRight: query ? 28 : 10 }}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isZh ? '搜尋縣市、新幹線、機場、火山、景點…' : 'Search prefs, Shinkansen, airports, sights…'}
+            placeholder={isZh ? '搜尋縣市、車站、鐵路線、機場、景點…' : 'Search prefs, stations, rail, airports, sights…'}
           />
+          {query && (
+            <button
+              type="button"
+              className="search-clear-btn"
+              onClick={() => setQuery('')}
+              aria-label={isZh ? '清除搜尋' : 'Clear search'}
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
         {searchResults.length > 0 && (
           <div className="search-results">
@@ -408,12 +424,12 @@ export default function LeftControlPanel({
         )}
       </div>
 
-      {/* Quick Scenarios + 1-Tap Clear All Layers */}
+      {/* 2. Quick Scenarios (6 Clean Presets in 3x2 Grid) + Active Layer Chip Bar */}
       <div className="sidebar-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
           <div className="section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <Sparkles size={12} color="#0b5cab" />
-            <span>{isZh ? '快速監察場景 (8選)' : 'Quick Scenarios (8)'}</span>
+            <span>{isZh ? '快速監察場景 (6選)' : 'Quick Scenarios (6)'}</span>
           </div>
           {(activeLayerCount > 0 || activeMetric !== 'none') && (
             <button
@@ -450,46 +466,42 @@ export default function LeftControlPanel({
             </button>
           ))}
         </div>
+
+        {activeLayerCount > 0 && (
+          <div className="active-layers-bar" aria-label={isZh ? '啟用中圖層' : 'Active Layers'}>
+            {activeOverlayKeys.map((key) => {
+              const meta = LAYER_META[key];
+              if (!meta) return null;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className="active-layer-chip"
+                  onClick={() => toggleLayer(key)}
+                  title={isZh ? `關閉「${meta.zh}」` : `Disable ${meta.en}`}
+                >
+                  <span style={{ width: 6, height: 6, borderRadius: 999, background: meta.dot, flexShrink: 0 }} />
+                  <span>{isZh ? meta.shortZh : meta.shortEn}</span>
+                  <X size={10} />
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* 8 Regions Quick Jump (4x2 Symmetrical Grid) */}
-      <div className="sidebar-section">
-        <div className="section-title">{isZh ? '八大地區快速聚焦' : '8 Japan Regions'}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
-          {JP_REGIONS.map((reg) => {
-            const label = isZh
-              ? reg.name_zh.replace('(關西)', '').replace('・', '')
-              : reg.name_en.split('/')[0].trim();
-            return (
-              <button
-                key={reg.id}
-                type="button"
-                className="pill-btn"
-                onClick={() => {
-                  onFlyTo({ lat: reg.lat, lng: reg.lng, zoom: reg.zoom });
-                  onCloseSidebar?.();
-                }}
-                style={{ justifyContent: 'center', padding: '5px 3px', fontSize: 10.8, whiteSpace: 'nowrap', minWidth: 0 }}
-              >
-                <span className="region-swatch" style={{ background: reg.color, flexShrink: 0 }} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Layer Hub (6 Thematic Tabs -> 37 Total Layers) */}
+      {/* 3. Layer Hub (5 Single-Row Tabs -> 39 Sub-Grouped Layers) */}
       <div className="sidebar-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <div className="section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Activity size={13} color="#0b5cab" />
             <span>
-              {isZh ? `實時專題圖層 (37 層 · ${activeLayerCount} 啟用)` : `Live Map Layers (37 · ${activeLayerCount} On)`}
+              {isZh ? `圖層中心 (${totalLayerCount} 層 · ${activeLayerCount} 啟用)` : `Layer Hub (${totalLayerCount} · ${activeLayerCount} On)`}
             </span>
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, marginBottom: 8 }}>
+
+        <div className="layer-hub-tabs">
           {HUB_TABS.map((t) => {
             const Icon = t.icon;
             const countOn = t.keys.filter((k) => overlays[k]).length;
@@ -498,43 +510,18 @@ export default function LeftControlPanel({
               <button
                 key={t.id}
                 type="button"
+                className={`layer-hub-tab ${active ? 'active' : ''}`}
                 onClick={() => setHubTab(t.id)}
                 style={{
-                  position: 'relative',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 3,
-                  padding: '7px 2px',
-                  borderRadius: 8,
-                  border: active ? `1.5px solid ${t.color}` : '1px solid var(--border-light)',
-                  background: active ? `${t.color}14` : 'var(--bg-subtle)',
-                  color: active ? t.color : 'var(--text-secondary)',
-                  fontWeight: active ? 700 : 600,
-                  fontSize: 11,
-                  cursor: 'pointer',
+                  borderColor: active ? t.color : undefined,
+                  background: active ? `${t.color}14` : undefined,
+                  color: active ? t.color : undefined,
                 }}
               >
-                <Icon size={15} />
+                <Icon size={14} />
                 <span>{isZh ? t.zh : t.en}</span>
                 {countOn > 0 && (
-                  <span
-                    className="num"
-                    style={{
-                      position: 'absolute',
-                      top: 2,
-                      right: 3,
-                      minWidth: 14,
-                      lineHeight: '14px',
-                      padding: '0 3px',
-                      fontSize: 9.5,
-                      borderRadius: 999,
-                      background: t.color,
-                      color: '#fff',
-                      fontWeight: 700,
-                    }}
-                  >
+                  <span className="num layer-hub-badge" style={{ background: t.color }}>
                     {countOn}
                   </span>
                 )}
@@ -544,24 +531,44 @@ export default function LeftControlPanel({
         </div>
 
         <div className="toggle-list">
-          {(HUB_LAYERS[hubTab] || []).map((layer) => (
-            <label
-              key={layer.key}
-              className="toggle-row"
-              style={{ padding: '6px 8px', background: 'var(--bg-subtle)', borderRadius: 7, fontSize: 11.8 }}
-            >
-              <div className="toggle-left">
-                <span style={{ width: 8, height: 8, borderRadius: 999, background: layer.dot, flexShrink: 0 }} />
-                <span>{isZh ? layer.zh : layer.en}</span>
-                {layer.live && <span className="live-tag" style={{ flexShrink: 0 }}>LIVE</span>}
-              </div>
-              <input
-                type="checkbox"
-                checked={Boolean(overlays[layer.key])}
-                onChange={() => toggleLayer(layer.key)}
-                style={{ flexShrink: 0 }}
-              />
-            </label>
+          {activeTabObj.groups.map((grp) => (
+            <div key={grp.titleZh} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {activeTabObj.groups.length > 1 && (
+                <div className="layer-subgroup-label">{isZh ? grp.titleZh : grp.titleEn}</div>
+              )}
+              {grp.keys.map((key) => {
+                const layer = LAYER_META[key];
+                if (!layer) return null;
+                const dynCount =
+                  key === 'all_railways' && allRailwaysData?.lines?.length
+                    ? `${allRailwaysData.lines.length}線`
+                    : key === 'all_rail_stations' && allStationsData?.s?.length
+                    ? `${allStationsData.s.length.toLocaleString()}站`
+                    : layer.count;
+                return (
+                  <label
+                    key={key}
+                    className="toggle-row"
+                    style={{ padding: '5px 8px', background: 'var(--bg-subtle)', borderRadius: 7, fontSize: 11.6 }}
+                  >
+                    <div className="toggle-left" style={{ minWidth: 0, flex: 1 }}>
+                      <span style={{ width: 8, height: 8, borderRadius: 999, background: layer.dot, flexShrink: 0 }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {isZh ? layer.zh : layer.en}
+                      </span>
+                      {dynCount && <span className="toggle-count-pill num">{dynCount}</span>}
+                      {layer.live && <span className="live-tag" style={{ flexShrink: 0 }}>LIVE</span>}
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(overlays[key])}
+                      onChange={() => toggleLayer(key)}
+                      style={{ flexShrink: 0 }}
+                    />
+                  </label>
+                );
+              })}
+            </div>
           ))}
         </div>
 
@@ -570,8 +577,8 @@ export default function LeftControlPanel({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 4 }}>
               <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
                 {isZh
-                  ? `篩選日本全鐵路系統 (${allRailwaysData?.lines?.length || 'OSM全線'})`
-                  : `Filter All Rail Categories (${allRailwaysData?.lines?.length || 'OSM All'})`}
+                  ? `篩選全鐵路分類 (${allRailwaysData?.lines?.length || 'OSM 全線'})`
+                  : `Filter Rail Categories (${allRailwaysData?.lines?.length || 'OSM All'})`}
               </span>
               <div style={{ display: 'flex', gap: 3 }}>
                 <button
@@ -607,7 +614,7 @@ export default function LeftControlPanel({
                 { id: 'metro', zh: '地鐵', en: 'Metro', color: '#2563eb' },
                 { id: 'private', zh: '私鐵', en: 'Private', color: '#ea580c' },
                 { id: 'third_sector', zh: '第三部門', en: '3rd-Sec', color: '#7c3aed' },
-                { id: 'tram_mono', zh: '路面/單軌/纜車', en: 'Tram/Mono', color: '#db2777' },
+                { id: 'tram_mono', zh: '路面/單軌', en: 'Tram/Mono', color: '#db2777' },
               ].map((cat) => {
                 const on = (selectedRailCats || []).includes(cat.id);
                 const cnt = allRailwaysData?.lines ? allRailwaysData.lines.filter((l) => l.c === cat.id).length : null;
@@ -642,8 +649,8 @@ export default function LeftControlPanel({
                   ? '⏳ 正在載入 OpenStreetMap 日本全鐵路與車站幾何…'
                   : '⏳ Loading OpenStreetMap Japan rail geometries…'
                 : isZh
-                ? `💡 縮放至市區自動顯示全國 ${(allStationsData?.s?.length || 9000).toLocaleString()} 車站，完全貼合 OSM 曲線`
-                : `💡 Zoom in to reveal all ${(allStationsData?.s?.length || 9000).toLocaleString()} stations along exact OSM curves`}
+                ? `💡 貼合 OSM 彎道軌道 · 縮放至市區顯示 ${(allStationsData?.s?.length || 9000).toLocaleString()} 車站`
+                : `💡 Aligned to OSM curves · Zoom in for ${(allStationsData?.s?.length || 9000).toLocaleString()} stations`}
             </div>
           </div>
         )}
@@ -694,7 +701,48 @@ export default function LeftControlPanel({
         )}
       </div>
 
-      {/* Collapsible Choropleth Metric Selector (24 Metrics, defaults to 'none') */}
+      {/* 4a. Collapsible 8 Regions Quick Jump (collapsed by default) */}
+      <div className="sidebar-section">
+        <button
+          type="button"
+          className="section-title"
+          onClick={() => toggleSec('regions')}
+          style={{ width: '100%', border: 'none', background: 'transparent', padding: 0, margin: 0, cursor: 'pointer' }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Compass size={13} />
+            {isZh ? '八大地區快速聚焦' : '8 Japan Regions'}
+          </span>
+          {openSec.regions ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </button>
+
+        {openSec.regions && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5, marginTop: 8 }}>
+            {JP_REGIONS.map((reg) => {
+              const label = isZh
+                ? reg.name_zh.replace('(關西)', '').replace('・', '')
+                : reg.name_en.split('/')[0].trim();
+              return (
+                <button
+                  key={reg.id}
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => {
+                    onFlyTo({ lat: reg.lat, lng: reg.lng, zoom: reg.zoom });
+                    onCloseSidebar?.();
+                  }}
+                  style={{ justifyContent: 'center', padding: '5px 3px', fontSize: 10.8, whiteSpace: 'nowrap', minWidth: 0 }}
+                >
+                  <span className="region-swatch" style={{ background: reg.color, flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 4b. Collapsible Choropleth Metric Selector (collapsed by default) */}
       <div className="sidebar-section">
         <button
           type="button"
@@ -702,9 +750,14 @@ export default function LeftControlPanel({
           onClick={() => toggleSec('metrics')}
           style={{ width: '100%', border: 'none', background: 'transparent', padding: 0, margin: 0, cursor: 'pointer' }}
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
             <Layers size={13} />
-            {isZh ? '47 縣市分色指標 (24項)' : '47-Pref Choropleth (24)'}
+            <span>{isZh ? '47 縣市分色指標 (24項)' : '47-Pref Choropleth (24)'}</span>
+            {activeMetricMeta && (
+              <span className="toggle-count-pill" style={{ background: '#dbeafe', color: '#1d4ed8' }}>
+                {isZh ? activeMetricMeta.label_zh : activeMetricMeta.label_en}
+              </span>
+            )}
           </span>
           {openSec.metrics ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
@@ -756,7 +809,7 @@ export default function LeftControlPanel({
         )}
       </div>
 
-      {/* Collapsible Basemap & Distance Measure Tool */}
+      {/* 4c. Collapsible Basemap & Distance Measure Tool (collapsed by default) */}
       <div className="sidebar-section">
         <button
           type="button"
@@ -766,7 +819,7 @@ export default function LeftControlPanel({
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <MapIcon size={13} />
-            {isZh ? '日本地圖底圖與測距工具' : 'Japan Basemap & Measure Tool'}
+            {isZh ? '地圖底圖與測距工具' : 'Basemap & Measure Tool'}
           </span>
           {openSec.basemap ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>

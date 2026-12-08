@@ -193,11 +193,11 @@ export default function App() {
     allRailLoadedRef.current = true;
     setLoadingAllRail(true);
     Promise.all([
-      fetch('./data/jp-all-railways.json?v=2').then((r) => {
+      fetch('./data/jp-all-railways.json?v=3').then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       }),
-      fetch('./data/jp-all-stations.json?v=2').then((r) => {
+      fetch('./data/jp-all-stations.json?v=3').then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       }),
@@ -218,11 +218,11 @@ export default function App() {
       .then((r) => r.json())
       .then((gj) => setPrefGeoJson(gj))
       .catch((err) => console.error('Failed to load 47-pref GeoJSON:', err));
-    fetch('./data/jp-rail-geo.json?v=2')
+    fetch('./data/jp-rail-geo.json?v=3')
       .then((r) => r.json())
       .then((rg) => setRailGeo(decodeRailGeo(rg)))
       .catch((err) => console.error('Failed to load JP curved rail JSON:', err));
-    fetch('./data/jp-expressways-geo.json?v=2')
+    fetch('./data/jp-expressways-geo.json?v=3')
       .then((r) => r.json())
       .then((eg) => setExpresswaysGeo(decodeExpresswaysGeo(eg)))
       .catch((err) => console.error('Failed to load JP expressways JSON:', err));
@@ -527,11 +527,13 @@ export default function App() {
             onOpenChangelog={handleOpenChangelog}
             measureMode={measureMode}
             setMeasureMode={setMeasureMode}
+            totalLayerCount={Object.keys(DEFAULT_OVERLAYS).length}
           />
 
           <JPMapCanvas
             lang={lang}
             basemap={basemap}
+            setBasemap={setBasemap}
             activeMetric={activeMetric}
             setActiveMetric={setActiveMetric}
             prefectures={enrichedPrefectures}

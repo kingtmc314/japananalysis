@@ -1,14 +1,32 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.0.0';
+export const APP_VERSION = 'v2.1.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
   {
+    version: 'v2.1.0',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.1.0 — 全日本 OSM 實測曲線鐵路・排版圖層整理・資料去重校準',
+    titleEn: 'JP InfoMap Pro v2.1.0 — Exact OSM Curves, Streamlined Layout & Deduplicated Rail Data',
+    items: [
+      {
+        type: 'feat',
+        zh: '【100% OpenStreetMap 實測曲線軌道與高精度里程】全面以 OSM 全日本 8 區提取重建全鐵路網與 53 條高速道路/跨海大橋/長隧道（Polyline5 誤差 ≤2.7m），精準去重新幹線、JR 幹線與私鐵重複碎片並依單線幾何計算真實里程與車站數。',
+        en: 'Rebuilt nationwide Japan railways, stations, and 53 expressways/bridges/tunnels directly from OSM Polyline5 (~2.7m) curves with deduplicated lines and single-track km.',
+      },
+      {
+        type: 'feat',
+        zh: '【更清爽的版面與 5 類圖層管理中心】精簡導覽列為 5 個主要分頁（收納「戰情分析」下拉選單）與 6 顆核心即時指標膠囊；左側整合啟用中圖層快速關閉列、6 大精選場景與單排 5 標籤圖層分組，並在圖面右上角新增一鍵底圖切換器（地理院淡色 / OSM 街道 / 衛星）。',
+        en: 'Consolidated nav tabs into 5 clean entries, trimmed KPI ribbon to 6 core pills, added active-layer chips, 5-tab sub-grouped layer hub, and floating top-right basemap switcher.',
+      },
+    ],
+  },
+  {
     version: 'v2.0.0',
     date: '2026-12-08',
-    titleZh: 'JP InfoMap Pro v2.0.0 全面超進化 — 35 實時圖層 · 16 專題抽屜 · 4 大戰情分析視圖',
-    titleEn: 'JP InfoMap Pro v2.0.0 — 35 Layers, 16 Drawers, 4 Full Views & Complete 47-Prefecture Data',
+    titleZh: 'JP InfoMap Pro v2.0.0 全面超進化 — 39 實時圖層 · 16 專題抽屜 · 戰情分析視圖',
+    titleEn: 'JP InfoMap Pro v2.0.0 — 39 Layers, 16 Drawers, Full Analytics Views & 47-Pref Data',
     items: [
       {
         type: 'feat',
@@ -22,8 +40,8 @@ export const CHANGELOG_RELEASES = [
       },
       {
         type: 'feat',
-        zh: '【旅遊與戶外實用工具】新增即時日圓匯率/10%免稅計算器、JR Pass 試算、全國 140+ 交通幹線總搜尋、動態移動新幹線列車位置、實時 72h 滑雪粉雪 & 20 海峽浪高海象，以及島波海道/琵琶湖/富士山等單車跑步健行路線與地圖測距尺。',
-        en: 'Live JPY FX & 10% Tax-Free calc, JR Pass ROI calc, 140+ route search, live animated Shinkansen trains, 72h ski snowfall & 20-point marine waves, outdoor trails & map measure tool.',
+        zh: '【旅遊與戶外實用工具】新增即時日圓匯率/10%免稅計算器、JR Pass 試算、全國交通幹線總搜尋、動態移動新幹線列車位置、實時 72h 滑雪粉雪 & 20 海峽浪高海象，以及島波海道/琵琶湖/富士山等單車跑步健行路線與地圖測距尺。',
+        en: 'Live JPY FX & 10% Tax-Free calc, JR Pass ROI calc, nationwide route search, live animated Shinkansen trains, 72h ski snowfall & 20-point marine waves, outdoor trails & map measure tool.',
       },
     ],
   },
@@ -49,10 +67,10 @@ export const CHANGELOG_RELEASES = [
 
 export const QUICK_GUIDE_SECTIONS = [
   {
-    titleZh: '1. 乾淨啟動與 35 圖層自由疊加',
-    titleEn: '1. Clean-Start Map & 35 On-Demand Layers',
-    bodyZh: '啟動時保持國土地理院乾淨底圖，左側「圖層中心」分類提供 35 個實時與基礎設施圖層（含官方海嘯/洪水風險圖、向日葵衛星、新幹線動態列車、250+ AMeDAS、溫泉滑雪與實景鏡頭），並支援 8 種一鍵場景與「清空圖層」。',
-    bodyEn: 'Starts on a clean GSI Pale map. Toggle 35 vector/raster layers across 6 tabs, apply 8 quick scenarios, or clear all in 1 tap.',
+    titleZh: '1. 乾淨啟動與 39 圖層自由疊加',
+    titleEn: '1. Clean-Start Map & 39 On-Demand Layers',
+    bodyZh: '啟動時保持國土地理院乾淨底圖，左側「圖層中心」分頁提供 39 個實時與基礎設施圖層（含 OSM 實測鐵路與車站、官方海嘯/洪水風險圖、向日葵衛星、新幹線動態列車與 AMeDAS），並支援 6 種一鍵場景與啟用圖層快速管理。',
+    bodyEn: 'Starts on a clean GSI Pale map. Toggle 39 vector/raster layers across 5 tabs, apply 6 quick scenarios, or manage active chips directly.',
   },
   {
     titleZh: '2. 通用二段式地圖資訊卡 & 測距尺',

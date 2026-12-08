@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
-  Activity,
-  CloudRain,
+  ChevronDown,
   Compass,
   Crosshair,
+  Layers,
   Maximize2,
   Pause,
   Play,
   RotateCcw,
   Ruler,
-  TrainFront,
 } from 'lucide-react';
 import { ALL_JP_EXPRESSWAYS, evaluateExpresswayLive } from '../data/expresswaysData';
 import { JP_POWER_GRIDS, JP_PREFECTURES, PREF_BY_ID, REGION_BY_ID } from '../data/jpData';
@@ -52,6 +51,15 @@ import {
   getVolcanoLevelStyle,
   haversineKm,
 } from '../utils/metrics';
+
+const BASEMAP_QUICK_OPTIONS = [
+  { id: 'gsi_pale', zh: '地理院淡色', en: 'GSI Pale' },
+  { id: 'osm', zh: 'OSM 街道', en: 'OpenStreetMap' },
+  { id: 'gsi_std', zh: '地理院標準', en: 'GSI Std' },
+  { id: 'gsi_aerial', zh: '衛星影像', en: 'Satellite' },
+  { id: 'gsi_relief', zh: '陰影地形', en: 'Relief' },
+  { id: 'dark', zh: '暗黑模式', en: 'Dark' },
+];
 
 function getBasemapConfig(basemap) {
   switch (basemap) {
@@ -133,6 +141,7 @@ function sliceTrackBetween(pts, startPt, endPt) {
 export default function JPMapCanvas({
   lang,
   basemap,
+  setBasemap,
   activeMetric,
   setActiveMetric,
   prefectures,
@@ -146,7 +155,6 @@ export default function JPMapCanvas({
   selectedPrefId,
   onSelectPrefecture,
   overlays,
-  setOverlays,
   selectedShinkansen,
   liveData,
   cityLive,
@@ -184,6 +192,7 @@ export default function JPMapCanvas({
   const trailOverlayRef = useRef(null);
   const userLayerRef = useRef(null);
   const measureLayerRef = useRef(null);
+  const basemapRef = useRef(null);
 
   const isZhRef = useRef(isZh);
   const onExpandPoiRef = useRef(onExpandPoi);
@@ -201,7 +210,22 @@ export default function JPMapCanvas({
   const [radarPlaying, setRadarPlaying] = useState(false);
   const [measurePts, setMeasurePts] = useState([]);
   const [fallbackBasemap, setFallbackBasemap] = useState(null);
+  const [basemapMenuOpen, setBasemapMenuOpen] = useState(false);
   const tileFallbackActive = fallbackBasemap === basemap;
+
+  useEffect(() => {
+    const onDocDown = (e) => {
+      if (basemapRef.current && !basemapRef.current.contains(e.target)) {
+        setBasemapMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('touchstart', onDocDown, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('touchstart', onDocDown);
+    };
+  }, []);
 
   const metricDef = METRIC_BY_KEY[activeMetric] || null;
   const { minVal, maxVal } = useMemo(() => {
@@ -692,25 +716,26 @@ export default function JPMapCanvas({
     if (!overlays.all_railways || !allRailwaysData?.lines) return;
 
     const CAT_META = {
-      shinkansen: { zh: '新幹線', w: 3.2 },
-      jr: { zh: 'JR在來線', w: 2.2 },
-      metro: { zh: '地鐵 / 地下鐵', w: 2.5 },
-      private: { zh: '私鐵', w: 2.0 },
-      third_sector: { zh: '第三部門鐵道', w: 2.0 },
-      tram_mono: { zh: '路面 / 單軌 / 纜車', w: 1.8 },
+      shinkansen: { zh: '新幹線', w: 2.8 },
+      jr: { zh: 'JR在來線', w: 2.0 },
+      metro: { zh: '地鐵 / 地下鐵', w: 2.2 },
+      private: { zh: '私鐵', w: 1.8 },
+      third_sector: { zh: '第三部門鐵道', w: 1.7 },
+      tram_mono: { zh: '路面 / 單軌 / 纜車', w: 1.5 },
     };
     const activeCats = new Set(selectedRailCats || ['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'tram_mono']);
 
     allRailwaysData.lines.forEach((line) => {
       if (!activeCats.has(line.c) || !line.s?.length) return;
-      const meta = CAT_META[line.c] || { zh: line.c, w: 2.0 };
+      if (overlays.shinkansen && line.c === 'shinkansen') return;
+      const meta = CAT_META[line.c] || { zh: line.c, w: 1.8 };
       const baseW = meta.w;
       const col = line.col || '#15803d';
       const pl = L.polyline(line.s, {
         pane: 'allRailPane',
         color: col,
         weight: baseW,
-        opacity: 0.88,
+        opacity: 0.86,
         smoothFactor: 0.35,
         lineCap: 'round',
         lineJoin: 'round',
@@ -720,7 +745,7 @@ export default function JPMapCanvas({
         pl.bringToFront();
       });
       pl.on('mouseout', () => {
-        pl.setStyle({ weight: baseW, opacity: 0.88 });
+        pl.setStyle({ weight: baseW, opacity: 0.86 });
       });
       pl.bindTooltip(`🚆 ${line.n} (${line.o})`, { sticky: true });
       pl.bindPopup(
@@ -751,7 +776,7 @@ export default function JPMapCanvas({
       });
       pl.addTo(grp);
     });
-  }, [overlays.all_railways, allRailwaysData, selectedRailCats, isZh, onSelectPoi]);
+  }, [overlays.all_railways, overlays.shinkansen, allRailwaysData, selectedRailCats, isZh, onSelectPoi]);
 
   // 5d. All Japanese Rail Stations (OSM Exact Coords, Zoom & Bounds Diff-Updated — Never Kills Open Popup)
   useEffect(() => {
@@ -1388,11 +1413,21 @@ export default function JPMapCanvas({
     mapRef.current?.flyTo([36.4, 137.8], 5.5, { duration: 0.7 });
   };
 
+  const currentBasemapObj =
+    BASEMAP_QUICK_OPTIONS.find((b) => b.id === basemap) || BASEMAP_QUICK_OPTIONS[0];
+  const showLegendCard =
+    activeMetric !== 'none' ||
+    Boolean(overlays.rain_radar) ||
+    Boolean(overlays.himawari) ||
+    Boolean(overlays.hazard_flood) ||
+    Boolean(overlays.hazard_tsunami) ||
+    Boolean(overlays.hazard_landslide);
+
   return (
     <div className="map-stage" style={{ cursor: measureMode ? 'crosshair' : undefined }}>
       <div ref={mapElRef} style={{ width: '100%', height: '100%' }} />
 
-      {/* Top-Left Floating Toolbar: mobile keeps 定位 / 車程 / 全日本; extras use .desktop-only-tool */}
+      {/* Top-Left Floating Map Utility Toolbar */}
       <div className="map-toolbar-top">
         <button type="button" className="btn btn-sm hud-card" onClick={onLocateMe} title={isZh ? '定位 / 模擬日本位置' : 'Locate Me'}>
           <Crosshair size={14} color="#2563eb" />
@@ -1407,48 +1442,6 @@ export default function JPMapCanvas({
         <button type="button" className="btn btn-sm hud-card" onClick={handleResetJapan} title={isZh ? '縮放至全日本視角' : 'Reset Japan View'}>
           <Maximize2 size={14} color="#0f172a" />
           <span>{isZh ? '全日本' : 'Japan'}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`btn btn-sm hud-card desktop-only-tool ${overlays.rain_radar ? 'btn-active' : ''}`}
-          onClick={() => setOverlays((p) => ({ ...p, rain_radar: !p.rain_radar }))}
-        >
-          <CloudRain size={14} color="#0284c7" />
-          <span>{isZh ? '雷達' : 'Radar'}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`btn btn-sm hud-card desktop-only-tool ${overlays.earthquakes ? 'btn-active' : ''}`}
-          onClick={() => setOverlays((p) => ({ ...p, earthquakes: !p.earthquakes }))}
-        >
-          <Activity size={14} color="#dc2626" />
-          <span>{isZh ? '地震' : 'Quake'}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`btn btn-sm hud-card desktop-only-tool ${overlays.shinkansen ? 'btn-active' : ''}`}
-          onClick={() => setOverlays((p) => ({ ...p, shinkansen: !p.shinkansen }))}
-        >
-          <TrainFront size={14} color="#0b5cab" />
-          <span>{isZh ? '新幹線' : 'Rail'}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`btn btn-sm hud-card desktop-only-tool ${overlays.all_railways ? 'btn-active' : ''}`}
-          onClick={() =>
-            setOverlays((p) => {
-              const next = !p.all_railways;
-              return { ...p, all_railways: next, all_rail_stations: next };
-            })
-          }
-          title={isZh ? '顯示全日本 607 條鐵路與 9,048 車站' : 'Show all 607 Japanese railways & 9,048 stations'}
-        >
-          <TrainFront size={14} color="#059669" />
-          <span>{isZh ? '全鐵路' : 'All Rail'}</span>
         </button>
 
         <button
@@ -1491,13 +1484,51 @@ export default function JPMapCanvas({
             ⏳ {isZh ? '載入全日本鐵路圖層…' : 'Loading All Japan Rail…'}
           </div>
         )}
-
-        {tileFallbackActive && (
-          <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.5, color: 'var(--warn-amber)', whiteSpace: 'nowrap' }}>
-            {isZh ? '已自動切換 OSM 備用圖磚' : 'Auto OSM fallback'}
-          </div>
-        )}
       </div>
+
+      {/* Top-Right Compact Basemap Quick-Switcher */}
+      {setBasemap && (
+        <div className="map-basemap-switcher" ref={basemapRef}>
+          <button
+            type="button"
+            id="btn-map-basemap-toggle"
+            className="btn btn-sm hud-card map-basemap-btn"
+            onClick={() => setBasemapMenuOpen((v) => !v)}
+            title={
+              tileFallbackActive
+                ? isZh
+                  ? '底圖切換 (目前自動使用 OSM 備援圖磚)'
+                  : 'Switch Basemap (Auto OSM Fallback Active)'
+                : isZh
+                ? '切換地圖底圖 (地理院 / OSM / 衛星)'
+                : 'Switch Map Basemap'
+            }
+          >
+            <Layers size={13} color="#0b5cab" />
+            <span>{isZh ? currentBasemapObj.zh : currentBasemapObj.en}</span>
+            <ChevronDown size={12} />
+          </button>
+          {basemapMenuOpen && (
+            <div className="hud-card map-basemap-menu" role="menu">
+              {BASEMAP_QUICK_OPTIONS.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`nav-dropdown-item ${basemap === b.id ? 'active' : ''}`}
+                  style={{ fontSize: 11.5, padding: '6px 9px' }}
+                  onClick={() => {
+                    setBasemap(b.id);
+                    setBasemapMenuOpen(false);
+                  }}
+                >
+                  <span>{isZh ? b.zh : b.en}</span>
+                  {basemap === b.id && <span className="nav-dropdown-badge on">ON</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Measure Tool Banner */}
       {measureMode && (
@@ -1546,108 +1577,104 @@ export default function JPMapCanvas({
         </div>
       )}
 
-      {/* Bottom-Left Choropleth Legend & Layer Switcher + Interactive JMA Radar +60m Forecast Slider */}
-      <div
-        className={`hud-card map-legend ${
-          activeMetric === 'none' && !overlays.rain_radar && !overlays.himawari && !overlays.hazard_flood && !overlays.hazard_tsunami && !overlays.hazard_landslide
-            ? 'legend-clean-hidden'
-            : ''
-        }`}
-      >
-        <div className="legend-title" style={{ alignItems: 'center', gap: 6, marginBottom: activeMetric === 'none' ? 0 : 6 }}>
-          {setActiveMetric ? (
-            <select
-              aria-label={isZh ? '選擇顏色圖層' : 'Select Color Layer'}
-              value={activeMetric}
-              onChange={(e) => setActiveMetric(e.target.value)}
-              style={{
-                fontSize: 11,
-                fontWeight: 800,
-                color: '#0f172a',
-                background: '#f8fafc',
-                border: '1px solid var(--border-med)',
-                borderRadius: 6,
-                padding: '2px 5px',
-                maxWidth: 175,
-                cursor: 'pointer',
-              }}
-            >
-              <option value="none">{isZh ? '🚫 無顏色填滿 (清晰地圖)' : '🚫 No Fill (Clean Map)'}</option>
-              {METRICS.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {isZh ? m.label_zh : m.label_en}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span>{activeMetric === 'none' || !metricDef ? (isZh ? '淨空日本底圖' : 'Clean Basemap') : (isZh ? metricDef.label_zh : metricDef.label_en)}</span>
-          )}
-          {metricDef && (
-            <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 10 }}>
-              {isZh ? metricDef.unit_zh : metricDef.unit_en}
-            </span>
-          )}
-        </div>
-
-        {metricDef && (
-          <>
-            <div className="legend-ramp">
-              {metricDef.palette.map((c) => (
-                <span key={c} style={{ background: c }} />
-              ))}
-            </div>
-            <div className="legend-labels num">
-              <span>{metricDef.format(minVal)}</span>
-              <span>{metricDef.format(maxVal)}</span>
-            </div>
-          </>
-        )}
-
-        {overlays.rain_radar && radarFrames.length > 0 && (
-          <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--border-light)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, fontWeight: 700, color: '#0284c7' }}>
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ padding: '2px 5px' }}
-                onClick={() => setRadarPlaying((p) => !p)}
-                title="Play / Pause +60m Radar"
-              >
-                {radarPlaying ? <Pause size={11} /> : <Play size={11} />}
-              </button>
-              <span>🌧️ JMA 雷達 {activeRadar?.label || ''} ({activeRadar?.validtime?.slice(8, 10)}:{activeRadar?.validtime?.slice(10, 12)} UTC)</span>
-            </div>
-            {radarFrames.length > 1 && (
-              <input
-                type="range"
-                min={0}
-                max={radarFrames.length - 1}
-                value={Math.min(radarFrameIdx, radarFrames.length - 1)}
-                onChange={(e) => {
-                  setRadarPlaying(false);
-                  setRadarFrameIdx(Number(e.target.value));
+      {/* Bottom-Left Legend & Radar Controls — hidden completely when no metric/radar/hazard is active */}
+      {showLegendCard && (
+        <div className="hud-card map-legend">
+          <div className="legend-title" style={{ alignItems: 'center', gap: 6, marginBottom: activeMetric === 'none' ? 0 : 6 }}>
+            {setActiveMetric ? (
+              <select
+                aria-label={isZh ? '選擇顏色圖層' : 'Select Color Layer'}
+                value={activeMetric}
+                onChange={(e) => setActiveMetric(e.target.value)}
+                style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: '#0f172a',
+                  background: '#f8fafc',
+                  border: '1px solid var(--border-med)',
+                  borderRadius: 6,
+                  padding: '2px 5px',
+                  maxWidth: 175,
+                  cursor: 'pointer',
                 }}
-                style={{ width: '100%', marginTop: 4 }}
-              />
+              >
+                <option value="none">{isZh ? '🚫 無顏色填滿 (清晰地圖)' : '🚫 No Fill (Clean Map)'}</option>
+                {METRICS.map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {isZh ? m.label_zh : m.label_en}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span>{activeMetric === 'none' || !metricDef ? (isZh ? '淨空日本底圖' : 'Clean Basemap') : (isZh ? metricDef.label_zh : metricDef.label_en)}</span>
+            )}
+            {metricDef && (
+              <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 10 }}>
+                {isZh ? metricDef.unit_zh : metricDef.unit_en}
+              </span>
             )}
           </div>
-        )}
 
-        {overlays.himawari && himawari?.validtime && (
-          <div style={{ marginTop: 4, fontSize: 10.5, color: '#7c3aed', fontWeight: 700 }}>
-            🛰️ 向日葵9號紅外雲圖 ({himawari.validtime.slice(8, 10)}:{himawari.validtime.slice(10, 12)} UTC)
-          </div>
-        )}
+          {metricDef && (
+            <>
+              <div className="legend-ramp">
+                {metricDef.palette.map((c) => (
+                  <span key={c} style={{ background: c }} />
+                ))}
+              </div>
+              <div className="legend-labels num">
+                <span>{metricDef.format(minVal)}</span>
+                <span>{metricDef.format(maxVal)}</span>
+              </div>
+            </>
+          )}
 
-        {(overlays.hazard_flood || overlays.hazard_tsunami || overlays.hazard_landslide) && (
-          <div style={{ marginTop: 4, fontSize: 10.5, color: '#dc2626', fontWeight: 700 }}>
-            ⚠️ 國土地理院官方災防圖：
-            {overlays.hazard_tsunami ? '海嘯 ' : ''}
-            {overlays.hazard_flood ? '洪水 ' : ''}
-            {overlays.hazard_landslide ? '土石流' : ''}
-          </div>
-        )}
-      </div>
+          {overlays.rain_radar && radarFrames.length > 0 && (
+            <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--border-light)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, fontWeight: 700, color: '#0284c7' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ padding: '2px 5px' }}
+                  onClick={() => setRadarPlaying((p) => !p)}
+                  title="Play / Pause +60m Radar"
+                >
+                  {radarPlaying ? <Pause size={11} /> : <Play size={11} />}
+                </button>
+                <span>🌧️ JMA 雷達 {activeRadar?.label || ''} ({activeRadar?.validtime?.slice(8, 10)}:{activeRadar?.validtime?.slice(10, 12)} UTC)</span>
+              </div>
+              {radarFrames.length > 1 && (
+                <input
+                  type="range"
+                  min={0}
+                  max={radarFrames.length - 1}
+                  value={Math.min(radarFrameIdx, radarFrames.length - 1)}
+                  onChange={(e) => {
+                    setRadarPlaying(false);
+                    setRadarFrameIdx(Number(e.target.value));
+                  }}
+                  style={{ width: '100%', marginTop: 4 }}
+                />
+              )}
+            </div>
+          )}
+
+          {overlays.himawari && himawari?.validtime && (
+            <div style={{ marginTop: 4, fontSize: 10.5, color: '#7c3aed', fontWeight: 700 }}>
+              🛰️ 向日葵9號紅外雲圖 ({himawari.validtime.slice(8, 10)}:{himawari.validtime.slice(10, 12)} UTC)
+            </div>
+          )}
+
+          {(overlays.hazard_flood || overlays.hazard_tsunami || overlays.hazard_landslide) && (
+            <div style={{ marginTop: 4, fontSize: 10.5, color: '#dc2626', fontWeight: 700 }}>
+              ⚠️ 國土地理院官方災防圖：
+              {overlays.hazard_tsunami ? '海嘯 ' : ''}
+              {overlays.hazard_flood ? '洪水 ' : ''}
+              {overlays.hazard_landslide ? '土石流' : ''}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
