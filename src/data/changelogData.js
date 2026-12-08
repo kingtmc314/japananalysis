@@ -1,9 +1,27 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.3.1';
+export const APP_VERSION = 'v2.3.2';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.3.2',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.3.2 — 鐵路共同轉乘總覽看板（全線一次顯示＋官方代表色）',
+    titleEn: 'JP InfoMap Pro v2.3.2 — Joint Multi-Railway Transfer Timetable Board with Official Line Colors',
+    items: [
+      {
+        type: 'feat',
+        zh: '【共同轉乘全線總覽看板（依時間／按路線分組）】開啟任何交會樞紐車站（例如 東京、新宿、渋谷、高崎、京都、名古屋、博多）時，預設於「🔀 全線總覽」一次合併顯示新幹線、JR 在來線、地鐵、私鐵與輕軌所有班次，自由切換「⏱ 依時間總覽」或「🚆 按路線分組」。',
+        en: 'Transfer hubs automatically unite Shinkansen, JR, metro, private, and LRT lines in a single "All Lines" board with both chronological ("By Time") and "By Line" grouped views.',
+      },
+      {
+        type: 'feat',
+        zh: '【路線・方向・車次・時間・番線＋官方鐵路配色】每班列車統一顯示路線專屬色條與徽章（山手線綠 #80c241、東海道新幹線藍 #0066cc、銀座線橘 #ff9500、總武線黃 #ffd400 等搭配 WCAG 高對比文字）、行駛方向與終點、列車番號／車次（とき309号 / 1011G / A1011）、發車時刻與月台番線；任一檢視模式皆可點擊展開詳細停靠站與地圖顯示路線。',
+        en: 'Every departure displays official railway colors with WCAG-contrast labels, direction & destination, train/run numbers, departure time & countdown, and track platform—all clickable to inspect full stop timelines and highlight on the map.',
+      },
+    ],
+  },
   {
     version: 'v2.3.1',
     date: '2026-12-08',

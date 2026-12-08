@@ -287,7 +287,9 @@ export default function App() {
       overlays.urban_rail ||
       overlays.limited_express ||
       showRouteSearchDrawer ||
-      Boolean(activeTrailOverlay?.lineName)
+      Boolean(activeTrailOverlay?.lineName) ||
+      Boolean(selectedStationId && poiExpanded) ||
+      Boolean(selectedPoi?.category === 'all_rail_stations' && poiExpanded)
     ) {
       ensureAllRailLoaded();
     }
@@ -298,6 +300,9 @@ export default function App() {
     overlays.limited_express,
     showRouteSearchDrawer,
     activeTrailOverlay,
+    selectedStationId,
+    selectedPoi,
+    poiExpanded,
     ensureAllRailLoaded,
   ]);
 
@@ -442,6 +447,29 @@ export default function App() {
       setFlyTarget({ lat: stObj.lat, lng: stObj.lng, zoom: 13, ts: Date.now() });
     }
   }, [ensureAllRailLoaded]);
+
+  const handleFocusRailLine = useCallback(
+    (line) => {
+      if (!line) return;
+      ensureAllRailLoaded();
+      setActiveTrailOverlay({ segments: line.s, color: line.col, lineName: line.n, lineObj: line });
+      const bb = line.bb;
+      const lat = bb ? (bb[0] + bb[2]) / 2 : 35.68;
+      const lng = bb ? (bb[1] + bb[3]) / 2 : 139.77;
+      handleSelectPoi(
+        {
+          ...line,
+          zh: line.n,
+          en: `${line.n} (${line.o})`,
+          category: 'all_railways',
+          lat,
+          lng,
+        },
+        true
+      );
+    },
+    [ensureAllRailLoaded, handleSelectPoi]
+  );
 
   const handleExpandPoi = useCallback(() => {
     setPoiExpanded(true);
@@ -806,24 +834,8 @@ export default function App() {
               cityLive={cityLive}
               allRailwaysData={allRailwaysData}
               allStationsData={allStationsData}
-              onFocusRailLine={(line) => {
-                ensureAllRailLoaded();
-                setActiveTrailOverlay({ segments: line.s, color: line.col, lineName: line.n, lineObj: line });
-                const bb = line.bb;
-                const lat = bb ? (bb[0] + bb[2]) / 2 : 35.68;
-                const lng = bb ? (bb[1] + bb[3]) / 2 : 139.77;
-                handleSelectPoi(
-                  {
-                    ...line,
-                    zh: line.n,
-                    en: `${line.n} (${line.o})`,
-                    category: 'all_railways',
-                    lat,
-                    lng,
-                  },
-                  true
-                );
-              }}
+              loadingAllRail={loadingAllRail}
+              onFocusRailLine={handleFocusRailLine}
               onSelectRailStation={handleSelectRailStation}
               onSelectShinkansenStation={(id) => {
                 setOverlays((p) => ({ ...p, shinkansen: true }));
@@ -848,11 +860,16 @@ export default function App() {
               lang={lang}
               stationId={selectedStationId}
               cityLive={cityLive}
+              allRailwaysData={allRailwaysData}
+              allStationsData={allStationsData}
+              loadingAllRail={loadingAllRail}
               onSelectStation={(id) => {
                 setSelectedStationId(id);
                 const st = SHINKANSEN_STATIONS[id];
                 if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
               }}
+              onSelectRailStation={handleSelectRailStation}
+              onFocusRailLine={handleFocusRailLine}
               onStartJourneyFromStation={(st) => {
                 closeAllDrawers();
                 setJourneyInitOrigin({ id: `st_${st.id}` });

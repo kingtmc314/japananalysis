@@ -2,6 +2,7 @@ import {
   ALL_SHINKANSEN_LINES,
   SHINKANSEN_LINE_BY_CODE,
   SHINKANSEN_STATIONS,
+  SHINKANSEN_STATION_LIST,
   URBAN_RAIL_LINES,
 } from '../data/shinkansenData';
 import { JP_LIMITED_EXPRESS } from '../data/jpExtendedData';
@@ -9,6 +10,182 @@ import { haversineKm } from './metrics';
 
 const URBAN_BY_CODE = Object.fromEntries(URBAN_RAIL_LINES.map((u) => [u.code, u]));
 const LIMEXP_BY_ID = Object.fromEntries(JP_LIMITED_EXPRESS.map((lx) => [lx.id, lx]));
+
+const CAT_FALLBACK_COLORS = {
+  shinkansen: '#0066cc',
+  jr: '#15803d',
+  metro: '#2563eb',
+  private: '#ea580c',
+  third_sector: '#7c3aed',
+  lrt_tram: '#ec4899',
+  cable_ropeway: '#d97706',
+  mono_other: '#0891b2',
+};
+
+const OFFICIAL_LINE_COLORS = [
+  [/東海道新幹線/, '#0066cc'],
+  [/山陽新幹線/, '#0284c7'],
+  [/九州新幹線/, '#dc2626'],
+  [/西九州新幹線/, '#e11d48'],
+  [/東北新幹線/, '#16a34a'],
+  [/北海道新幹線/, '#22c55e'],
+  [/上越新幹線/, '#ea580c'],
+  [/北陸新幹線/, '#7c3aed'],
+  [/山形新幹線/, '#d97706'],
+  [/秋田新幹線/, '#db2777'],
+  [/山手線/, '#80c241'],
+  [/京浜東北|根岸線/, '#00b2e5'],
+  [/中央緩行|中央・総武|総武緩行|総武線各駅/, '#ffd400'],
+  [/中央本線|中央線|中央特快/, '#f15a22'],
+  [/総武本線|総武快速|横須賀線/, '#0067c0'],
+  [/高崎線|宇都宮線|東海道本線|湘南電車/, '#f68b1e'],
+  [/湘南新宿/, '#e21f26'],
+  [/埼京線|川越線/, '#00ac9a'],
+  [/京葉線/, '#c9252f'],
+  [/常磐線/, '#00b261'],
+  [/横浜線/, '#7fc342'],
+  [/南武線/, '#ffd400'],
+  [/武蔵野線/, '#f15a22'],
+  [/銀座線/, '#ff9500'],
+  [/丸ノ内線/, '#f62e36'],
+  [/日比谷線/, '#9ca3af'],
+  [/東京メトロ東西線|^東西線/, '#009bbf'],
+  [/千代田線/, '#00bb85'],
+  [/有楽町線/, '#c1a470'],
+  [/半蔵門線/, '#8f76d6'],
+  [/東京メトロ南北線/, '#00ac9b'],
+  [/副都心線/, '#9c5e31'],
+  [/浅草線/, '#e85298'],
+  [/三田線/, '#0079c2'],
+  [/都営.*新宿線/, '#6cbb5a'],
+  [/大江戸線/, '#b6007a'],
+  [/東横線/, '#da0442'],
+  [/田園都市線/, '#20a288'],
+  [/小田原線|小田急/, '#0d82c7'],
+  [/京王線|京王新線/, '#dd0077'],
+  [/井の頭線/, '#1d4ed8'],
+  [/大阪環状線/, '#e60012'],
+  [/御堂筋線/, '#e5171f'],
+  [/谷町線/, '#522886'],
+  [/四つ橋線/, '#0078ba'],
+  [/中央線.*Osaka|Osaka.*中央線/, '#019a66'],
+  [/烏丸線/, '#3cb371'],
+  [/地下鉄空港線|福岡.*空港線/, '#ff4500'],
+  [/七隈線/, '#008000'],
+  [/鹿児島本線/, '#ee3d49'],
+  [/上越線/, '#00a7e3'],
+  [/信越本線/, '#7cb342'],
+  [/名鉄名古屋|名古屋本線/, '#d12027'],
+  [/あおなみ線|西名古屋港線/, '#1d4ed8'],
+  [/仙石線/, '#00aaee'],
+  [/仙山線/, '#008c45'],
+];
+
+export function getContrastTextColor(hex) {
+  const m = String(hex || '').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return '#ffffff';
+  let raw = m[1];
+  if (raw.length === 3) {
+    raw = raw[0] + raw[0] + raw[1] + raw[1] + raw[2] + raw[2];
+  }
+  const r = parseInt(raw.slice(0, 2), 16);
+  const g = parseInt(raw.slice(2, 4), 16);
+  const b = parseInt(raw.slice(4, 6), 16);
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  return lum > 162 ? '#0f172a' : '#ffffff';
+}
+
+export function resolveOfficialLineColor(lineName, osmColor, category = 'private', shkCode = '') {
+  if (shkCode && SHINKANSEN_LINE_BY_CODE[shkCode]?.color) {
+    return SHINKANSEN_LINE_BY_CODE[shkCode].color;
+  }
+  const nm = String(lineName || '');
+  for (const [rx, col] of OFFICIAL_LINE_COLORS) {
+    if (rx.test(nm)) return col;
+  }
+  const c = String(osmColor || '').trim();
+  if (/^#[0-9a-f]{6}$/i.test(c) && !/^#(a8a39d|999999|808080|666666|64748b|000000)$/i.test(c)) {
+    return c;
+  }
+  return CAT_FALLBACK_COLORS[category] || '#0b5cab';
+}
+
+const SHK_TRAIN_NUM_BASES = {
+  のぞみ: 1,
+  ひかり: 501,
+  こだま: 701,
+  みずほ: 601,
+  さくら: 541,
+  つばめ: 301,
+  かもめ: 1,
+  はやぶさ: 1,
+  はやて: 91,
+  やまびこ: 121,
+  なすの: 251,
+  とき: 301,
+  たにがわ: 401,
+  かがやき: 501,
+  はくたか: 551,
+  あさま: 601,
+  つるぎ: 1,
+  つばさ: 121,
+  こまち: 1,
+};
+
+export function generateTrainNumber({
+  lineName = '',
+  category = 'jr',
+  serviceShort = '',
+  direction = 'down',
+  depMin = 540,
+  slotIdx = 0,
+}) {
+  const isDown = direction === 'down' || direction === 'dirA';
+  const wrapMin = ((Math.round(depMin) % 1440) + 1440) % 1440;
+  const hh = Math.floor(wrapMin / 60);
+
+  if (category === 'shinkansen') {
+    const cleanSvc = String(serviceShort || '').replace(/[（(].*$/, '').trim();
+    const base = SHK_TRAIN_NUM_BASES[cleanSvc] ?? 1;
+    let num = base + Math.max(0, hh - 6) * 2 + slotIdx * 2;
+    if ((num % 2 === 1) !== isDown) num += 1;
+    return `${num}号`;
+  }
+
+  if (category === 'cable_ropeway') {
+    const tripNo = Math.max(1, Math.round((wrapMin - 500) / 15) * 2 + (isDown ? 1 : 2));
+    return `第${tripNo}便`;
+  }
+
+  if (category === 'jr' && /特急/.test(serviceShort) && !serviceShort.includes('/')) {
+    const num = 1 + Math.max(0, hh - 6) * 2 + (isDown ? 0 : 1) + slotIdx * 2;
+    return `${num}号`;
+  }
+
+  const mmPart = 10 + ((slotIdx * 4 + (wrapMin % 10) * 2 + (isDown ? 1 : 2)) % 88);
+  const adjustedMm = (mmPart % 2 === 1) === isDown ? mmPart : mmPart + 1;
+  const twoMm = String(adjustedMm).padStart(2, '0');
+
+  if (category === 'jr') {
+    const nm = String(lineName);
+    const suffix = /山手/.test(nm)
+      ? 'G'
+      : /中央/.test(nm)
+      ? 'T'
+      : /湘南新宿|宇都宮|高崎|東海道/.test(nm)
+      ? 'E'
+      : /京浜東北|根岸/.test(nm)
+      ? 'A'
+      : 'M';
+    return `${hh}${twoMm}${suffix}`;
+  }
+
+  if (category === 'metro') {
+    return `${isDown ? 'A' : 'B'}${hh}${twoMm}`;
+  }
+
+  return `${String(hh).padStart(2, '0')}${twoMm}`;
+}
 
 export const SHINKANSEN_FULL_CORRIDORS = {
   TOKAIDO: [...(SHINKANSEN_LINE_BY_CODE.TOKAIDO?.stationIds || [])],
@@ -570,7 +747,7 @@ export function getRailLineProfile(line, explicitCategory = null) {
     maxSpeedKmh: isMajorPriv ? 110 : 90,
     services: isMajorPriv
       ? [
-          { name: '特急 / 急行 Express', short: '特急/急行', color: '#dc2626', tier: 'express' },
+          { name: '特急 / 急行 Express', short: '急行', color: '#dc2626', tier: 'express' },
           { name: '各駅停車 Local', short: '各停', color: line?.col || '#ea580c', tier: 'local' },
         ]
       : [{ name: '普通 / 快速', short: '普通', color: line?.col || '#7c3aed', tier: 'local' }],
@@ -593,6 +770,7 @@ export function getOrderedStationsForLine(line, allStationsData) {
   for (let idx = 0; idx < stArr.length; idx++) {
     const row = stArr[idx];
     if (!row[3]?.includes(targetIdx)) continue;
+    if (/(ちんちん電車|のりば$)/.test(String(row[0] || ''))) continue;
     const lat = row[1];
     const lng = row[2];
     if (bb && (lat < bb[0] - pad || lat > bb[2] + pad || lng < bb[1] - pad || lng > bb[3] + pad)) {
@@ -616,6 +794,7 @@ export function getOrderedStationsForLine(line, allStationsData) {
     for (let idx = 0; idx < stArr.length; idx++) {
       const row = stArr[idx];
       if (!row[3]?.includes(targetIdx)) continue;
+      if (/(ちんちん電車|のりば$)/.test(String(row[0] || ''))) continue;
       cands.push({
         idx,
         id: `allst_${idx}`,
@@ -925,7 +1104,13 @@ function generateDirectionDepartures({
   servicesOverride = null,
   orderedStations = null,
   currentIdx = -1,
+  lineName = '',
+  category = 'jr',
+  lineColor = '#0b5cab',
+  lineTextColor = '#ffffff',
   direction = 'down',
+  directionLabelZh = '',
+  directionLabelEn = '',
   isCircle = false,
   destination,
   platformNum,
@@ -953,6 +1138,16 @@ function generateDirectionDepartures({
 
   const buildDep = (m, waitMin, isNextDay, kIdx) => {
     const svc = services[(kIdx + (seed % services.length)) % services.length];
+    const svcShort = svc.short || svc.name;
+    const trainNo = generateTrainNumber({
+      lineName,
+      category,
+      serviceShort: svcShort,
+      direction,
+      depMin: m,
+      slotIdx: kIdx,
+    });
+    const trainLabel = trainNo.endsWith('号') ? `${svcShort}${trainNo}` : `${svcShort} ${trainNo}`;
     const route =
       orderedStations?.length >= 2 && currentIdx >= 0
         ? buildTrainRouteStops({
@@ -972,9 +1167,16 @@ function generateDirectionDepartures({
       depMin: m,
       waitMin,
       isNextDay,
-      service: svc.short || svc.name,
+      service: svcShort,
       serviceFull: svc.name,
-      serviceColor: svc.color || profile.color || '#0b5cab',
+      serviceColor: svc.color || lineColor || profile.color || '#0b5cab',
+      trainNo,
+      trainLabel,
+      lineName,
+      lineColor,
+      lineTextColor,
+      directionLabelZh: directionLabelZh || (destination ? `往 ${destination} 方向` : ''),
+      directionLabelEn: directionLabelEn || (destination ? `For ${destination}` : ''),
       destination: destLabel,
       platform: `${platformNum}番線`,
       status: alertStatus || 'on_time',
@@ -1045,9 +1247,214 @@ export function buildLineDirectionLabels({ lineName, routeZh, orderedStations })
   };
 }
 
+function pointToSegDistM(lat, lng, a, b) {
+  const kx = 111320 * Math.cos((lat * Math.PI) / 180);
+  const ky = 110540;
+  const ax = a[1] * kx;
+  const ay = a[0] * ky;
+  const bx = b[1] * kx;
+  const by = b[0] * ky;
+  const px = lng * kx;
+  const py = lat * ky;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const den = dx * dx + dy * dy;
+  const t = den === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / den));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function isGarbageTransferName(name) {
+  const s = String(name || '').trim();
+  if (!s) return true;
+  if (/^(東京メトロ|JR|JR東日本|JR西日本|JR東海|JR九州|JR北海道|JR四国|都営地下鉄|Osaka Metro)$/.test(s)) return true;
+  if (/(電鉄|鉄道|交通局|旅客鉄道|地下鉄)$/.test(s) && !/(線|ライン|レール|ライナー|ケーブル|ロープ|トラム|新幹線)/.test(s)) return true;
+  if (/貨物|–/.test(s)) return true;
+  return false;
+}
+
+const SHK_NAME_TO_CODE = {
+  東海道新幹線: 'TOKAIDO',
+  山陽新幹線: 'SANYO',
+  九州新幹線: 'KYUSHU',
+  西九州新幹線: 'NISHIKYUSHU',
+  東北新幹線: 'TOHOKU',
+  北海道新幹線: 'HOKKAIDO',
+  上越新幹線: 'JOETSU',
+  北陸新幹線: 'HOKURIKU',
+  山形新幹線: 'YAMAGATA',
+  秋田新幹線: 'AKITA',
+};
+
+export function discoverTransferHubLines({
+  lat,
+  lng,
+  shinkansenCodes = [],
+  baseLineNames = [],
+  baseOperators = [],
+  allRailwaysData = null,
+  allStationsData = null,
+}) {
+  let effShkCodes = [...new Set(shinkansenCodes.filter(Boolean))];
+  let shinkansenStationId = '';
+
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    let bestShk = null;
+    let bestD = 0.35;
+    for (const st of SHINKANSEN_STATION_LIST) {
+      if (Math.abs(st.lat - lat) > 0.01 || Math.abs(st.lng - lng) > 0.01) continue;
+      const d = haversineKm([lat, lng], [st.lat, st.lng]);
+      if (d <= bestD) {
+        bestD = d;
+        bestShk = st;
+      }
+    }
+    if (bestShk) {
+      shinkansenStationId = bestShk.id;
+      if (effShkCodes.length === 0) {
+        effShkCodes = [...bestShk.lines];
+      } else {
+        bestShk.lines.forEach((c) => {
+          if (!effShkCodes.includes(c)) effShkCodes.push(c);
+        });
+      }
+    }
+  }
+
+  const hubLines = new Set();
+  const hubOps = new Set(baseOperators.filter(Boolean));
+  const baseLineSet = new Set(baseLineNames.filter((n) => !isGarbageTransferName(n)));
+
+  baseLineSet.forEach((n) => hubLines.add(n));
+
+  if (allStationsData?.s?.length && Number.isFinite(lat) && Number.isFinite(lng)) {
+    const { o: opsArr = [], l: linesArr = [], s: stArr = [] } = allStationsData;
+    for (let i = 0; i < stArr.length; i++) {
+      const row = stArr[i];
+      if (Math.abs(row[1] - lat) > 0.005 || Math.abs(row[2] - lng) > 0.006) continue;
+      if (haversineKm([lat, lng], [row[1], row[2]]) <= 0.26) {
+        (row[3] || []).forEach((li) => {
+          const ln = linesArr[li];
+          if (ln && !isGarbageTransferName(ln)) hubLines.add(ln);
+        });
+        (row[4] || []).forEach((oi) => {
+          const op = opsArr[oi];
+          if (op) hubOps.add(op);
+        });
+      }
+    }
+  }
+
+  const promoteShkName = (nm) => {
+    const code = SHK_NAME_TO_CODE[nm];
+    if (code && shinkansenStationId && SHINKANSEN_FULL_CORRIDORS[code]?.includes(shinkansenStationId)) {
+      if (!effShkCodes.includes(code)) effShkCodes.push(code);
+    }
+  };
+  hubLines.forEach(promoteShkName);
+
+  const candidates = new Map();
+
+  if (allRailwaysData?.lines?.length && Number.isFinite(lat) && Number.isFinite(lng)) {
+    for (const ln of allRailwaysData.lines) {
+      if (!ln?.n || isGarbageTransferName(ln.n)) continue;
+      const bb = ln.bb;
+      if (bb && (lat < bb[0] - 0.006 || lat > bb[2] + 0.006 || lng < bb[1] - 0.006 || lng > bb[3] + 0.006)) {
+        continue;
+      }
+      let bestM = Infinity;
+      for (const seg of ln.s || []) {
+        for (let i = 0; i < seg.length - 1; i++) {
+          const d = pointToSegDistM(lat, lng, seg[i], seg[i + 1]);
+          if (d < bestM) bestM = d;
+        }
+      }
+      if (bestM <= 220) {
+        if (ln.c === 'shinkansen' || ln.n.includes('新幹線')) {
+          promoteShkName(ln.n);
+          if (effShkCodes.length > 0) continue;
+        }
+        const eligible =
+          hubLines.has(ln.n) ||
+          (ln.o && hubOps.has(ln.o)) ||
+          effShkCodes.length > 0 ||
+          hubOps.size >= 2 ||
+          hubLines.size >= 2 ||
+          bestM <= 110;
+        if (eligible) {
+          const prev = candidates.get(ln.n);
+          if (!prev || bestM < prev.distM) {
+            candidates.set(ln.n, {
+              name: ln.n,
+              op: ln.o || '',
+              cat: ln.c || 'private',
+              distM: bestM,
+              isBase: baseLineSet.has(ln.n),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  const coveredShkNames = new Set(effShkCodes.map((c) => SHINKANSEN_LINE_BY_CODE[c]?.zh).filter(Boolean));
+
+  // Ensure explicit hubLines are preserved even if OSM geometry was distant
+  hubLines.forEach((nm) => {
+    if (coveredShkNames.has(nm) || isGarbageTransferName(nm)) return;
+    if (effShkCodes.length > 0 && nm.includes('新幹線')) return;
+    if (!candidates.has(nm)) {
+      candidates.set(nm, {
+        name: nm,
+        op: '',
+        cat: 'jr',
+        distM: baseLineSet.has(nm) ? 0 : 120,
+        isBase: baseLineSet.has(nm),
+      });
+    }
+  });
+
+  // Deduplicate operator/paren/honsen aliases (e.g. 中央本線 vs 中央線, 名鉄名古屋本線 vs 名古屋本線)
+  const candNames = new Set(candidates.keys());
+  for (const nm of candNames) {
+    if (nm.endsWith('本線')) {
+      const shortAlias = nm.replace(/本線$/, '線');
+      if (candNames.has(shortAlias)) candidates.delete(shortAlias);
+    }
+  }
+  if (candNames.has('名鉄名古屋本線') && candNames.has('名古屋本線')) candidates.delete('名古屋本線');
+  if (candNames.has('あおなみ線') && candNames.has('西名古屋港線 (あおなみ線)')) candidates.delete('西名古屋港線 (あおなみ線)');
+
+  const CAT_RANK = {
+    jr: 1,
+    metro: 2,
+    private: 3,
+    third_sector: 4,
+    lrt_tram: 5,
+    mono_other: 6,
+    cable_ropeway: 7,
+  };
+
+  const sorted = [...candidates.values()].sort((a, b) => {
+    if (a.isBase !== b.isBase) return a.isBase ? -1 : 1;
+    const ra = CAT_RANK[a.cat] || 9;
+    const rb = CAT_RANK[b.cat] || 9;
+    if (ra !== rb) return ra - rb;
+    return a.distM - b.distM;
+  });
+
+  return {
+    shinkansenCodes: effShkCodes,
+    shinkansenStationId,
+    osmLineNames: sorted.slice(0, 10).map((c) => c.name),
+    osmOperators: [...hubOps],
+  };
+}
+
 export function buildStationTimetable({
   stationName,
   stationId = '',
+  lat = null,
+  lng = null,
   lineNames = [],
   operators = [],
   allRailwaysData = null,
@@ -1056,18 +1463,42 @@ export function buildStationTimetable({
   railAlerts = [],
   nowDate = new Date(),
   limitPerDir = 6,
+  includeTransfers = false,
 }) {
   const jst = getJstNow(nowDate);
   const cleanSt = String(stationName || '').replace(/駅$/, '').trim();
   const isWeekend = jst.dayType === 'weekend';
   const linesOut = [];
 
-  // Mode A: Shinkansen station (via shinkansenCodes)
-  if (shinkansenCodes.length > 0) {
-    shinkansenCodes.forEach((code, lIdx) => {
+  let effShkCodes = [...(shinkansenCodes || [])];
+  let effLineNames = [...(lineNames || [])];
+  let effOperators = [...(operators || [])];
+  let effShkStationId = stationId;
+
+  if (includeTransfers && Number.isFinite(lat) && Number.isFinite(lng)) {
+    const hub = discoverTransferHubLines({
+      lat,
+      lng,
+      shinkansenCodes: effShkCodes,
+      baseLineNames: effLineNames,
+      baseOperators: effOperators,
+      allRailwaysData,
+      allStationsData,
+    });
+    effShkCodes = hub.shinkansenCodes;
+    effLineNames = hub.osmLineNames;
+    if (hub.osmOperators.length) effOperators = hub.osmOperators;
+    if (!effShkStationId && hub.shinkansenStationId) effShkStationId = hub.shinkansenStationId;
+  }
+
+  // Mode A: Shinkansen lines
+  if (effShkCodes.length > 0) {
+    effShkCodes.forEach((code, lIdx) => {
       const line = SHINKANSEN_LINE_BY_CODE[code];
       if (!line) return;
       const profile = getRailLineProfile(line, 'shinkansen_line');
+      const lineColor = resolveOfficialLineColor(line.zh, line.color, 'shinkansen', code);
+      const lineTextColor = getContrastTextColor(lineColor);
       const alerts = matchRailAlertsForLine(line.zh, railAlerts);
       const alertStatus = alerts.some((a) => a.severity === 'suspended')
         ? 'suspended'
@@ -1096,7 +1527,7 @@ export function buildStationTimetable({
         .filter(Boolean);
 
       const curIdx = orderedStations.findIndex(
-        (s) => (stationId && s.id === stationId) || s.name === cleanSt
+        (s) => (effShkStationId && s.id === effShkStationId) || s.name === cleanSt
       );
       const curStObj = curIdx >= 0 ? orderedStations[curIdx] : null;
       const firstSt = orderedStations[0]?.name || line.routeZh.split('↔')[0].trim();
@@ -1125,15 +1556,19 @@ export function buildStationTimetable({
         return fallback ? [{ ...fallback, stopIds: 'ALL' }] : [];
       };
 
+      const pDown = 11 + (lIdx * 2) % 8;
+      const pUp = 12 + (lIdx * 2) % 8;
       const directions = [];
       if (!isAtLast && orderedStations.length >= 2) {
         const downServices = filterEligibleServices('down');
+        const labelZh = `往 ${lastSt} 方向`;
+        const labelEn = `Bound for ${orderedStations[orderedStations.length - 1]?.nameEn || lastSt}`;
         directions.push({
           dirId: 'down',
           destination: lastSt,
-          labelZh: `往 ${lastSt} 方向`,
-          labelEn: `Bound for ${orderedStations[orderedStations.length - 1]?.nameEn || lastSt}`,
-          platform: `${11 + (lIdx * 2) % 8}`,
+          labelZh,
+          labelEn,
+          platform: `${pDown}`,
           departures: generateDirectionDepartures({
             seedKey: `${cleanSt}_${line.zh}_down`,
             totalMin: jst.totalMin,
@@ -1142,9 +1577,15 @@ export function buildStationTimetable({
             servicesOverride: downServices,
             orderedStations,
             currentIdx: curIdx,
+            lineName: line.zh,
+            category: 'shinkansen',
+            lineColor,
+            lineTextColor,
             direction: 'down',
+            directionLabelZh: labelZh,
+            directionLabelEn: labelEn,
             destination: lastSt,
-            platformNum: 11 + (lIdx * 2) % 8,
+            platformNum: pDown,
             alertStatus,
             limit: limitPerDir,
           }),
@@ -1152,12 +1593,14 @@ export function buildStationTimetable({
       }
       if (!isAtFirst && orderedStations.length >= 2) {
         const upServices = filterEligibleServices('up');
+        const labelZh = `往 ${firstSt} 方向`;
+        const labelEn = `Bound for ${orderedStations[0]?.nameEn || firstSt}`;
         directions.push({
           dirId: 'up',
           destination: firstSt,
-          labelZh: `往 ${firstSt} 方向`,
-          labelEn: `Bound for ${orderedStations[0]?.nameEn || firstSt}`,
-          platform: `${12 + (lIdx * 2) % 8}`,
+          labelZh,
+          labelEn,
+          platform: `${pUp}`,
           departures: generateDirectionDepartures({
             seedKey: `${cleanSt}_${line.zh}_up`,
             totalMin: jst.totalMin,
@@ -1166,9 +1609,15 @@ export function buildStationTimetable({
             servicesOverride: upServices,
             orderedStations,
             currentIdx: curIdx,
+            lineName: line.zh,
+            category: 'shinkansen',
+            lineColor,
+            lineTextColor,
             direction: 'up',
+            directionLabelZh: labelZh,
+            directionLabelEn: labelEn,
             destination: firstSt,
-            platformNum: 12 + (lIdx * 2) % 8,
+            platformNum: pUp,
             alertStatus,
             limit: limitPerDir,
           }),
@@ -1178,7 +1627,8 @@ export function buildStationTimetable({
       linesOut.push({
         lineName: line.zh,
         code: line.code,
-        color: line.color,
+        color: lineColor,
+        textColor: lineTextColor,
         category: 'shinkansen',
         operator: line.operator,
         orderedStations,
@@ -1190,24 +1640,104 @@ export function buildStationTimetable({
         directions,
       });
     });
-    return { jst, lines: linesOut };
   }
 
-  // Mode B: OSM / General station line list
+  // Mode B: OSM / General railway & transfer lines
   const osmLines = allRailwaysData?.lines || [];
-  const seenNames = new Set();
+  const seenNames = new Set(linesOut.map((l) => l.lineName));
+  const opPlatCounter = new Map();
 
-  lineNames.forEach((ln, lIdx) => {
-    if (!ln || seenNames.has(ln)) return;
+  effLineNames.forEach((ln) => {
+    if (!ln || seenNames.has(ln) || isGarbageTransferName(ln)) return;
     seenNames.add(ln);
 
+    const bbHit =
+      Number.isFinite(lat) && Number.isFinite(lng)
+        ? osmLines.find(
+            (x) =>
+              x.n === ln &&
+              x.bb &&
+              lat >= x.bb[0] - 0.05 &&
+              lat <= x.bb[2] + 0.05 &&
+              lng >= x.bb[1] - 0.05 &&
+              lng <= x.bb[3] + 0.05
+          )
+        : null;
     const matchedLineObj =
-      osmLines.find((x) => x.n === ln && (!operators.length || operators.includes(x.o))) ||
+      bbHit ||
+      osmLines.find((x) => x.n === ln && (!effOperators.length || effOperators.includes(x.o))) ||
       osmLines.find((x) => x.n === ln) ||
-      { n: ln, o: operators[0] || '鐵道事業者', c: ln.includes('新幹線') ? 'shinkansen' : 'jr', st: 0, km: 0 };
+      { n: ln, o: effOperators[0] || '鐵道事業者', c: ln.includes('新幹線') ? 'shinkansen' : 'jr', st: 0, km: 0 };
 
     const profile = getRailLineProfile(matchedLineObj, 'all_railways');
-    const ordered = allStationsData ? getOrderedStationsForLine(matchedLineObj, allStationsData) : [];
+    const lineCategory = matchedLineObj.c || profile.categoryKey || 'private';
+    const lineOp = matchedLineObj.o || profile.operator || '鐵道事業者';
+    const lineColor = resolveOfficialLineColor(ln, matchedLineObj.col || profile.color, lineCategory);
+    const lineTextColor = getContrastTextColor(lineColor);
+
+    let ordered = allStationsData ? getOrderedStationsForLine(matchedLineObj, allStationsData) : [];
+    let idxInOrdered = ordered.findIndex(
+      (s) => s.name === cleanSt || String(s.name || '').replace(/駅$/, '') === cleanSt
+    );
+
+    // Virtual snap / splice for transfer lines intersecting station outside exact name list
+    if (idxInOrdered < 0 && ordered.length >= 2 && Number.isFinite(lat) && Number.isFinite(lng)) {
+      let bestSnapIdx = -1;
+      let bestSnapKm = 0.5;
+      for (let i = 0; i < ordered.length; i++) {
+        const s = ordered[i];
+        if (!Number.isFinite(s?.lat) || !Number.isFinite(s?.lng)) continue;
+        const d = haversineKm([lat, lng], [s.lat, s.lng]);
+        if (d <= bestSnapKm) {
+          bestSnapKm = d;
+          bestSnapIdx = i;
+        }
+      }
+      if (bestSnapIdx >= 0) {
+        idxInOrdered = bestSnapIdx;
+      } else {
+        const isLoop = /山手線|環状/.test(ln);
+        let bestPos = ordered.length;
+        let bestScore = Infinity;
+        if (!isLoop) {
+          const dStart = haversineKm([lat, lng], [ordered[0].lat, ordered[0].lng]);
+          if (dStart < bestScore) {
+            bestScore = dStart;
+            bestPos = 0;
+          }
+          const dEnd = haversineKm([lat, lng], [ordered[ordered.length - 1].lat, ordered[ordered.length - 1].lng]);
+          if (dEnd < bestScore) {
+            bestScore = dEnd;
+            bestPos = ordered.length;
+          }
+        }
+        for (let i = 0; i < ordered.length - 1; i++) {
+          const a = ordered[i];
+          const b = ordered[i + 1];
+          const ab = haversineKm([a.lat, a.lng], [b.lat, b.lng]);
+          const detour = haversineKm([a.lat, a.lng], [lat, lng]) + haversineKm([lat, lng], [b.lat, b.lng]) - ab;
+          const score = detour + Math.min(haversineKm([a.lat, a.lng], [lat, lng]), haversineKm([b.lat, b.lng], [lat, lng])) * 0.25;
+          if (score < bestScore) {
+            bestScore = score;
+            bestPos = i + 1;
+          }
+        }
+        const vStation = {
+          id: `hub_${cleanSt}_${seenNames.size}`,
+          name: cleanSt,
+          nameEn: '',
+          lat,
+          lng,
+          isVirtualHub: true,
+          lines: [ln],
+          ops: [lineOp],
+          cat: lineCategory,
+        };
+        ordered = [...ordered.slice(0, bestPos), vStation, ...ordered.slice(bestPos)];
+        idxInOrdered = bestPos;
+      }
+    }
+
     const labels = buildLineDirectionLabels({
       lineName: ln,
       routeZh: profile.routeZh,
@@ -1220,21 +1750,25 @@ export function buildStationTimetable({
       ? 'delayed'
       : 'on_time';
 
-    const idxInOrdered = ordered.findIndex(
-      (s) => s.name === cleanSt || String(s.name || '').replace(/駅$/, '') === cleanSt
-    );
+    const opBucket = /旅客鉄道|JR/.test(lineOp) ? 'JR' : lineOp;
+    const opSlot = opPlatCounter.get(opBucket) || 0;
+    opPlatCounter.set(opBucket, opSlot + 1);
+    const p1 = 1 + (opSlot * 2) % 10;
+    const p2 = 2 + (opSlot * 2) % 10;
+
     const isCircle = /山手線|環状/.test(ln);
     const isAtStart = !isCircle && idxInOrdered === 0;
     const isAtEnd = !isCircle && ordered.length >= 2 && idxInOrdered === ordered.length - 1;
 
     const directions = [];
     if (!isAtEnd) {
-      const p1 = 1 + (lIdx * 2) % 6;
+      const labelZh = isCircle ? labels.dirA : labels.dirA.endsWith('方面') ? `往 ${labels.dirA}` : `往 ${labels.dirA} 方面`;
+      const labelEn = `For ${labels.dirA}`;
       directions.push({
         dirId: 'dirA',
         destination: labels.dirA,
-        labelZh: isCircle ? labels.dirA : `往 ${labels.dirA} 方面`,
-        labelEn: `For ${labels.dirA}`,
+        labelZh,
+        labelEn,
         platform: String(p1),
         departures: generateDirectionDepartures({
           seedKey: `${cleanSt}_${ln}_A`,
@@ -1243,7 +1777,13 @@ export function buildStationTimetable({
           profile,
           orderedStations: ordered,
           currentIdx: idxInOrdered,
+          lineName: ln,
+          category: lineCategory,
+          lineColor,
+          lineTextColor,
           direction: 'dirA',
+          directionLabelZh: labelZh,
+          directionLabelEn: labelEn,
           isCircle,
           destination: labels.dirA,
           platformNum: p1,
@@ -1253,12 +1793,13 @@ export function buildStationTimetable({
       });
     }
     if (!isAtStart) {
-      const p2 = 2 + (lIdx * 2) % 6;
+      const labelZh = isCircle ? labels.dirB : labels.dirB.endsWith('方面') ? `往 ${labels.dirB}` : `往 ${labels.dirB} 方面`;
+      const labelEn = `For ${labels.dirB}`;
       directions.push({
         dirId: 'dirB',
         destination: labels.dirB,
-        labelZh: isCircle ? labels.dirB : `往 ${labels.dirB} 方面`,
-        labelEn: `For ${labels.dirB}`,
+        labelZh,
+        labelEn,
         platform: String(p2),
         departures: generateDirectionDepartures({
           seedKey: `${cleanSt}_${ln}_B`,
@@ -1267,7 +1808,13 @@ export function buildStationTimetable({
           profile,
           orderedStations: ordered,
           currentIdx: idxInOrdered,
+          lineName: ln,
+          category: lineCategory,
+          lineColor,
+          lineTextColor,
           direction: 'dirB',
+          directionLabelZh: labelZh,
+          directionLabelEn: labelEn,
           isCircle,
           destination: labels.dirB,
           platformNum: p2,
@@ -1280,9 +1827,10 @@ export function buildStationTimetable({
     linesOut.push({
       lineName: ln,
       lineObj: matchedLineObj,
-      color: matchedLineObj.col || profile.color || '#0b5cab',
-      category: matchedLineObj.c || profile.categoryKey,
-      operator: matchedLineObj.o || profile.operator,
+      color: lineColor,
+      textColor: lineTextColor,
+      category: lineCategory,
+      operator: lineOp,
       profile,
       terminiZh: labels.terminiZh,
       orderedStations: ordered,
@@ -1293,7 +1841,55 @@ export function buildStationTimetable({
     });
   });
 
-  return { jst, lines: linesOut };
+  // Build chronologically merged multi-line departure board guaranteeing every (line x direction) is represented
+  const guaranteed = [];
+  const extras = [];
+  linesOut.forEach((ln) => {
+    const lineKey = ln.code || ln.lineName;
+    const lineShort = ln.code ? ln.lineName.replace('新幹線', '新') : ln.lineName;
+    (ln.directions || []).forEach((dir) => {
+      const deps = dir.departures || [];
+      deps.forEach((dep, dIdx) => {
+        const entry = {
+          ...dep,
+          lineKey,
+          lineName: ln.lineName,
+          lineShort,
+          lineColor: ln.color,
+          lineTextColor: ln.textColor || getContrastTextColor(ln.color),
+          operator: ln.operator,
+          category: ln.category,
+          dirId: dir.dirId,
+          dirLabelZh: dir.labelZh,
+          dirLabelEn: dir.labelEn,
+          alertStatus: ln.alertStatus,
+          lineRef: ln,
+        };
+        if (dIdx === 0) guaranteed.push(entry);
+        else if (dIdx <= 2) extras.push(entry);
+      });
+    });
+  });
+
+  const sortDeps = (a, b) => {
+    const na = a.isNextDay ? 1 : 0;
+    const nb = b.isNextDay ? 1 : 0;
+    if (na !== nb) return na - nb;
+    const wa = a.waitMin ?? a.depMin ?? 9999;
+    const wb = b.waitMin ?? b.depMin ?? 9999;
+    if (wa !== wb) return wa - wb;
+    return (a.depMin ?? 9999) - (b.depMin ?? 9999);
+  };
+
+  guaranteed.sort(sortDeps);
+  extras.sort(sortDeps);
+
+  const unifiedDepartures = [...guaranteed];
+  const remainSlots = Math.max(0, 24 - unifiedDepartures.length);
+  unifiedDepartures.push(...extras.slice(0, remainSlots));
+  unifiedDepartures.sort(sortDeps);
+
+  return { jst, lines: linesOut, unifiedDepartures };
 }
 
 export function buildLinePopupHtml({
@@ -1317,11 +1913,12 @@ export function buildLinePopupHtml({
     : `<span style="background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">● ${isZh ? '正常運行' : 'Normal'}</span>`;
 
   const svcNames = (profile?.services || []).slice(0, 3).map((s) => s.short).join('・');
+  const textColor = getContrastTextColor(color);
 
   return `<div style="min-width:230px;max-width:275px;font-family:Inter,'Noto Sans TC',sans-serif;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px;flex-wrap:wrap;">
       <div style="display:flex;align-items:center;gap:4px;min-width:0;">
-        <span style="background:${escHtml(color)};color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;white-space:nowrap;">${escHtml(categoryLabel)}</span>
+        <span style="background:${escHtml(color)};color:${escHtml(textColor)};font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;white-space:nowrap;">${escHtml(categoryLabel)}</span>
         <span style="font-size:11px;color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(operator)}</span>
       </div>
       ${statusBadge}
@@ -1363,10 +1960,10 @@ export function buildStationPopupHtml({
 
   const pills = lines
     .slice(0, 5)
-    .map(
-      (ln) =>
-        `<span style="background:${escHtml(ln.color)};color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">${escHtml(ln.lineName.replace('新幹線', ''))}</span>`
-    )
+    .map((ln) => {
+      const tc = ln.textColor || getContrastTextColor(ln.color);
+      return `<span style="background:${escHtml(ln.color)};color:${escHtml(tc)};font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">${escHtml(ln.lineName.replace('新幹線', ''))}</span>`;
+    })
     .join(' ');
 
   // Collect next 3 imminent departures across served lines/directions
@@ -1398,7 +1995,7 @@ export function buildStationPopupHtml({
             : 'Due'
           : `${dep.waitMin}分`;
       return `<div class="popup-tt-row">
-        <span class="popup-tt-badge" style="background:${escHtml(dep.serviceColor)};">${escHtml(dep.service)}</span>
+        <span class="popup-tt-badge" style="background:${escHtml(dep.lineColor || dep.serviceColor)};color:${escHtml(getContrastTextColor(dep.lineColor || dep.serviceColor))};">${escHtml(dep.trainLabel || dep.service)}</span>
         <span class="popup-tt-dest">${escHtml(dep.destination)}</span>
         <span class="popup-tt-time num">${escHtml(dep.timeStr)}</span>
         <span class="popup-tt-eta num">${escHtml(etaTxt)}</span>

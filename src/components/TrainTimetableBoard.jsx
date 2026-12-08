@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Clock, MapPin } from 'lucide-react';
+import { ChevronDown, ChevronRight, Clock, Layers, MapPin } from 'lucide-react';
 import { haversineKm } from '../utils/metrics';
+import { getContrastTextColor } from '../utils/jpRailTimetable';
 
 export function LineRouteDiagram({
   isZh,
@@ -20,10 +21,13 @@ export function LineRouteDiagram({
   return (
     <div className="stat-card" style={{ marginBottom: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-        <div className="stat-card-label" style={{ margin: 0 }}>
-          {isZh
-            ? `詳細路線 · ${lineName} (${orderedStations.length} 站)`
-            : `Full Route · ${lineName} (${orderedStations.length} stns)`}
+        <div className="stat-card-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <span className="tt-tab-dot" style={{ background: lineColor || '#0b5cab' }} />
+          <span>
+            {isZh
+              ? `詳細路線 · ${lineName} (${orderedStations.length} 站)`
+              : `Full Route · ${lineName} (${orderedStations.length} stns)`}
+          </span>
         </div>
         {onHighlightFullLine && (
           <button
@@ -123,14 +127,45 @@ export function LineRouteDiagram({
   );
 }
 
+function formatDirAndDest(dep, isZh) {
+  const dest = dep.destination || '';
+  const dirZh = dep.directionLabelZh || '';
+  const dirEn = dep.directionLabelEn || '';
+  if (!isZh) {
+    if (dest && dirEn && !dirEn.toLowerCase().includes(dest.toLowerCase())) {
+      return `For ${dest} (${dirEn})`;
+    }
+    return dest ? `For ${dest}` : dirEn || 'Bound';
+  }
+  const destTerm = dest
+    ? /(方面|方向|外回り|内回り|）)$/.test(dest)
+      ? dest
+      : `${dest}行`
+    : '';
+  const compactDir = dirZh.replace(/^往\s*/, '').replace(/\s*方面$/, '方向');
+  if (dest && dirZh) {
+    if (dirZh === `往 ${dest} 方面` || dirZh === `${dest}方面` || dirZh === `往 ${dest} 方向`) {
+      return `${dest}方面 · ${destTerm}`;
+    }
+    if (dirZh.includes('外回り') || dirZh.includes('内回り') || dirZh.includes('方向')) {
+      return destTerm && !dirZh.includes(dest) ? `${compactDir} · ${destTerm}` : compactDir;
+    }
+    return `${compactDir} → ${destTerm}`;
+  }
+  return destTerm || compactDir || '';
+}
+
 export default function TrainTimetableBoard({
   isZh,
   titleZh = '即時發車時刻表',
   titleEn = 'Live Departure Board',
   jst,
   lines = [],
+  unifiedDepartures = [],
   activeLine,
   onSelectLine,
+  isAllSelected = false,
+  loadingTransferLines = false,
   activeDir,
   onSelectDir,
   resetKey,
@@ -140,6 +175,7 @@ export default function TrainTimetableBoard({
   formatLineTab,
   children,
 }) {
+  const [allViewMode, setAllViewMode] = useState('time'); // 'time' | 'grouped'
   const [expandedSel, setExpandedSel] = useState({ key: resetKey, rowKey: null });
   const [showPass, setShowPass] = useState(true);
   const [beforeSel, setBeforeSel] = useState({ key: resetKey, rowKey: null });
@@ -147,14 +183,298 @@ export default function TrainTimetableBoard({
   const expandedRowKey = expandedSel.key === resetKey ? expandedSel.rowKey : null;
   const showBeforeRowKey = beforeSel.key === resetKey ? beforeSel.rowKey : null;
 
-  if (!activeLine) return null;
+  const inAllMode = Boolean((isAllSelected || !activeLine) && lines.length >= 2);
+  if (!inAllMode && !activeLine) return null;
+
+  const renderDepItem = (dep, lineObj, rowKey, showLineBadge = true) => {
+    const resolvedLine = lineObj || dep.lineRef || activeLine || {};
+    const lineColor = dep.lineColor || resolvedLine.color || '#0b5cab';
+    const lineTextColor = dep.lineTextColor || resolvedLine.textColor || getContrastTextColor(lineColor);
+    const lineDisplay = dep.lineShort || dep.lineName || resolvedLine.lineName || '';
+    const alertStatus = dep.alertStatus || resolvedLine.alertStatus || 'normal';
+    const isSusp = alertStatus === 'suspended';
+    const isDel = alertStatus === 'delayed';
+
+    const etaLabel = dep.isNextDay
+      ? isZh
+        ? '明首班'
+        : 'Next day'
+      : isSusp
+      ? isZh
+        ? '停駛注意'
+        : 'Check'
+      : isDel
+      ? isZh
+        ? '可能延誤'
+        : 'Delayed'
+      : dep.waitMin <= 1
+      ? isZh
+        ? '即將進站'
+        : 'Due'
+      : isZh
+      ? `${dep.waitMin}分後`
+      : `${dep.waitMin}m`;
+
+    const svcColor = dep.serviceColor || lineColor;
+    const svcText = getContrastTextColor(svcColor);
+    const platDisplay = isZh
+      ? String(dep.platform || '').includes('番線')
+        ? dep.platform
+        : `${dep.platform}番線`
+      : `P${String(dep.platform || '').replace(/番線$/, '')}`;
+    const dirDestLabel = formatDirAndDest(dep, isZh);
+
+    const hasRoute = Boolean(dep.route?.stops?.length >= 2);
+    const isExpanded = hasRoute && expandedRowKey === rowKey;
+    const showBefore = showBeforeRowKey === rowKey;
+    const route = dep.route;
+    const lastRouteStop = route?.stops?.[route.stops.length - 1] || null;
+    const visibleStops = route
+      ? route.stops.filter((s) => {
+          if (s.relPos === 'before' && !showBefore) return false;
+          if (!showPass && !s.isStop && !s.isCurrent && s !== lastRouteStop) return false;
+          return true;
+        })
+      : [];
+
+    const ownLineName = dep.lineName || resolvedLine.lineName || '';
+
+    return (
+      <div
+        key={rowKey}
+        className={`tt-dep-item ${isExpanded ? 'expanded' : ''}`}
+        style={{ '--row-line-color': lineColor }}
+      >
+        <button
+          type="button"
+          className={`tt-row-btn tt-row-rich ${isExpanded ? 'expanded' : ''}`}
+          disabled={!hasRoute}
+          onClick={() => {
+            if (!hasRoute) return;
+            setExpandedSel({
+              key: resetKey,
+              rowKey: isExpanded ? null : rowKey,
+            });
+          }}
+        >
+          <div className="tt-row-top">
+            <span className="tt-time num">{dep.timeStr}</span>
+            {showLineBadge && lineDisplay && (
+              <span
+                className="tt-line-pill"
+                style={{ background: lineColor, color: lineTextColor }}
+                title={ownLineName}
+              >
+                {lineDisplay}
+              </span>
+            )}
+            <span className="tt-svc" style={{ background: svcColor, color: svcText }}>
+              {dep.service}
+            </span>
+            {dep.trainNo && <span className="tt-train-no num">{dep.trainNo}</span>}
+            <span className="tt-top-right">
+              <span className={`tt-eta num ${(isSusp || isDel) && !dep.isNextDay ? 'delayed' : ''}`}>
+                {etaLabel}
+              </span>
+              {hasRoute && (
+                <span className="tt-chevron" aria-hidden="true">
+                  {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                </span>
+              )}
+            </span>
+          </div>
+
+          <div className="tt-row-bot">
+            <span className="tt-dest" title={dirDestLabel}>
+              {dirDestLabel}
+            </span>
+            <span className="tt-bot-right">
+              {route && (
+                <span className="tt-stops-mini num">
+                  {isZh ? `停${route.afterStopCount}站·${route.totalAfterMin}分` : `${route.afterStopCount}st·${route.totalAfterMin}m`}
+                </span>
+              )}
+              <span className="tt-plat-colored num" style={{ '--plat-color': lineColor }}>
+                {platDisplay}
+              </span>
+            </span>
+          </div>
+        </button>
+
+        {isExpanded && route && (
+          <div className="tt-route-panel">
+            <div className="tt-route-summary num">
+              <span>
+                {isZh
+                  ? `${dep.trainLabel || `${dep.service} ${dep.trainNo || ''}`.trim()} · 停靠 ${route.afterStopCount} 站${
+                      route.afterPassCount > 0 ? ` · 通過 ${route.afterPassCount} 站` : ''
+                    }`
+                  : `${dep.trainLabel || dep.service} · ${route.afterStopCount} stops${
+                      route.afterPassCount > 0 ? ` · ${route.afterPassCount} pass` : ''
+                    }`}
+              </span>
+              <span>
+                {isZh
+                  ? `約 ${route.totalAfterMin} 分 · ${route.totalAfterKm} km`
+                  : `~${route.totalAfterMin}m · ${route.totalAfterKm} km`}
+              </span>
+            </div>
+
+            <div className="tt-route-actions">
+              {route.afterPassCount > 0 && (
+                <button
+                  type="button"
+                  className={`pill-btn ${!showPass ? 'active' : ''}`}
+                  style={{ fontSize: 10.2, padding: '2px 7px' }}
+                  onClick={() => setShowPass((p) => !p)}
+                >
+                  {showPass
+                    ? isZh
+                      ? '僅看停靠站'
+                      : 'Stops only'
+                    : isZh
+                    ? `顯示通過站 (+${route.afterPassCount})`
+                    : `Show pass (+${route.afterPassCount})`}
+                </button>
+              )}
+              {onHighlightTrainOnMap && (
+                <button
+                  type="button"
+                  className="pill-btn"
+                  style={{
+                    fontSize: 10.2,
+                    padding: '2px 8px',
+                    color: '#0b5cab',
+                    borderColor: '#bfdbfe',
+                    background: '#eff6ff',
+                    fontWeight: 700,
+                  }}
+                  onClick={() => onHighlightTrainOnMap(resolvedLine, dep)}
+                >
+                  <MapPin size={10} style={{ marginRight: 2, verticalAlign: 'middle' }} />
+                  {isZh ? '地圖顯示路線' : 'Show Route on Map'}
+                </button>
+              )}
+            </div>
+
+            {route.beforeCount > 0 && (
+              <button
+                type="button"
+                className="tt-upstream-btn"
+                onClick={() =>
+                  setBeforeSel({
+                    key: resetKey,
+                    rowKey: showBefore ? null : rowKey,
+                  })
+                }
+              >
+                {showBefore
+                  ? isZh
+                    ? `▼ 收合始發前段 (${route.beforeCount} 站)`
+                    : `▼ Hide upstream (${route.beforeCount})`
+                  : isZh
+                  ? `▲ 始發前段：${route.originName} → … (${route.beforeCount} 站)`
+                  : `▲ From ${route.originName} (+${route.beforeCount} stops)`}
+              </button>
+            )}
+
+            <div
+              className="tt-stop-timeline"
+              style={{ '--line-color': lineColor }}
+            >
+              {visibleStops.map((s, sIdx) => {
+                const isTerminus = s === lastRouteStop;
+                const dotCls = s.isCurrent
+                  ? 'current'
+                  : !s.isStop
+                  ? 'pass'
+                  : isTerminus
+                  ? 'terminus'
+                  : 'stop';
+                const xferHint =
+                  s.xfer ||
+                  (s.lines || []).filter((ln) => ln !== ownLineName).slice(0, 2).join('・');
+                const timeSuffix = s.isCurrent
+                  ? isZh
+                    ? '發'
+                    : 'dep'
+                  : s.isStop
+                  ? isZh
+                    ? '着'
+                    : 'arr'
+                  : isZh
+                  ? '通'
+                  : 'pass';
+
+                return (
+                  <div
+                    key={`${s.id || s.name}_${sIdx}`}
+                    className={`tt-stop-item ${s.isCurrent ? 'is-current' : ''} ${!s.isStop ? 'is-pass' : ''}`}
+                  >
+                    <span className={`tt-stop-dot ${dotCls}`} />
+                    <button
+                      type="button"
+                      className="tt-stop-btn"
+                      disabled={s.isCurrent || !onJumpToStation}
+                      onClick={() => !s.isCurrent && onJumpToStation?.(s)}
+                    >
+                      <span className="tt-stop-main">
+                        <span className="tt-stop-title">
+                          <span>{s.name.endsWith('駅') || s.name.includes('環狀一周') ? s.name : `${s.name}駅`}</span>
+                          {s.isCurrent && (
+                            <span className="tt-cur-pill">{isZh ? '本站出發' : 'Here'}</span>
+                          )}
+                          {isTerminus && (
+                            <span className="tt-term-pill">{isZh ? '終點' : 'Dest'}</span>
+                          )}
+                          {!s.isStop && (
+                            <span className="tt-pass-pill">{isZh ? '通過' : 'Pass'}</span>
+                          )}
+                        </span>
+                        {s.isStop && xferHint && (
+                          <span className="tt-stop-sub">{xferHint}</span>
+                        )}
+                      </span>
+                      <span className="tt-stop-meta num">
+                        <span style={{ fontWeight: s.isStop ? 700 : 500, color: s.isStop ? '#0f172a' : '#94a3b8' }}>
+                          {s.timeStr} {timeSuffix}
+                        </span>
+                        {!s.isCurrent && (
+                          <span style={{ fontSize: 9.8, color: '#64748b' }}>
+                            {s.relPos === 'before'
+                              ? `${s.offsetMin}${isZh ? '分' : 'm'}`
+                              : `+${s.offsetMin}${isZh ? '分' : 'm'} · ${s.distKm}km`}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="tt-card">
       <div className="tt-header">
         <div className="stat-card-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <Clock size={12} color="#0b5cab" />
-          <span>{isZh ? titleZh : titleEn}</span>
+          {lines.length >= 2 ? <Layers size={12} color="#0b5cab" /> : <Clock size={12} color="#0b5cab" />}
+          <span>
+            {lines.length >= 2
+              ? isZh
+                ? '共同轉乘總覽時刻表'
+                : 'Joint Transfer Board'
+              : isZh
+              ? titleZh
+              : titleEn}
+          </span>
+          {loadingTransferLines && (
+            <span className="tt-loading-pill">{isZh ? '讀取轉乘線…' : 'Loading lines…'}</span>
+          )}
         </div>
         {jst && (
           <span className="tt-clock-pill num">
@@ -163,271 +483,195 @@ export default function TrainTimetableBoard({
         )}
       </div>
 
-      {showLineTabs && lines.length > 1 && (
+      {showLineTabs && (lines.length > 1 || loadingTransferLines) && (
         <div className="tt-line-tabs">
+          {lines.length >= 2 && (
+            <button
+              type="button"
+              className={`tt-tab-btn tt-tab-all ${inAllMode ? 'active' : ''}`}
+              onClick={() => onSelectLine?.(null)}
+            >
+              {isZh ? `🔀 全線總覽 (${lines.length}線)` : `🔀 All Lines (${lines.length})`}
+            </button>
+          )}
           {lines.map((ln) => {
             const key = ln.code || ln.lineName;
-            const activeKey = activeLine.code || activeLine.lineName;
-            const active = key === activeKey;
+            const activeKey = activeLine ? activeLine.code || activeLine.lineName : null;
+            const active = !inAllMode && key === activeKey;
             const label = formatLineTab ? formatLineTab(ln) : ln.lineName;
+            const txtColor = ln.textColor || getContrastTextColor(ln.color);
             return (
               <button
                 key={key}
                 type="button"
                 className={`tt-tab-btn ${active ? 'active' : ''}`}
-                style={active ? { background: ln.color, borderColor: ln.color } : undefined}
+                style={
+                  active
+                    ? { background: ln.color, borderColor: ln.color, color: txtColor }
+                    : { borderLeftWidth: 3, borderLeftColor: ln.color }
+                }
                 onClick={() => onSelectLine?.(ln)}
               >
-                {label}
+                {!active && <span className="tt-tab-dot" style={{ background: ln.color }} />}
+                <span>{label}</span>
               </button>
             );
           })}
         </div>
       )}
 
-      {activeLine.directions?.length > 0 && (
-        <div className="tt-dir-tabs">
-          {activeLine.directions.map((dir) => {
-            const active = dir.dirId === activeDir?.dirId;
-            return (
+      {inAllMode && (
+        <>
+          <div className="tt-mode-bar">
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
               <button
-                key={dir.dirId}
                 type="button"
-                className={`tt-tab-btn ${active ? 'active' : ''}`}
-                onClick={() => onSelectDir?.(dir.dirId)}
+                className={`tt-tab-btn ${allViewMode === 'time' ? 'active' : ''}`}
+                onClick={() => setAllViewMode('time')}
               >
-                {isZh ? `${dir.labelZh} (${dir.platform}番線)` : `${dir.labelEn} (P${dir.platform})`}
+                {isZh ? `⏱ 依時間總覽 (${unifiedDepartures.length})` : `⏱ By Time (${unifiedDepartures.length})`}
               </button>
-            );
-          })}
-        </div>
-      )}
+              <button
+                type="button"
+                className={`tt-tab-btn ${allViewMode === 'grouped' ? 'active' : ''}`}
+                onClick={() => setAllViewMode('grouped')}
+              >
+                {isZh ? `🚆 按路線分組 (${lines.length})` : `🚆 By Line (${lines.length})`}
+              </button>
+            </div>
+            <span className="tt-mode-hint">
+              {isZh ? '路線・方向・車次・時間・番線' : 'Line · Dir · Train · Time · Plat'}
+            </span>
+          </div>
 
-      {activeDir && (
-        <div className="tt-list">
-          {activeDir.departures.map((dep, idx) => {
-            const isSusp = activeLine.alertStatus === 'suspended';
-            const isDel = activeLine.alertStatus === 'delayed';
-            const etaLabel = dep.isNextDay
-              ? isZh
-                ? '明首班'
-                : 'Next day'
-              : isSusp
-              ? isZh
-                ? '停駛注意'
-                : 'Check'
-              : isDel
-              ? isZh
-                ? '可能延誤'
-                : 'Delayed'
-              : dep.waitMin <= 1
-              ? isZh
-                ? '即將進站'
-                : 'Due'
-              : isZh
-              ? `${dep.waitMin}分後`
-              : `${dep.waitMin}m`;
-
-            const rowKey = `${activeLine.code || activeLine.lineName || 'line'}_${activeDir.dirId}_${idx}`;
-            const hasRoute = Boolean(dep.route?.stops?.length >= 2);
-            const isExpanded = hasRoute && expandedRowKey === rowKey;
-            const showBefore = showBeforeRowKey === rowKey;
-            const route = dep.route;
-            const lastRouteStop = route?.stops?.[route.stops.length - 1] || null;
-            const visibleStops = route
-              ? route.stops.filter((s) => {
-                  if (s.relPos === 'before' && !showBefore) return false;
-                  if (!showPass && !s.isStop && !s.isCurrent && s !== lastRouteStop) return false;
-                  return true;
-                })
-              : [];
-
-            return (
-              <div key={rowKey} className={`tt-dep-item ${isExpanded ? 'expanded' : ''}`}>
-                <button
-                  type="button"
-                  className={`tt-row-btn ${isExpanded ? 'expanded' : ''}`}
-                  disabled={!hasRoute}
-                  onClick={() => {
-                    if (!hasRoute) return;
-                    setExpandedSel({
-                      key: resetKey,
-                      rowKey: isExpanded ? null : rowKey,
-                    });
-                  }}
-                >
-                  <span className="tt-time num">{dep.timeStr}</span>
-                  <span className="tt-svc" style={{ background: dep.serviceColor }}>{dep.service}</span>
-                  <span className="tt-dest">{dep.destination}{isZh ? '行' : ''}</span>
-                  <span className="tt-right">
-                    <span className="tt-plat num">{dep.platform}</span>
-                    <span className={`tt-eta num ${(isSusp || isDel) && !dep.isNextDay ? 'delayed' : ''}`}>
-                      {etaLabel}
-                    </span>
-                    {hasRoute && (
-                      <span className="tt-chevron" aria-hidden="true">
-                        {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                      </span>
-                    )}
-                  </span>
-                </button>
-
-                {isExpanded && route && (
-                  <div className="tt-route-panel">
-                    <div className="tt-route-summary num">
-                      <span>
-                        {isZh
-                          ? `停靠 ${route.afterStopCount} 站${route.afterPassCount > 0 ? ` · 通過 ${route.afterPassCount} 站` : ''}`
-                          : `${route.afterStopCount} stops${route.afterPassCount > 0 ? ` · ${route.afterPassCount} pass` : ''}`}
-                      </span>
-                      <span>
-                        {isZh
-                          ? `約 ${route.totalAfterMin} 分 · ${route.totalAfterKm} km`
-                          : `~${route.totalAfterMin}m · ${route.totalAfterKm} km`}
-                      </span>
-                    </div>
-
-                    <div className="tt-route-actions">
-                      {route.afterPassCount > 0 && (
-                        <button
-                          type="button"
-                          className={`pill-btn ${!showPass ? 'active' : ''}`}
-                          style={{ fontSize: 10.2, padding: '2px 7px' }}
-                          onClick={() => setShowPass((p) => !p)}
-                        >
-                          {showPass
-                            ? isZh
-                              ? '僅看停靠站'
-                              : 'Stops only'
-                            : isZh
-                            ? `顯示通過站 (+${route.afterPassCount})`
-                            : `Show pass (+${route.afterPassCount})`}
-                        </button>
-                      )}
-                      {onHighlightTrainOnMap && (
-                        <button
-                          type="button"
-                          className="pill-btn"
-                          style={{
-                            fontSize: 10.2,
-                            padding: '2px 8px',
-                            color: '#0b5cab',
-                            borderColor: '#bfdbfe',
-                            background: '#eff6ff',
-                            fontWeight: 700,
-                          }}
-                          onClick={() => onHighlightTrainOnMap(activeLine, dep)}
-                        >
-                          <MapPin size={10} style={{ marginRight: 2, verticalAlign: 'middle' }} />
-                          {isZh ? '地圖顯示路線' : 'Show Route on Map'}
-                        </button>
-                      )}
-                    </div>
-
-                    {route.beforeCount > 0 && (
-                      <button
-                        type="button"
-                        className="tt-upstream-btn"
-                        onClick={() =>
-                          setBeforeSel({
-                            key: resetKey,
-                            rowKey: showBefore ? null : rowKey,
-                          })
-                        }
-                      >
-                        {showBefore
-                          ? isZh
-                            ? `▼ 收合始發前段 (${route.beforeCount} 站)`
-                            : `▼ Hide upstream (${route.beforeCount})`
-                          : isZh
-                          ? `▲ 始發前段：${route.originName} → … (${route.beforeCount} 站)`
-                          : `▲ From ${route.originName} (+${route.beforeCount} stops)`}
-                      </button>
-                    )}
-
-                    <div
-                      className="tt-stop-timeline"
-                      style={{ '--line-color': dep.serviceColor || activeLine.color || '#0b5cab' }}
-                    >
-                      {visibleStops.map((s, sIdx) => {
-                        const isTerminus = s === lastRouteStop;
-                        const dotCls = s.isCurrent
-                          ? 'current'
-                          : !s.isStop
-                          ? 'pass'
-                          : isTerminus
-                          ? 'terminus'
-                          : 'stop';
-                        const xferHint =
-                          s.xfer ||
-                          (s.lines || []).filter((ln) => ln !== activeLine.lineName).slice(0, 2).join('・');
-                        const timeSuffix = s.isCurrent
-                          ? isZh
-                            ? '發'
-                            : 'dep'
-                          : s.isStop
-                          ? isZh
-                            ? '着'
-                            : 'arr'
-                          : isZh
-                          ? '通'
-                          : 'pass';
-
-                        return (
-                          <div
-                            key={`${s.id || s.name}_${sIdx}`}
-                            className={`tt-stop-item ${s.isCurrent ? 'is-current' : ''} ${!s.isStop ? 'is-pass' : ''}`}
-                          >
-                            <span className={`tt-stop-dot ${dotCls}`} />
-                            <button
-                              type="button"
-                              className="tt-stop-btn"
-                              disabled={s.isCurrent || !onJumpToStation}
-                              onClick={() => !s.isCurrent && onJumpToStation?.(s)}
-                            >
-                              <span className="tt-stop-main">
-                                <span className="tt-stop-title">
-                                  <span>{s.name.endsWith('駅') || s.name.includes('環狀一周') ? s.name : `${s.name}駅`}</span>
-                                  {s.isCurrent && (
-                                    <span className="tt-cur-pill">{isZh ? '本站出發' : 'Here'}</span>
-                                  )}
-                                  {isTerminus && (
-                                    <span className="tt-term-pill">{isZh ? '終點' : 'Dest'}</span>
-                                  )}
-                                  {!s.isStop && (
-                                    <span className="tt-pass-pill">{isZh ? '通過' : 'Pass'}</span>
-                                  )}
-                                </span>
-                                {s.isStop && xferHint && (
-                                  <span className="tt-stop-sub">{xferHint}</span>
-                                )}
-                              </span>
-                              <span className="tt-stop-meta num">
-                                <span style={{ fontWeight: s.isStop ? 700 : 500, color: s.isStop ? '#0f172a' : '#94a3b8' }}>
-                                  {s.timeStr} {timeSuffix}
-                                </span>
-                                {!s.isCurrent && (
-                                  <span style={{ fontSize: 9.8, color: '#64748b' }}>
-                                    {s.relPos === 'before'
-                                      ? `${s.offsetMin}${isZh ? '分' : 'm'}`
-                                      : `+${s.offsetMin}${isZh ? '分' : 'm'} · ${s.distKm}km`}
-                                  </span>
-                                )}
-                              </span>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+          {allViewMode === 'time' ? (
+            <div className="tt-unified-scroll">
+              <div className="tt-list">
+                {unifiedDepartures.map((dep, idx) =>
+                  renderDepItem(
+                    dep,
+                    dep.lineRef,
+                    `unified_${dep.lineKey || dep.lineName || 'line'}_${dep.dirId || 'd'}_${idx}`,
+                    true
+                  )
                 )}
               </div>
-            );
-          })}
-        </div>
+            </div>
+          ) : (
+            <div className="tt-unified-scroll">
+              {lines.map((ln) => {
+                const lnKey = ln.code || ln.lineName;
+                const lnTxt = ln.textColor || getContrastTextColor(ln.color);
+                const groupDeps = [];
+                (ln.directions || []).forEach((dir) => {
+                  (dir.departures || []).slice(0, 2).forEach((d, dIdx) => {
+                    groupDeps.push({
+                      ...d,
+                      dirId: dir.dirId,
+                      dIdx,
+                      lineKey: lnKey,
+                      lineName: ln.lineName,
+                      lineShort: ln.code ? ln.lineName.replace('新幹線', '新') : ln.lineName,
+                      lineColor: ln.color,
+                      lineTextColor: lnTxt,
+                      alertStatus: ln.alertStatus,
+                      lineRef: ln,
+                    });
+                  });
+                });
+                groupDeps.sort((a, b) => {
+                  const na = a.isNextDay ? 1 : 0;
+                  const nb = b.isNextDay ? 1 : 0;
+                  if (na !== nb) return na - nb;
+                  return (a.waitMin ?? a.depMin ?? 9999) - (b.waitMin ?? b.depMin ?? 9999);
+                });
+
+                return (
+                  <div key={lnKey} className="tt-line-group">
+                    <div className="tt-line-group-hdr" style={{ background: ln.color, color: lnTxt }}>
+                      <span className="tt-line-group-title">
+                        <span>{ln.lineName}</span>
+                        {ln.operator && <span className="tt-line-group-op">{ln.operator}</span>}
+                      </span>
+                      <button
+                        type="button"
+                        className="tt-group-more-btn"
+                        style={{ color: lnTxt, borderColor: `${lnTxt}55` }}
+                        onClick={() => onSelectLine?.(ln)}
+                      >
+                        {isZh ? '單線全班次 ›' : 'All ›'}
+                      </button>
+                    </div>
+                    <div className="tt-list">
+                      {groupDeps.slice(0, 4).map((dep, idx) =>
+                        renderDepItem(
+                          dep,
+                          ln,
+                          `grp_${lnKey}_${dep.dirId}_${dep.dIdx}_${idx}`,
+                          false
+                        )
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {!inAllMode && activeLine && (
+        <>
+          {activeLine.directions?.length > 0 && (
+            <div className="tt-dir-tabs">
+              {activeLine.directions.map((dir) => {
+                const active = dir.dirId === activeDir?.dirId;
+                return (
+                  <button
+                    key={dir.dirId}
+                    type="button"
+                    className={`tt-tab-btn ${active ? 'active' : ''}`}
+                    style={
+                      active
+                        ? {
+                            background: activeLine.color || '#0f172a',
+                            borderColor: activeLine.color || '#0f172a',
+                            color: activeLine.textColor || getContrastTextColor(activeLine.color),
+                          }
+                        : undefined
+                    }
+                    onClick={() => onSelectDir?.(dir.dirId)}
+                  >
+                    {isZh ? `${dir.labelZh} (${dir.platform}番線)` : `${dir.labelEn} (P${dir.platform})`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {activeDir && (
+            <div className="tt-list">
+              {activeDir.departures.map((dep, idx) =>
+                renderDepItem(
+                  {
+                    ...dep,
+                    lineName: dep.lineName || activeLine.lineName,
+                    lineShort: dep.lineShort || (activeLine.code ? activeLine.lineName.replace('新幹線', '新') : activeLine.lineName),
+                    lineColor: dep.lineColor || activeLine.color,
+                    lineTextColor: dep.lineTextColor || activeLine.textColor,
+                  },
+                  activeLine,
+                  `single_${activeLine.code || activeLine.lineName || 'line'}_${activeDir.dirId}_${idx}`,
+                  true
+                )
+              )}
+            </div>
+          )}
+        </>
       )}
 
       {children}
     </div>
   );
 }
+

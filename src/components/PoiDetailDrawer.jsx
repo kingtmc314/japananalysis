@@ -6,6 +6,7 @@ import { SHINKANSEN_STATIONS, SHINKANSEN_STATION_LIST } from '../data/shinkansen
 import {
   buildLineDirectionLabels,
   buildStationTimetable,
+  getContrastTextColor,
   getOrderedStationsForLine,
   getRailLineProfile,
   matchRailAlertsForLine,
@@ -60,6 +61,7 @@ export default function PoiDetailDrawer({
   cityLive,
   allRailwaysData,
   allStationsData,
+  loadingAllRail = false,
   onFocusRailLine,
   onSelectRailStation,
   onSelectShinkansenStation,
@@ -72,7 +74,7 @@ export default function PoiDetailDrawer({
   const poiKey = `${poi?.category || ''}_${poi?.id || ''}_${poi?.n || poi?.zh || poi?.code || ''}`;
   const [lineSel, setLineSel] = useState({ poiKey, lineName: null });
   const [dirSel, setDirSel] = useState({ poiKey, dirId: null });
-  const selectedLineName = lineSel.poiKey === poiKey ? lineSel.lineName : null;
+  const [diagSel, setDiagSel] = useState({ poiKey, lineName: null });
   const selectedDirId = dirSel.poiKey === poiKey ? dirSel.dirId : null;
 
   const isRailLinePoi = Boolean(
@@ -95,6 +97,8 @@ export default function PoiDetailDrawer({
       const cleanName = String(poi.zh || poi.name || '').replace(/駅$/, '').trim();
       const tt = buildStationTimetable({
         stationName: cleanName,
+        lat: poi.lat,
+        lng: poi.lng,
         lineNames: poi.lines || [],
         operators: poi.ops || [],
         allRailwaysData,
@@ -102,6 +106,7 @@ export default function PoiDetailDrawer({
         railAlerts: alerts,
         nowDate,
         limitPerDir: 6,
+        includeTransfers: true,
       });
       return { mode: 'station', cleanName, tt };
     }
@@ -513,66 +518,111 @@ export default function PoiDetailDrawer({
         {railInfo?.mode === 'station' && (() => {
           const { tt } = railInfo;
           const ttLines = tt?.lines || [];
-          const activeLine = ttLines.find((l) => l.lineName === selectedLineName) || ttLines[0] || null;
+          const defaultKey = ttLines.length >= 2 ? '__ALL__' : ttLines[0]?.lineName || null;
+          const selectedLineKey = lineSel.poiKey === poiKey && lineSel.lineName ? lineSel.lineName : defaultKey;
+          const isAllSelected = selectedLineKey === '__ALL__' && ttLines.length >= 2;
+          const activeLine = isAllSelected ? null : ttLines.find((l) => l.lineName === selectedLineKey) || ttLines[0] || null;
           const activeDir =
             activeLine?.directions?.find((d) => d.dirId === selectedDirId) ||
             activeLine?.directions?.[0] ||
             null;
-          const allLinesList = poi.allLines?.length ? poi.allLines : poi.lines || [];
+          const diagName = diagSel.poiKey === poiKey ? diagSel.lineName : null;
+          const diagramLine = activeLine || ttLines.find((l) => l.lineName === diagName) || ttLines[0] || null;
+          const activeSpecLine = activeLine || diagramLine || null;
+          const ttNames = new Set(ttLines.map((l) => l.lineName));
+          const extraRawLines = (poi.allLines?.length ? poi.allLines : poi.lines || []).filter((ln) => !ttNames.has(ln));
+          const anySusp = ttLines.some((l) => l.alertStatus === 'suspended');
+          const anyDel = ttLines.some((l) => l.alertStatus === 'delayed');
+          const badgeStatus = activeLine ? activeLine.alertStatus : anySusp ? 'suspended' : anyDel ? 'delayed' : 'on_time';
+          const badgeAlert = activeLine ? activeLine.alerts?.[0] : ttLines.find((l) => l.alerts?.length)?.alerts?.[0];
+
+          const handleJumpStationStop = (stop) => {
+            if (!stop || stop.isVirtualHub) return;
+            if (stop.isShk && stop.id) {
+              onSelectShinkansenStation?.(stop.id);
+            } else {
+              onSelectRailStation?.(stop, true);
+            }
+          };
 
           return (
             <>
               <div className="stat-card" style={{ marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 5 }}>
                   <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
-                    {isZh ? `停靠與轉乘路線 (${allLinesList.length} 條)` : `Serving Lines (${allLinesList.length})`}
+                    {isZh
+                      ? `停靠與轉乘路線 (${ttLines.length + extraRawLines.length} 條)`
+                      : `Transfer & Serving Lines (${ttLines.length + extraRawLines.length})`}
                   </div>
-                  {activeLine && (
+                  {ttLines.length > 0 && (
                     <span
                       style={{
                         fontSize: 10,
                         fontWeight: 800,
                         padding: '1px 7px',
                         borderRadius: 999,
-                        background: activeLine.alertStatus === 'on_time' ? '#ecfdf5' : '#fef2f2',
-                        color: activeLine.alertStatus === 'on_time' ? '#059669' : '#dc2626',
-                        border: `1px solid ${activeLine.alertStatus === 'on_time' ? '#a7f3d0' : '#fecaca'}`,
+                        background: badgeStatus === 'on_time' ? '#ecfdf5' : '#fef2f2',
+                        color: badgeStatus === 'on_time' ? '#059669' : '#dc2626',
+                        border: `1px solid ${badgeStatus === 'on_time' ? '#a7f3d0' : '#fecaca'}`,
                       }}
                     >
-                      {activeLine.alertStatus === 'on_time'
+                      {badgeStatus === 'on_time'
                         ? isZh
                           ? '● 正常運行'
                           : '● Normal'
-                        : activeLine.alerts?.[0]?.status || (isZh ? '● 延誤影響' : '● Delayed')}
+                        : badgeAlert?.status || (isZh ? '● 延誤影響' : '● Delayed')}
                     </span>
                   )}
                 </div>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {allLinesList.map((ln, idx) => {
-                    const matched = allRailwaysData?.lines?.find((x) => x.n === ln);
-                    const isFocused = activeLine?.lineName === ln;
+                  {ttLines.map((ln) => {
+                    const isFocused = !isAllSelected && activeLine?.lineName === ln.lineName;
+                    const txtColor = ln.textColor || getContrastTextColor(ln.color);
                     return (
                       <button
-                        key={idx}
+                        key={ln.code || ln.lineName}
                         type="button"
                         className="pill-btn"
                         style={{
-                          fontSize: 11,
+                          fontSize: 10.6,
                           padding: '2px 8px',
-                          background: isFocused ? matched?.col || '#0b5cab' : '#eff6ff',
-                          color: isFocused ? '#ffffff' : '#1d4ed8',
-                          borderColor: isFocused ? matched?.col || '#0b5cab' : '#bfdbfe',
+                          background: ln.color,
+                          color: txtColor,
+                          borderColor: isFocused ? '#0f172a' : 'rgba(15,23,42,0.14)',
+                          borderWidth: isFocused ? 2 : 1,
                           fontWeight: 700,
                         }}
                         onClick={() => {
-                          if (ttLines.some((t) => t.lineName === ln)) {
-                            setLineSel({ poiKey, lineName: ln });
-                            setDirSel({ poiKey, dirId: null });
-                          } else if (matched) {
-                            onFocusRailLine?.(matched);
+                          if (isFocused && ttLines.length >= 2) {
+                            setLineSel({ poiKey, lineName: '__ALL__' });
+                          } else {
+                            setLineSel({ poiKey, lineName: ln.lineName });
+                            setDiagSel({ poiKey, lineName: ln.lineName });
                           }
+                          setDirSel({ poiKey, dirId: null });
                         }}
+                      >
+                        {ln.lineName}
+                      </button>
+                    );
+                  })}
+                  {extraRawLines.map((ln, idx) => {
+                    const matched = allRailwaysData?.lines?.find((x) => x.n === ln);
+                    return (
+                      <button
+                        key={`extra_${idx}`}
+                        type="button"
+                        className="pill-btn"
+                        style={{
+                          fontSize: 10.6,
+                          padding: '2px 8px',
+                          background: '#eff6ff',
+                          color: '#1d4ed8',
+                          borderColor: '#bfdbfe',
+                          fontWeight: 700,
+                        }}
+                        onClick={() => matched && onFocusRailLine?.(matched)}
                       >
                         {ln}
                       </button>
@@ -586,73 +636,111 @@ export default function PoiDetailDrawer({
                   </div>
                 )}
 
-                {activeLine?.lineObj?.s?.length > 0 && (
+                {activeSpecLine?.lineObj?.s?.length > 0 && (
                   <div style={{ marginTop: 7 }}>
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => onFocusRailLine?.(activeLine.lineObj)}
+                      onClick={() => onFocusRailLine?.(activeSpecLine.lineObj)}
                     >
-                      🚆 {isZh ? `在地圖高亮顯示「${activeLine.lineName}」全線` : `Highlight ${activeLine.lineName}`}
+                      🚆 {isZh ? `在地圖高亮顯示「${activeSpecLine.lineName}」全線` : `Highlight ${activeSpecLine.lineName}`}
                     </button>
                   </div>
                 )}
               </div>
 
-              {tt && activeLine && (
+              {tt && ttLines.length > 0 && (
                 <TrainTimetableBoard
                   isZh={isZh}
                   titleZh="即時發車時刻表（點擊班次看停靠站）"
                   titleEn="Live Departures (Click train for stops)"
                   jst={tt.jst}
                   lines={ttLines}
+                  unifiedDepartures={tt.unifiedDepartures || []}
                   activeLine={activeLine}
+                  isAllSelected={isAllSelected}
+                  loadingTransferLines={loadingAllRail && !allRailwaysData}
                   onSelectLine={(ln) => {
-                    setLineSel({ poiKey, lineName: ln.lineName });
+                    if (!ln) {
+                      setLineSel({ poiKey, lineName: '__ALL__' });
+                    } else {
+                      setLineSel({ poiKey, lineName: ln.lineName });
+                      setDiagSel({ poiKey, lineName: ln.lineName });
+                    }
                     setDirSel({ poiKey, dirId: null });
                   }}
                   activeDir={activeDir}
                   onSelectDir={(dirId) => setDirSel({ poiKey, dirId })}
-                  resetKey={poiKey}
-                  onJumpToStation={(stop) => stop && onSelectRailStation?.(stop, true)}
+                  resetKey={`${poiKey}_${selectedLineKey || 'none'}`}
+                  onJumpToStation={handleJumpStationStop}
                   onHighlightTrainOnMap={(lineInfo, dep) => onHighlightTrainRoute?.(lineInfo, dep)}
                 >
-                  {activeLine.profile && (
+                  {activeSpecLine?.profile && (
                     <>
                       <div className="rail-spec-grid">
                         <div className="rail-spec-item">
-                          <div className="rail-spec-lbl">{isZh ? '路線全線終點' : 'Corridor'}</div>
-                          <div className="rail-spec-val">{activeLine.terminiZh || activeLine.lineName}</div>
+                          <div className="rail-spec-lbl">
+                            {isZh ? `全線終點 (${activeSpecLine.lineName})` : `Corridor (${activeSpecLine.lineName})`}
+                          </div>
+                          <div className="rail-spec-val">{activeSpecLine.terminiZh || activeSpecLine.lineName}</div>
                         </div>
                         <div className="rail-spec-item">
                           <div className="rail-spec-lbl">{isZh ? '首末班 · 班距' : 'Hours · Headway'}</div>
                           <div className="rail-spec-val num">
-                            {activeLine.profile.firstTrain}–{activeLine.profile.lastTrain} · {isZh ? activeLine.profile.headwayLabelZh : activeLine.profile.headwayLabelEn}
+                            {activeSpecLine.profile.firstTrain}–{activeSpecLine.profile.lastTrain} ·{' '}
+                            {isZh ? activeSpecLine.profile.headwayLabelZh : activeSpecLine.profile.headwayLabelEn}
                           </div>
                         </div>
                       </div>
                       <div style={{ fontSize: 10.8, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.45 }}>
-                        <div><strong>{isZh ? '🎫 票證：' : '🎫 Tickets: '}</strong>{activeLine.profile.icCardZh}</div>
-                        <div><strong>{isZh ? '🚄 周遊券：' : '🚄 Pass: '}</strong>{activeLine.profile.jrPassZh}</div>
+                        <div><strong>{isZh ? '🎫 票證：' : '🎫 Tickets: '}</strong>{activeSpecLine.profile.icCardZh}</div>
+                        <div><strong>{isZh ? '🚄 周遊券：' : '🚄 Pass: '}</strong>{activeSpecLine.profile.jrPassZh}</div>
                       </div>
                     </>
                   )}
                 </TrainTimetableBoard>
               )}
 
-              {activeLine && (
+              {isAllSelected && ttLines.length >= 2 && (
+                <div className="tt-line-tabs" style={{ marginBottom: 6 }}>
+                  {ttLines.map((ln) => {
+                    const isAct = diagramLine?.lineName === ln.lineName;
+                    const txt = ln.textColor || getContrastTextColor(ln.color);
+                    return (
+                      <button
+                        key={`pdiag_${ln.code || ln.lineName}`}
+                        type="button"
+                        className={`tt-tab-btn ${isAct ? 'active' : ''}`}
+                        style={
+                          isAct
+                            ? { background: ln.color, borderColor: ln.color, color: txt }
+                            : { borderLeftWidth: 3, borderLeftColor: ln.color }
+                        }
+                        onClick={() => setDiagSel({ poiKey, lineName: ln.lineName })}
+                      >
+                        {!isAct && <span className="tt-tab-dot" style={{ background: ln.color }} />}
+                        <span>{ln.lineName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {diagramLine && (
                 <LineRouteDiagram
                   isZh={isZh}
-                  lineName={activeLine.lineName}
-                  lineColor={activeLine.color}
-                  orderedStations={activeLine.orderedStations || []}
-                  currentIdx={activeLine.currentIdx ?? -1}
-                  onJumpToStation={(stop) => stop && onSelectRailStation?.(stop, true)}
-                  onHighlightFullLine={
-                    activeLine.lineObj?.s?.length
-                      ? () => onFocusRailLine?.(activeLine.lineObj)
-                      : undefined
-                  }
+                  lineName={diagramLine.lineName}
+                  lineColor={diagramLine.color}
+                  orderedStations={diagramLine.orderedStations || []}
+                  currentIdx={diagramLine.currentIdx ?? -1}
+                  onJumpToStation={handleJumpStationStop}
+                  onHighlightFullLine={() => {
+                    if (!diagramLine.code && diagramLine.lineObj?.s?.length && onFocusRailLine) {
+                      onFocusRailLine(diagramLine.lineObj);
+                    } else {
+                      onHighlightTrainRoute?.(diagramLine, null);
+                    }
+                  }}
                 />
               )}
             </>

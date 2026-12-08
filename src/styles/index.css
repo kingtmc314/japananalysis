@@ -3550,5 +3550,189 @@ select {
   padding-right: 2px;
 }
 
+/* v2.3.2 Joint Multi-Railway Transfer Timetable Board */
+.tt-dep-item {
+  border-left: 3.5px solid var(--row-line-color, #0b5cab);
+}
+
+.tt-row-btn.tt-row-rich {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 6px 8px;
+}
+
+.tt-row-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.tt-top-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tt-row-bot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.tt-bot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.tt-line-pill {
+  font-size: 9.8px;
+  font-weight: 800;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  max-width: 114px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.tt-train-no {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #334155;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tt-stops-mini {
+  font-size: 9.8px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.tt-plat-colored {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--plat-color, #64748b);
+  color: var(--plat-color, #334155);
+  background: #ffffff;
+  white-space: nowrap;
+}
+
+.tt-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tt-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.tt-tab-all.active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.tt-loading-pill {
+  font-size: 9.8px;
+  font-weight: 700;
+  color: #0b5cab;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.tt-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px dashed var(--border-light);
+}
+
+.tt-mode-hint {
+  font-size: 9.8px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.tt-unified-scroll {
+  max-height: 390px;
+  overflow-y: auto;
+  padding-right: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tt-line-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tt-line-group-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tt-line-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tt-line-group-op {
+  font-size: 9.5px;
+  font-weight: 600;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tt-group-more-btn {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 
 
