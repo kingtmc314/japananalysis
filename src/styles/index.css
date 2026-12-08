@@ -5148,7 +5148,7 @@ select {
   bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 650;
+  z-index: 820;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5159,7 +5159,7 @@ select {
   backdrop-filter: blur(10px);
   border: 1px solid #93c5fd;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
-  max-width: min(500px, calc(100% - 20px));
+  max-width: min(500px, calc(100% - 140px));
   width: max-content;
 }
 
@@ -5216,18 +5216,25 @@ select {
 
 @media (max-width: 640px) {
   .live-track-hud {
+    left: 8px;
+    right: 58px;
     bottom: 24px;
+    transform: none;
+    width: auto;
+    max-width: none;
     flex-direction: column;
     align-items: stretch;
     gap: 6px;
     padding: 7px 10px;
-    max-width: calc(100% - 16px);
   }
   .live-track-hud-title,
   .live-track-hud-sub {
-    max-width: 240px;
+    max-width: 100%;
   }
   .live-track-hud-actions {
     justify-content: flex-end;
+  }
+  .map-stage.is-tracking-live .leaflet-control-scale {
+    display: none;
   }
 }

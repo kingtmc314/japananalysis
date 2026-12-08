@@ -344,8 +344,9 @@ export default function JPMapCanvas({
     };
     const onZoomChange = () => setMapZoom(map.getZoom());
 
-    L.Popup.prototype.options.autoPanPaddingTopLeft = L.point(14, 96);
-    L.Popup.prototype.options.autoPanPaddingBottomRight = L.point(14, 24);
+    const isCompactViewport = typeof window !== 'undefined' && window.innerWidth <= 820;
+    L.Popup.prototype.options.autoPanPaddingTopLeft = L.point(12, isCompactViewport ? 104 : 96);
+    L.Popup.prototype.options.autoPanPaddingBottomRight = L.point(12, isCompactViewport ? 116 : 36);
 
     map.on('popupopen', onPopupOpen);
     map.on('popupclose', onPopupClose);
@@ -713,6 +714,16 @@ export default function JPMapCanvas({
           : snap.modeKey === 'monorail'
           ? '🚝'
           : '🚆';
+      const nextStopName =
+        (typeof snap.nextStop === 'object'
+          ? (zh ? snap.nextStop?.name : (snap.nextStop?.nameEn || snap.nextStop?.name))
+          : snap.nextStop) ||
+        snap.destName ||
+        '--';
+      const fromStopName =
+        (typeof snap.fromStop === 'object'
+          ? (zh ? snap.fromStop?.name : (snap.fromStop?.nameEn || snap.fromStop?.name))
+          : snap.fromStop) || '';
       return {
         id: snap.id,
         lineName: snap.serviceLabel || snap.lineName || snap.id,
@@ -720,10 +731,10 @@ export default function JPMapCanvas({
         color: snap.color || '#0284c7',
         modeIcon,
         kmh: speed,
-        nextStop: snap.nextStop || snap.destName || '--',
+        nextStop: nextStopName,
         dirLabel: snap.destName ? (zh ? `往 ${snap.destName}` : `to ${snap.destName}`) : '',
-        isStopped: speed < 3 && Boolean(snap.fromStop),
-        stopLabel: snap.fromStop || snap.nextStop || '',
+        isStopped: speed < 3 && Boolean(fromStopName),
+        stopLabel: fromStopName || nextStopName || '',
       };
     };
 
@@ -866,6 +877,7 @@ export default function JPMapCanvas({
       const nowMs = Date.now();
       const activeTrackId = trackedVehicleIdRef.current;
       let trackedSnap = null;
+      let trackedEntry = null;
       vMap.forEach((entry, id) => {
         const snap = computeVehicleTelemetry(entry.spec, nowMs);
         entry.marker.setLatLng([snap.lat, snap.lng]);
@@ -876,12 +888,23 @@ export default function JPMapCanvas({
         }
         if (activeTrackId && id === activeTrackId) {
           trackedSnap = snap;
+          trackedEntry = entry;
         }
       });
       if (trackedSnap) {
         setTrackedHudSnap(toTrackHudSnap(trackedSnap, isZhRef.current));
         if (followVehicleRef.current) {
-          map.panTo([trackedSnap.lat, trackedSnap.lng], {
+          let panLatLng = [trackedSnap.lat, trackedSnap.lng];
+          if (trackedEntry?.marker?.isPopupOpen?.()) {
+            const z = map.getZoom();
+            const mapSizeY = map.getSize()?.y || 640;
+            const offsetY = Math.round(Math.min(130, mapSizeY * 0.2));
+            panLatLng = map.unproject(
+              map.project([trackedSnap.lat, trackedSnap.lng], z).subtract([0, offsetY]),
+              z
+            );
+          }
+          map.panTo(panLatLng, {
             animate: true,
             duration: 0.45,
             noMoveStart: true,
@@ -2660,7 +2683,7 @@ export default function JPMapCanvas({
     Boolean(overlays.hazard_landslide);
 
   return (
-    <div className="map-stage" style={{ cursor: measureMode ? 'crosshair' : undefined }}>
+    <div className={`map-stage${trackedVehicleId ? ' is-tracking-live' : ''}`} style={{ cursor: measureMode ? 'crosshair' : undefined }}>
       <div ref={mapElRef} style={{ width: '100%', height: '100%' }} />
 
       {/* Top-Left Floating Map Utility Toolbar */}
