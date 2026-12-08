@@ -982,8 +982,8 @@ export default function JourneyPlannerDrawer({
                                   {seg.lineName || (isZh ? seg.zh : seg.en)}
                                 </span>
                                 {seg.trainLabel && <span className="norikae-train-no">{seg.trainLabel}</span>}
-                                <span className="norikae-leg-dur">{seg.mins}{isZh ? '分' : 'm'}</span>
-                                {seg.distKm > 0 && <span className="norikae-leg-km">{seg.distKm}km</span>}
+                                <span className="norikae-leg-dur">{Math.max(1, Math.round(seg.mins || 0))}{isZh ? '分' : 'm'}</span>
+                                {seg.distKm > 0 && <span className="norikae-leg-km">{Number(seg.distKm).toFixed(1)}km</span>}
                               </div>
 
                               <div className="norikae-leg-sub">

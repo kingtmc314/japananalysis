@@ -324,6 +324,9 @@ export default function JPMapCanvas({
     };
     const onZoomChange = () => setMapZoom(map.getZoom());
 
+    L.Popup.prototype.options.autoPanPaddingTopLeft = L.point(14, 96);
+    L.Popup.prototype.options.autoPanPaddingBottomRight = L.point(14, 24);
+
     map.on('popupopen', onPopupOpen);
     map.on('popupclose', onPopupClose);
     map.on('click', onMapClick);

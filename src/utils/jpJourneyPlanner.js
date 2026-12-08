@@ -372,8 +372,8 @@ function findOsmNearest(graph, point, maxKm = 5.5, limit = 6) {
 
 function findOsmRailRoute(graph, origin, dest, options = {}) {
   if (!graph || !origin || !dest) return null;
-  const starts = findOsmNearest(graph, origin, 6, 5);
-  const ends = findOsmNearest(graph, dest, 6, 5);
+  const starts = findOsmNearest(graph, origin, 5.5, 10);
+  const ends = findOsmNearest(graph, dest, 5.5, 10);
   if (!starts.length || !ends.length) return null;
 
   const endMap = new Map(ends.map((e) => [e.idx, e]));
@@ -397,9 +397,10 @@ function findOsmRailRoute(graph, origin, dest, options = {}) {
   let bestEndTotal = Infinity;
   let expansions = 0;
 
-  while (heap.size > 0 && expansions < 6500) {
+  while (heap.size > 0 && expansions < 7500) {
     const cur = heap.pop();
     if (!cur || cur.w > bestCost[cur.u] + 0.001) continue;
+    if (cur.w > bestEndTotal) break;
     expansions += 1;
 
     if (endMap.has(cur.u)) {
@@ -408,8 +409,8 @@ function findOsmRailRoute(graph, origin, dest, options = {}) {
       if (tot < bestEndTotal) {
         bestEndTotal = tot;
         hitEnd = cur.u;
-        break;
       }
+      if (endWalk === 0) break;
     }
 
     for (const edge of graph.adj[cur.u]) {
@@ -449,6 +450,7 @@ function findOsmRailRoute(graph, origin, dest, options = {}) {
       fromName: origin.zh,
       toName: `${startInfo.node.name}駅`,
       mins: wMin,
+      distKm: Math.round(startInfo.distKm * 10) / 10,
       coords: [[origin.lat, origin.lng], [startInfo.node.lat, startInfo.node.lng]],
       color: '#64748b',
     });
@@ -465,6 +467,8 @@ function findOsmRailRoute(graph, origin, dest, options = {}) {
     totalRailKm += ed.km;
     if (ed.isTransfer) {
       if (curSeg) {
+        curSeg.mins = Math.max(1, Math.round(curSeg.mins));
+        curSeg.distKm = Math.round(curSeg.distKm * 10) / 10;
         segments.push(curSeg);
         curSeg = null;
       }
@@ -477,6 +481,7 @@ function findOsmRailRoute(graph, origin, dest, options = {}) {
         fromName: `${uNode.name}駅`,
         toName: `${vNode.name}駅`,
         mins: wMin,
+        distKm: Math.round(ed.km * 10) / 10,
         coords: [[uNode.lat, uNode.lng], [vNode.lat, vNode.lng]],
         color: '#64748b',
       });
@@ -484,7 +489,11 @@ function findOsmRailRoute(graph, origin, dest, options = {}) {
     }
 
     if (!curSeg || curSeg.lineName !== ed.lineName) {
-      if (curSeg) segments.push(curSeg);
+      if (curSeg) {
+        curSeg.mins = Math.max(1, Math.round(curSeg.mins));
+        curSeg.distKm = Math.round(curSeg.distKm * 10) / 10;
+        segments.push(curSeg);
+      }
       const trNo = generateTrainNumber({
         lineName: ed.lineName,
         category: ed.cat,
@@ -524,7 +533,11 @@ function findOsmRailRoute(graph, origin, dest, options = {}) {
     }
     realMins += ed.mins;
   });
-  if (curSeg) segments.push(curSeg);
+  if (curSeg) {
+    curSeg.mins = Math.max(1, Math.round(curSeg.mins));
+    curSeg.distKm = Math.round(curSeg.distKm * 10) / 10;
+    segments.push(curSeg);
+  }
 
   if (endInfo.distKm > 0.28) {
     const wMin = Math.max(3, Math.round(endInfo.distKm * 12 * walkMul));
@@ -536,6 +549,7 @@ function findOsmRailRoute(graph, origin, dest, options = {}) {
       fromName: `${endInfo.node.name}駅`,
       toName: dest.zh,
       mins: wMin,
+      distKm: Math.round(endInfo.distKm * 10) / 10,
       coords: [[endInfo.node.lat, endInfo.node.lng], [dest.lat, dest.lng]],
       color: '#64748b',
     });
@@ -697,7 +711,7 @@ function buildCoreOptions(origin, dest, options = {}) {
   const optionsOut = [];
 
   // 1. Shinkansen / High-Speed Rail Option
-  if (modes.shinkansen) {
+  if (modes.shinkansen && directKm >= 12) {
     const origNear = findNearestStations(origin, 2);
     const destNear = findNearestStations(dest, 2);
     let bestRail = null;
@@ -801,7 +815,10 @@ function buildCoreOptions(origin, dest, options = {}) {
           curSeg.coords.push([toSt.lat, toSt.lng]);
         }
       });
-      if (curSeg) segments.push(curSeg);
+      if (curSeg) {
+        curSeg.mins = Math.max(1, Math.round(curSeg.mins));
+        segments.push(curSeg);
+      }
 
       if (dCand.distKm > 0.7) {
         segments.push({
@@ -1035,7 +1052,7 @@ function buildCoreOptions(origin, dest, options = {}) {
   }
 
   // 5. Maritime Ferry Option (for Hokkaido / Shikoku / Island crossings)
-  if (modes.ferry) {
+  if (modes.ferry && directKm >= 15) {
     let bestFerry = null;
     let bestFDist = Infinity;
     for (const f of JP_FERRIES) {

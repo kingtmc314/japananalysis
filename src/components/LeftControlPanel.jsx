@@ -730,7 +730,7 @@ export default function LeftControlPanel({
             className="layer-filter-input"
             value={layerFilter}
             onChange={(e) => setLayerFilter(e.target.value)}
-            placeholder={isZh ? '快速篩選 47 個圖層（新幹線/巴士/船/機/廁所/火山…）' : 'Filter all 47 overlays...'}
+            placeholder={isZh ? '篩選 47 圖層（新幹線/巴士/廁所…）' : 'Filter 47 layers…'}
           />
           {layerFilter && (
             <button
