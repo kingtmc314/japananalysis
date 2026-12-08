@@ -758,6 +758,11 @@ select {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.map-toolbar-top > * {
+  pointer-events: auto;
 }
 
 .hud-card {
@@ -2820,4 +2825,33 @@ select {
   }
 }
 
+/* Vector map marker zero-box centering & crisp clickable hit targets */
+.leaflet-marker-icon.jp-pin-marker-icon {
+  background: transparent !important;
+  border: none !important;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
+}
+
+.jp-pin-hit {
+  pointer-events: auto !important;
+  touch-action: manipulation;
+  user-select: none;
+  cursor: pointer;
+}
+
+.jp-pin-hit > div {
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+@media (hover: hover) {
+  .jp-pin-hit:hover > div {
+    transform: scale(1.1);
+  }
+}
 

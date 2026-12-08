@@ -8,6 +8,8 @@ import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATIONS, URBAN_RAIL_LINES } from '../
 export default function RouteSearchDrawer({
   lang,
   cityLive,
+  allRailwaysData,
+  railGeo,
   onSelectShinkansenLine,
   onFocusPoi,
   onFocusRouteLine,
@@ -16,7 +18,7 @@ export default function RouteSearchDrawer({
 }) {
   const isZh = lang === 'zh';
   const [query, setQuery] = useState('');
-  const [mode, setMode] = useState('all'); // 'all' | 'shinkansen' | 'rail' | 'expressway' | 'ferry' | 'airport'
+  const [mode, setMode] = useState('all'); // 'all' | 'all_rail' | 'shinkansen' | 'rail' | 'expressway' | 'ferry' | 'airport'
 
   const railAlerts = cityLive?.railAlerts || [];
 
@@ -104,20 +106,40 @@ export default function RouteSearchDrawer({
       });
     });
 
+    if (allRailwaysData?.lines && (mode === 'all_rail' || q)) {
+      allRailwaysData.lines.forEach((ln) => {
+        out.push({
+          id: ln.id,
+          mode: 'all_rail',
+          badge: ln.o?.replace(/(旅客鉄道|電気鉄道|電鉄|鉄道)$/, '') || ln.c,
+          color: ln.col || '#15803d',
+          zh: ln.n,
+          en: `${ln.n} (${ln.o})`,
+          sub: `${ln.o} · ${ln.st}站 · ${ln.km}km`,
+          raw: ln,
+        });
+      });
+    }
+
     return out.filter((it) => {
       if (mode !== 'all' && it.mode !== mode) return false;
       if (!q) return true;
       return `${it.zh} ${it.en} ${it.sub} ${it.badge}`.toLowerCase().includes(q);
     });
-  }, [query, mode, railAlerts]);
+  }, [query, mode, railAlerts, allRailwaysData]);
 
   const handleSelectItem = (it) => {
     if (it.mode === 'shinkansen') {
       onSelectShinkansenLine?.(it.raw.code);
       const midSt = SHINKANSEN_STATIONS[it.raw.stationIds[Math.floor(it.raw.stationIds.length / 2)]];
-      if (midSt) onFocusRouteLine?.({ coords: it.raw.stationIds.map((id) => [SHINKANSEN_STATIONS[id]?.lat, SHINKANSEN_STATIONS[id]?.lng]).filter((c) => c[0]), color: it.raw.color, zoom: 7, center: [midSt.lat, midSt.lng] });
+      const segs = railGeo?.shinkansen?.[it.raw.code]?.segments;
+      const fallback = it.raw.stationIds.map((id) => [SHINKANSEN_STATIONS[id]?.lat, SHINKANSEN_STATIONS[id]?.lng]).filter((c) => c[0]);
+      if (midSt || segs) onFocusRouteLine?.({ segments: segs, coords: fallback, color: it.raw.color, zoom: 7 });
     } else if (it.mode === 'rail') {
-      onFocusRouteLine?.({ coords: it.raw.coords, color: it.raw.color, zoom: 8, layerKey: it.id.startsWith('urb_') ? 'urban_rail' : 'limited_express' });
+      const segs = railGeo?.urban?.[it.raw.code]?.segments || railGeo?.limited_express?.[it.raw.id]?.segments;
+      onFocusRouteLine?.({ segments: segs, coords: it.raw.coords, color: it.raw.color, zoom: 8, layerKey: it.id.startsWith('urb_') ? 'urban_rail' : 'limited_express' });
+    } else if (it.mode === 'all_rail') {
+      onFocusRouteLine?.({ segments: it.raw.s, color: it.raw.col, layerKey: 'all_railways' });
     } else if (it.mode === 'expressway') {
       onFocusPoi?.({ ...it.raw, category: 'expressways' }, 'expressways');
     } else if (it.mode === 'ferry') {
@@ -135,7 +157,7 @@ export default function RouteSearchDrawer({
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0b5cab', fontWeight: 700 }}>
             <Search size={13} />
-            {isZh ? '全日本交通路線總搜尋 (新幹線/特急/高速/渡輪/空港)' : 'Search All Japan Transit Corridors'}
+            {isZh ? '全日本交通路線總搜尋 (全鐵路/新幹線/高速/渡輪/空港)' : 'Search All Japan Transit Corridors'}
           </span>
           <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
             <X size={14} />
@@ -143,7 +165,7 @@ export default function RouteSearchDrawer({
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 16 }}>
-          {isZh ? '🔍 全日本 140+ 交通幹線檢索' : '🔍 Japan 140+ Route & Corridor Search'}
+          {isZh ? '🔍 全日本 730+ 鐵路・高速・海空幹線檢索' : '🔍 Japan 730+ Rail & Corridor Search'}
         </h2>
 
         <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
@@ -154,7 +176,7 @@ export default function RouteSearchDrawer({
               className="search-input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={isZh ? '搜尋東海道、Thunderbird、E1、羽田、佐渡…' : 'Search Tokaido, Thunderbird, E1, HND…'}
+              placeholder={isZh ? '搜尋山手線、小田急、銀座線、東名高速、羽田…' : 'Search Yamanote, Odakyu, Ginza, E1, HND…'}
             />
           </div>
           <button type="button" className="btn btn-primary btn-sm" onClick={onOpenJourneyPlanner}>
@@ -165,6 +187,7 @@ export default function RouteSearchDrawer({
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 7 }}>
           {[
             { id: 'all', zh: '全部', en: 'All' },
+            { id: 'all_rail', zh: `全部鐵路(${allRailwaysData?.lines?.length || 607})`, en: 'All Rail (607)' },
             { id: 'shinkansen', zh: '新幹線(10)', en: 'Shinkansen' },
             { id: 'rail', zh: '特急/環線(15)', en: 'Express/Metro' },
             { id: 'expressway', zh: '高速/橋隧(55)', en: 'Expressways' },
@@ -182,11 +205,16 @@ export default function RouteSearchDrawer({
             </button>
           ))}
         </div>
+        {items.length > 80 && (
+          <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 6 }}>
+            {isZh ? `符合 ${items.length} 條路線，顯示前 80 條（可輸入關鍵字縮小範圍）` : `${items.length} matches, showing first 80`}
+          </div>
+        )}
       </div>
 
       <div className="inspector-body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {items.map((it) => (
+          {items.slice(0, 80).map((it) => (
             <div key={it.id} className="stat-card" style={{ padding: '8px 10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <span style={{ background: it.color, color: '#fff', fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 4 }}>
@@ -204,7 +232,7 @@ export default function RouteSearchDrawer({
               <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{it.sub}</div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 5 }}>
                 <button type="button" className="btn btn-sm" style={{ padding: '2px 7px', fontSize: 10.5 }} onClick={() => handleSelectItem(it)}>
-                  {it.mode === 'ferry' ? <Ship size={10} /> : it.mode === 'airport' ? <Plane size={10} /> : it.mode === 'shinkansen' || it.mode === 'rail' ? <TrainFront size={10} /> : <MapPin size={10} />}
+                  {it.mode === 'ferry' ? <Ship size={10} /> : it.mode === 'airport' ? <Plane size={10} /> : it.mode === 'shinkansen' || it.mode === 'rail' || it.mode === 'all_rail' ? <TrainFront size={10} /> : <MapPin size={10} />}
                   <span>{isZh ? '地圖顯示' : 'Show on Map'}</span>
                 </button>
               </div>

@@ -17,6 +17,10 @@ const CAT_LABELS = {
   aqi_stations: { zh: '空氣質素與 PM2.5 站點', en: 'Air Quality & PM2.5', color: '#16a34a' },
   marine_buoys: { zh: '海洋海峽浪高水溫站', en: 'Marine Wave & SST Buoy', color: '#0284c7' },
   rail_alerts: { zh: 'Yahoo! 鐵路運行警報', en: 'Rail Operation Alert', color: '#dc2626' },
+  shinkansen_line: { zh: '日本新幹線幹線', en: 'Shinkansen Line', color: '#0066cc' },
+  urban_rail: { zh: '都市環狀・機場鐵道線', en: 'Metro / Airport Line', color: '#16a34a' },
+  all_railways: { zh: '日本鐵路路線 (國土交通省 N02-24)', en: 'Japan Railway Line (MLIT)', color: '#059669' },
+  all_rail_stations: { zh: '日本鐵路車站 (國土交通省 N02-24)', en: 'Japan Rail Station (MLIT)', color: '#0f766e' },
   limited_express: { zh: 'JR 特急・觀光列車走廊', en: 'JR Limited Express', color: '#7c3aed' },
   expressways: { zh: '高速道路 / 大橋 / 隧道', en: 'Expressway / Crossing', color: '#0d9488' },
   sa_pa: { zh: '高速公路服務區 SA / PA', en: 'Expressway SA / PA', color: '#0f766e' },
@@ -231,6 +235,57 @@ export default function PoiDetailDrawer({
                 METAR: {poi.metar.rawOb}
               </div>
             )}
+          </div>
+        )}
+
+        {poi.category === 'all_railways' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+              <span style={{ background: poi.col || '#0b5cab', color: '#fff', fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
+                {poi.catLabelZh || poi.c}
+              </span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>{poi.o}</span>
+            </div>
+            <div className="num" style={{ fontSize: 12, color: '#334155' }}>
+              🚉 {poi.st || 0} {isZh ? '站' : 'stns'} · 📏 {poi.km || 0} km
+            </div>
+            <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+              {isZh ? '國土交通省 國土數值情報 N02-24 實測曲線軌道' : 'MLIT National Land Numerical Information N02-24'}
+            </div>
+          </div>
+        )}
+
+        {poi.category === 'all_rail_stations' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', marginBottom: 5 }}>
+              {isZh ? `停靠路線 (${poi.lines?.length || 0} 條)` : `Serving Lines (${poi.lines?.length || 0})`}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {(poi.lines || []).map((ln, idx) => (
+                <span key={idx} style={{ background: '#eff6ff', color: '#1d4ed8', fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>
+                  {ln}
+                </span>
+              ))}
+            </div>
+            {poi.ops?.length > 0 && (
+              <div style={{ fontSize: 11.2, color: '#475569', marginTop: 6 }}>
+                🏢 {poi.ops.join(' · ')}
+              </div>
+            )}
+          </div>
+        )}
+
+        {(poi.category === 'shinkansen_line' || poi.category === 'urban_rail') && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+              <span style={{ background: poi.color || '#0066cc', color: '#fff', fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
+                {poi.operator || (poi.category === 'shinkansen_line' ? '新幹線' : '都市鐵道')}
+              </span>
+              {poi.maxSpeedKmh && <span className="num" style={{ fontSize: 11.5, fontWeight: 700 }}>{poi.maxSpeedKmh} km/h</span>}
+            </div>
+            <div style={{ fontSize: 12, color: '#334155' }}>
+              {poi.routeZh || poi.trains || poi.en}
+            </div>
           </div>
         )}
 

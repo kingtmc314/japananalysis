@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Layers, Map as MapIcon, Newspaper, TrainFront } from 'lucide-react';
 import AirportDrawer from './components/AirportDrawer';
 import AnalyticsView from './components/AnalyticsView';
@@ -57,6 +57,8 @@ const DEFAULT_OVERLAYS = {
   live_trains: false,
   urban_rail: false,
   limited_express: false,
+  all_railways: false,
+  all_rail_stations: false,
   rail_alerts: false,
   expressways: false,
   sa_pa: false,
@@ -87,9 +89,16 @@ export default function App() {
   const [overlays, setOverlays] = useState(() => ({ ...DEFAULT_OVERLAYS }));
   const [activeScenario, setActiveScenario] = useState('clean');
   const [selectedShinkansen, setSelectedShinkansen] = useState(() => ALL_SHINKANSEN_LINES.map((l) => l.code));
+  const [selectedRailCats, setSelectedRailCats] = useState(['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'tram_mono']);
   const [measureMode, setMeasureMode] = useState(false);
 
   const [prefGeoJson, setPrefGeoJson] = useState(null);
+  const [railGeo, setRailGeo] = useState(null);
+  const [expresswaysGeo, setExpresswaysGeo] = useState(null);
+  const [allRailwaysData, setAllRailwaysData] = useState(null);
+  const [allStationsData, setAllStationsData] = useState(null);
+  const [loadingAllRail, setLoadingAllRail] = useState(false);
+  const allRailLoadedRef = useRef(false);
   const [liveData, setLiveData] = useState(null);
   const [cityLive, setCityLive] = useState(null);
   const [marineLive, setMarineLive] = useState(null);
@@ -174,12 +183,51 @@ export default function App() {
     }
   }, []);
 
+  const ensureAllRailLoaded = useCallback(() => {
+    if (allRailLoadedRef.current) return;
+    allRailLoadedRef.current = true;
+    setLoadingAllRail(true);
+    Promise.all([
+      fetch('./data/jp-all-railways.json?v=1').then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      }),
+      fetch('./data/jp-all-stations.json?v=1').then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      }),
+    ])
+      .then(([railJson, stJson]) => {
+        setAllRailwaysData(railJson);
+        setAllStationsData(stJson);
+      })
+      .catch((err) => {
+        console.error('Failed to load all-Japan rail/stations JSON:', err);
+        allRailLoadedRef.current = false;
+      })
+      .finally(() => setLoadingAllRail(false));
+  }, []);
+
   useEffect(() => {
     fetch('./data/jp-47-prefectures.geojson?v=1')
       .then((r) => r.json())
       .then((gj) => setPrefGeoJson(gj))
       .catch((err) => console.error('Failed to load 47-pref GeoJSON:', err));
+    fetch('./data/jp-rail-geo.json?v=1')
+      .then((r) => r.json())
+      .then((rg) => setRailGeo(rg))
+      .catch((err) => console.error('Failed to load JP curved rail JSON:', err));
+    fetch('./data/jp-expressways-geo.json?v=1')
+      .then((r) => r.json())
+      .then((eg) => setExpresswaysGeo(eg))
+      .catch((err) => console.error('Failed to load JP expressways JSON:', err));
   }, []);
+
+  useEffect(() => {
+    if (overlays.all_railways || overlays.all_rail_stations || showRouteSearchDrawer) {
+      ensureAllRailLoaded();
+    }
+  }, [overlays.all_railways, overlays.all_rail_stations, showRouteSearchDrawer, ensureAllRailLoaded]);
 
   useEffect(() => {
     const tid = setTimeout(() => {
@@ -452,6 +500,16 @@ export default function App() {
             setOverlays={setOverlays}
             selectedShinkansen={selectedShinkansen}
             setSelectedShinkansen={setSelectedShinkansen}
+            selectedRailCats={selectedRailCats}
+            setSelectedRailCats={setSelectedRailCats}
+            allRailwaysData={allRailwaysData}
+            allStationsData={allStationsData}
+            loadingAllRail={loadingAllRail}
+            onEnsureAllRailLoaded={ensureAllRailLoaded}
+            onFocusRailLine={(line) => {
+              setOverlays((p) => ({ ...p, all_railways: true }));
+              setActiveTrailOverlay({ segments: line.s, color: line.col });
+            }}
             activeScenario={activeScenario}
             onApplyScenario={handleApplyScenario}
             onClearAllLayers={handleClearAllLayers}
@@ -473,6 +531,12 @@ export default function App() {
             setActiveMetric={setActiveMetric}
             prefectures={enrichedPrefectures}
             prefGeoJson={prefGeoJson}
+            railGeo={railGeo}
+            expresswaysGeo={expresswaysGeo}
+            allRailwaysData={allRailwaysData}
+            allStationsData={allStationsData}
+            loadingAllRail={loadingAllRail}
+            selectedRailCats={selectedRailCats}
             selectedPrefId={selectedPrefId}
             onSelectPrefecture={handleSelectPrefecture}
             overlays={overlays}
@@ -592,6 +656,8 @@ export default function App() {
             <RouteSearchDrawer
               lang={lang}
               cityLive={cityLive}
+              allRailwaysData={allRailwaysData}
+              railGeo={railGeo}
               onSelectShinkansenLine={(code) => {
                 setOverlays((p) => ({ ...p, shinkansen: true }));
                 setSelectedShinkansen((prev) => (prev.includes(code) ? prev : [...prev, code]));
@@ -599,7 +665,9 @@ export default function App() {
               onFocusPoi={handleFocusPoi}
               onFocusRouteLine={(tr) => {
                 if (tr.layerKey) setOverlays((p) => ({ ...p, [tr.layerKey]: true }));
-                if (tr.coords) setActiveTrailOverlay({ coords: tr.coords, color: tr.color });
+                if (tr.segments || tr.coords) {
+                  setActiveTrailOverlay({ segments: tr.segments, coords: tr.coords, color: tr.color });
+                }
               }}
               onOpenJourneyPlanner={() => {
                 closeAllDrawers();

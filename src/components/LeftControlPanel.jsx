@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   BookOpen,
@@ -52,7 +52,7 @@ const SCENARIOS = [
   { id: 'disaster', zh: '🌋 地震火山', en: '🌋 Quakes', metric: 'none', overlays: { earthquakes: true, volcanoes: true, jma_warnings: true, nuclear: true, evacuation_shelters: true } },
   { id: 'hazard_map', zh: '🌊 海嘯洪水', en: '🌊 Hazard', metric: 'seismicRisk', overlays: { hazard_tsunami: true, hazard_flood: true, earthquakes: true } },
   { id: 'weather_radar', zh: '🌧️ 雷達衛星', en: '🌧️ Radar', metric: 'liveTemp', overlays: { rain_radar: true, himawari: true, amedas: true } },
-  { id: 'shinkansen_rail', zh: '🚄 新幹線', en: '🚄 Shinkansen', metric: 'none', overlays: { shinkansen: true, live_trains: true, limited_express: true, rail_alerts: true } },
+  { id: 'shinkansen_rail', zh: '🚄 全日本鐵路', en: '🚄 All JP Rail', metric: 'none', overlays: { all_railways: true, all_rail_stations: true, shinkansen: true, live_trains: true, rail_alerts: true } },
   { id: 'roads_air', zh: '🛣️ 高速機場', en: '🛣️ Roads/Air', metric: 'none', overlays: { expressways: true, sa_pa: true, airports: true } },
   { id: 'tourism', zh: '🏯 世界遺產', en: '🏯 Heritage', metric: 'none', overlays: { attractions: true, gourmet_markets: true, shopping_districts: true, events: true } },
   { id: 'ski_marine', zh: '🎿 滑雪追櫻', en: '🎿 Ski/Sakura', metric: 'none', overlays: { onsen_ski: true, marine_buoys: true, sakura_koyo: true, outdoor_trails: true } },
@@ -81,7 +81,7 @@ const HUB_TABS = [
     color: '#0066cc',
     zh: '鐵路新幹線',
     en: 'Rail',
-    keys: ['shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts'],
+    keys: ['all_railways', 'all_rail_stations', 'shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts'],
   },
   {
     id: 'roads_air',
@@ -130,6 +130,8 @@ const HUB_LAYERS = {
     { key: 'marine_buoys', zh: '沿岸海峽 20 站實時浪高與海溫', en: '20 Coastal Marine Wave/SST Points', dot: '#0284c7', live: true },
   ],
   rail: [
+    { key: 'all_railways', zh: '全日本全部鐵路網 (607線・179社・官圖曲線)', en: 'All Japan Railways (607 Lines · 179 Ops)', dot: '#059669' },
+    { key: 'all_rail_stations', zh: '全日本全部鐵路車站 (9,048站・縮放顯示)', en: 'All 9,048 Japan Rail Stations (Zoom)', dot: '#0f766e' },
     { key: 'shinkansen', zh: '全國 10 線新幹線＋108 車站', en: 'All 10 Shinkansen Lines (108 Stns)', dot: '#0066cc' },
     { key: 'live_trains', zh: '新幹線動態模擬列車位置 (實時追蹤)', en: 'Live Moving Shinkansen Trains', dot: '#dc2626', live: true },
     { key: 'urban_rail', zh: '都市圈環狀・機場特急走廊 (山手/大阪/機場)', en: 'Metro Loops & Airport Express', dot: '#16a34a' },
@@ -172,6 +174,13 @@ export default function LeftControlPanel({
   setOverlays,
   selectedShinkansen,
   setSelectedShinkansen,
+  selectedRailCats,
+  setSelectedRailCats,
+  allRailwaysData,
+  allStationsData,
+  loadingAllRail,
+  onEnsureAllRailLoaded,
+  onFocusRailLine,
   activeScenario,
   onApplyScenario,
   onClearAllLayers,
@@ -190,6 +199,12 @@ export default function LeftControlPanel({
   const [hubTab, setHubTab] = useState('disaster');
   const [metricGroup, setMetricGroup] = useState('realtime');
   const [openSec, setOpenSec] = useState({ metrics: true, basemap: false });
+
+  useEffect(() => {
+    if (query.trim().length >= 1) {
+      onEnsureAllRailLoaded?.();
+    }
+  }, [query, onEnsureAllRailLoaded]);
 
   const toggleSec = (k) => setOpenSec((p) => ({ ...p, [k]: !p[k] }));
   const activeLayerCount = Object.values(overlays).filter(Boolean).length;
@@ -218,6 +233,47 @@ export default function LeftControlPanel({
         push('shinkansen', `st_${st.id}`, `${st.zh} (${st.en})`, '新幹線站', st, 'shinkansen', 11);
       }
     });
+    if (allRailwaysData?.lines) {
+      let lineHits = 0;
+      for (const ln of allRailwaysData.lines) {
+        if (lineHits >= 6) break;
+        if (`${ln.n} ${ln.o}`.toLowerCase().includes(q)) {
+          push('rail_line', ln.id, ln.n, `${ln.o} · ${ln.st}站`, ln, 'all_railways', 10);
+          lineHits += 1;
+        }
+      }
+    }
+    if (allStationsData?.s) {
+      const { o: opsArr, l: linesArr, s: stArr } = allStationsData;
+      let stHits = 0;
+      for (let i = 0; i < stArr.length && stHits < 6; i++) {
+        const row = stArr[i];
+        const sname = row[0];
+        const lineNames = (row[3] || []).map((li) => linesArr[li]).filter(Boolean);
+        const opNames = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
+        if (`${sname} ${lineNames[0] || ''}`.toLowerCase().includes(q)) {
+          push(
+            'all_station',
+            `allst_${i}`,
+            `${sname}駅`,
+            `${lineNames.slice(0, 2).join('・')} (${opNames[0] || ''})`,
+            {
+              id: `allst_${i}`,
+              zh: `${sname}駅`,
+              en: `${sname} Station`,
+              lat: row[1],
+              lng: row[2],
+              lines: lineNames,
+              ops: opNames,
+              category: 'all_rail_stations',
+            },
+            'all_rail_stations',
+            13
+          );
+          stHits += 1;
+        }
+      }
+    }
     ALL_JP_AIRPORTS.forEach((ap) => {
       if (`${ap.zh} ${ap.en} ${ap.iata} ${ap.icao}`.toLowerCase().includes(q)) {
         push('poi', `ap_${ap.icao}`, `${ap.iata} · ${isZh ? ap.zh : ap.en}`, '機場', ap, 'airports', 11);
@@ -284,8 +340,8 @@ export default function LeftControlPanel({
       }
     });
 
-    return results.slice(0, 16);
-  }, [query, isZh, liveData]);
+    return results.slice(0, 18);
+  }, [query, isZh, liveData, allRailwaysData, allStationsData]);
 
   const handlePickSearch = (res) => {
     setQuery('');
@@ -295,6 +351,16 @@ export default function LeftControlPanel({
     } else if (res.type === 'shinkansen') {
       setOverlays((p) => ({ ...p, shinkansen: true }));
       onSelectShinkansenStation(res.item.id);
+      onFlyTo({ lat: res.item.lat, lng: res.item.lng, zoom: res.zoom });
+    } else if (res.type === 'rail_line') {
+      const bb = res.item.bb;
+      const lat = bb ? (bb[0] + bb[2]) / 2 : 35.68;
+      const lng = bb ? (bb[1] + bb[3]) / 2 : 139.77;
+      onFocusRailLine?.(res.item);
+      onSelectPoi({ ...res.item, zh: res.item.n, en: `${res.item.n} (${res.item.o})`, category: 'all_railways', lat, lng }, true);
+    } else if (res.type === 'all_station') {
+      setOverlays((p) => ({ ...p, all_railways: true, all_rail_stations: true }));
+      onSelectPoi(res.item, true);
       onFlyTo({ lat: res.item.lat, lng: res.item.lng, zoom: res.zoom });
     } else if (res.type === 'city') {
       onFlyTo({ lat: res.item.lat, lng: res.item.lng, zoom: res.zoom });
@@ -412,13 +478,13 @@ export default function LeftControlPanel({
         </div>
       </div>
 
-      {/* Layer Hub (6 Thematic Tabs -> 35 Total Layers) */}
+      {/* Layer Hub (6 Thematic Tabs -> 37 Total Layers) */}
       <div className="sidebar-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <div className="section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Activity size={13} color="#0b5cab" />
             <span>
-              {isZh ? `實時專題圖層 (35 層 · ${activeLayerCount} 啟用)` : `Live Map Layers (35 · ${activeLayerCount} On)`}
+              {isZh ? `實時專題圖層 (37 層 · ${activeLayerCount} 啟用)` : `Live Map Layers (37 · ${activeLayerCount} On)`}
             </span>
           </div>
         </div>
@@ -497,6 +563,85 @@ export default function LeftControlPanel({
             </label>
           ))}
         </div>
+
+        {hubTab === 'rail' && (overlays.all_railways || overlays.all_rail_stations) && (
+          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border-light)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 4 }}>
+              <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
+                {isZh ? '篩選日本全鐵路系統 (607線)' : 'Filter All Rail Categories (607)'}
+              </span>
+              <div style={{ display: 'flex', gap: 3 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ padding: '1px 5px', fontSize: 9.8 }}
+                  onClick={() => setSelectedRailCats?.(['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'tram_mono'])}
+                >
+                  {isZh ? '全選' : 'All'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ padding: '1px 5px', fontSize: 9.8 }}
+                  onClick={() => setSelectedRailCats?.(['shinkansen', 'jr'])}
+                >
+                  JR
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ padding: '1px 5px', fontSize: 9.8 }}
+                  onClick={() => setSelectedRailCats?.(['metro', 'private', 'tram_mono'])}
+                >
+                  {isZh ? '地鐵私鐵' : 'Metro/Priv'}
+                </button>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {[
+                { id: 'shinkansen', zh: '新幹線(9)', en: 'Shinkansen(9)', color: '#0066cc' },
+                { id: 'jr', zh: 'JR在來線(170)', en: 'JR Conv(170)', color: '#15803d' },
+                { id: 'metro', zh: '地鐵(42)', en: 'Metro(42)', color: '#2563eb' },
+                { id: 'private', zh: '私鐵(200)', en: 'Private(200)', color: '#ea580c' },
+                { id: 'third_sector', zh: '第三部門(67)', en: '3rd-Sec(67)', color: '#7c3aed' },
+                { id: 'tram_mono', zh: '路面/單軌/纜車(119)', en: 'Tram/Mono(119)', color: '#db2777' },
+              ].map((cat) => {
+                const on = (selectedRailCats || []).includes(cat.id);
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className="pill-btn"
+                    style={{
+                      fontSize: 10,
+                      padding: '2px 6px',
+                      borderColor: on ? cat.color : undefined,
+                      background: on ? `${cat.color}18` : undefined,
+                      color: on ? cat.color : undefined,
+                      fontWeight: on ? 700 : 500,
+                    }}
+                    onClick={() =>
+                      setSelectedRailCats?.((prev) =>
+                        prev.includes(cat.id) ? prev.filter((c) => c !== cat.id) : [...prev, cat.id]
+                      )
+                    }
+                  >
+                    {isZh ? cat.zh : cat.en}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ fontSize: 10, color: '#64748b', marginTop: 4 }}>
+              {loadingAllRail
+                ? isZh
+                  ? '⏳ 正在載入國土交通省 N02-24 鐵路與車站幾何…'
+                  : '⏳ Loading MLIT N02-24 rail geometries…'
+                : isZh
+                ? '💡 縮放至市區自動顯示全國 9,048 車站，點按路線或車站可查詳情'
+                : '💡 Zoom in to reveal all 9,048 stations; click any track or station'}
+            </div>
+          </div>
+        )}
 
         {hubTab === 'rail' && (overlays.shinkansen || overlays.live_trains) && (
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border-light)' }}>
