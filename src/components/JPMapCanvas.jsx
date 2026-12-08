@@ -199,6 +199,7 @@ export default function JPMapCanvas({
   const liveTrainsRef = useRef([]);
   const routeLayerRef = useRef(null);
   const trailOverlayRef = useRef(null);
+  const lastFittedTrailRef = useRef(null);
   const userLayerRef = useRef(null);
   const measureLayerRef = useRef(null);
   const basemapRef = useRef(null);
@@ -875,7 +876,8 @@ export default function JPMapCanvas({
     const syncStations = () => {
       const z = map.getZoom();
       const bounds = map.getBounds().pad(0.15);
-      const minLines = z < 9 ? 3 : z < 11 ? 2 : 1;
+      const isDense = visibleLineIdxSet.size > 60;
+      const minLines = !isDense ? 1 : z < 9 ? 3 : z < 11 ? 2 : 1;
       const cap = z < 9 ? 160 : z < 11 ? 320 : 520;
 
       const cands = [];
@@ -1452,20 +1454,85 @@ export default function JPMapCanvas({
       map.removeLayer(trailOverlayRef.current);
       trailOverlayRef.current = null;
     }
-    const geom = activeTrailOverlay?.segments || activeTrailOverlay?.coords;
+    if (!activeTrailOverlay) {
+      lastFittedTrailRef.current = null;
+      return;
+    }
+    const geom = activeTrailOverlay.segments || activeTrailOverlay.coords;
     if (!geom?.length) return;
     const flatPts = Array.isArray(geom[0]?.[0]) ? geom.flat() : geom;
     if (!flatPts.length) return;
     const grp = L.layerGroup().addTo(map);
     L.polyline(geom, { color: '#ffffff', weight: 8.5, opacity: 0.92, pane: 'railTrackPane', smoothFactor: 0.35, interactive: false }).addTo(grp);
-    L.polyline(geom, { color: activeTrailOverlay.color || '#0284c7', weight: 5, smoothFactor: 0.35, pane: 'railTrackPane' }).addTo(grp);
-    trailOverlayRef.current = grp;
-    try {
-      map.fitBounds(L.latLngBounds(flatPts), { padding: [70, 70] });
-    } catch {
-      // ignore
+    const pl = L.polyline(geom, { color: activeTrailOverlay.color || '#0284c7', weight: 5, smoothFactor: 0.35, pane: 'railTrackPane' });
+    const lineObj = activeTrailOverlay.lineObj;
+    if (lineObj) {
+      const lName = lineObj.n || lineObj.zh || activeTrailOverlay.lineName || '';
+      const lOp = lineObj.o || lineObj.operator || '';
+      pl.bindTooltip(`🚆 ${lName}${lOp ? ` (${lOp})` : ''}`, { sticky: true });
+      pl.bindPopup(() => {
+        const expCat = lineObj.stationIds
+          ? 'shinkansen_line'
+          : lineObj.c
+          ? 'all_railways'
+          : lineObj.id?.startsWith?.('lex_')
+          ? 'limited_express'
+          : 'urban_rail';
+        const profile = getRailLineProfile(lineObj, expCat);
+        const ordSt = allStationsData ? getOrderedStationsForLine(lineObj, allStationsData) : [];
+        const { terminiZh } = buildLineDirectionLabels({
+          lineName: lName,
+          routeZh: lineObj.routeZh || profile.routeZh,
+          orderedStations: ordSt,
+        });
+        const alerts = matchRailAlertsForLine(lName, cityLive?.railAlerts || []);
+        return buildLinePopupHtml({
+          name: lName,
+          operator: lOp || profile.operator,
+          categoryLabel: isZh ? profile.categoryLabelZh : profile.categoryLabelEn,
+          color: activeTrailOverlay.color || profile.color,
+          stationCount: lineObj.st || ordSt.length || lineObj.stationIds?.length || 0,
+          km: lineObj.km || lineObj.lengthKm || 0,
+          profile,
+          terminiZh,
+          alerts,
+          isZh,
+        });
+      });
+      pl.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        const cat = lineObj.stationIds
+          ? 'shinkansen_line'
+          : lineObj.c
+          ? 'all_railways'
+          : lineObj.id?.startsWith?.('lex_')
+          ? 'limited_express'
+          : 'urban_rail';
+        const bb = lineObj.bb;
+        onSelectPoi(
+          {
+            ...lineObj,
+            zh: lineObj.n || lineObj.zh || lName,
+            en: lineObj.en || `${lName} (${lineObj.o || ''})`,
+            category: cat,
+            lat: e?.latlng?.lat ?? (bb ? (bb[0] + bb[2]) / 2 : flatPts[0][0]),
+            lng: e?.latlng?.lng ?? (bb ? (bb[1] + bb[3]) / 2 : flatPts[0][1]),
+          },
+          false
+        );
+      });
     }
-  }, [activeTrailOverlay]);
+    pl.addTo(grp);
+    trailOverlayRef.current = grp;
+    if (lastFittedTrailRef.current !== activeTrailOverlay) {
+      lastFittedTrailRef.current = activeTrailOverlay;
+      try {
+        map.fitBounds(L.latLngBounds(flatPts), { padding: [70, 70] });
+      } catch {
+        // ignore
+      }
+    }
+  }, [activeTrailOverlay, allStationsData, cityLive, isZh, onSelectPoi]);
 
   // 14. Interactive Distance & Radius Measure Tool
   const totalMeasureKm = useMemo(() => {

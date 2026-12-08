@@ -564,7 +564,6 @@ export default function App() {
             onEnsureAllRailLoaded={ensureAllRailLoaded}
             onFocusRailLine={(line) => {
               ensureAllRailLoaded();
-              setOverlays((p) => ({ ...p, all_railways: true }));
               setActiveTrailOverlay({ segments: line.s, color: line.col, lineName: line.n, lineObj: line });
             }}
             onOpenRouteSearch={() => {
@@ -637,7 +636,6 @@ export default function App() {
               allStationsData={allStationsData}
               onFocusRailLine={(line) => {
                 ensureAllRailLoaded();
-                setOverlays((p) => ({ ...p, all_railways: true }));
                 setActiveTrailOverlay({ segments: line.s, color: line.col, lineName: line.n, lineObj: line });
                 const bb = line.bb;
                 const lat = bb ? (bb[0] + bb[2]) / 2 : 35.68;
@@ -750,7 +748,7 @@ export default function App() {
               }}
               onFocusPoi={handleFocusPoi}
               onFocusRouteLine={(tr) => {
-                if (tr.layerKey) setOverlays((p) => ({ ...p, [tr.layerKey]: true }));
+                if (tr.layerKey && tr.layerKey !== 'all_railways') setOverlays((p) => ({ ...p, [tr.layerKey]: true }));
                 if (tr.segments || tr.coords) {
                   setActiveTrailOverlay({
                     segments: tr.segments,
