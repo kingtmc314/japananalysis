@@ -4,6 +4,19 @@
 
 const PARALLEL_CLASS_CACHE = new WeakMap();
 
+export function getParallelZoomScale(z) {
+  return (
+    z <= 6 ? 0.55 :
+    z <= 9 ? 0.82 :
+    z <= 12 ? 0.95 :
+    z === 13 ? 0.78 :
+    z === 14 ? 0.58 :
+    z === 15 ? 0.40 :
+    z === 16 ? 0.25 :
+    0.16
+  );
+}
+
 function getParallelPolylineClass(L) {
   if (!L) return null;
   if (PARALLEL_CLASS_CACHE.has(L)) return PARALLEL_CLASS_CACHE.get(L);
@@ -17,7 +30,7 @@ function getParallelPolylineClass(L) {
       if (!this._rings?.length) return;
 
       const z = this._map ? this._map.getZoom() : 10;
-      const zScale = z <= 6 ? 0.62 : z <= 9 ? 0.85 : z <= 12 ? 1.0 : 1.18;
+      const zScale = getParallelZoomScale(z);
 
       const segNormal = (a, b) => {
         const dx = b.x - a.x;
@@ -78,7 +91,7 @@ function getParallelPolylineClass(L) {
               nx = mx / md;
               ny = my / md;
               const cosHalf = nx * n1[0] + ny * n1[1];
-              miter = Math.min(1.6, 1 / Math.max(0.5, cosHalf));
+              miter = Math.min(1.25, 1 / Math.max(0.5, cosHalf));
             } else {
               nx = n1[0];
               ny = n1[1];
@@ -114,6 +127,9 @@ export function createParallelPolyline(L, latlngs, options = {}) {
   if (!ParallelPolyline) return null;
   return new ParallelPolyline(latlngs, options);
 }
+
+const BIN_AXIS_X = [1, Math.SQRT1_2, 0, -Math.SQRT1_2];
+const BIN_AXIS_Y = [0, Math.SQRT1_2, 1, Math.SQRT1_2];
 
 function quantizeOrientationBin(dLat, dLng) {
   const ang = ((Math.atan2(dLat, dLng) * 180) / Math.PI + 180) % 180;
@@ -176,8 +192,6 @@ export function computeParallelLineOffsets(items, opts = {}) {
         const edgeLen = Math.hypot(dLat, dLng);
         if (edgeLen < 1e-7) continue;
 
-        const uLat = dLat / edgeLen;
-        const uLng = dLng / edgeLen;
         const bin = quantizeOrientationBin(dLat, dLng);
         const steps = edgeLen <= cellDeg * 0.75 ? 1 : Math.min(20, Math.ceil(edgeLen / (cellDeg * 0.85)));
 
@@ -190,9 +204,9 @@ export function computeParallelLineOffsets(items, opts = {}) {
           lastGk = gk;
           const bucket = grid.get(gk);
           if (!bucket) {
-            grid.set(gk, [itIdx, uLng, uLat]);
-          } else if (bucket[bucket.length - 3] !== itIdx) {
-            bucket.push(itIdx, uLng, uLat);
+            grid.set(gk, [itIdx]);
+          } else if (!bucket.includes(itIdx)) {
+            bucket.push(itIdx);
           }
         }
       }
@@ -228,14 +242,14 @@ export function computeParallelLineOffsets(items, opts = {}) {
 
         // Check center cell first, then 8 neighbors for fast early exit
         const centerB = grid.get(gridKey(cLa, cLn, bin));
-        let hasOther = Boolean(centerB && (centerB.length > 3 || centerB[0] !== itIdx));
+        let hasOther = Boolean(centerB && (centerB.length > 1 || centerB[0] !== itIdx));
         if (!hasOther) {
           for (let dLa = -1; dLa <= 1 && !hasOther; dLa++) {
             const baseLa = cLa + dLa;
             for (let dLn = -1; dLn <= 1; dLn++) {
               if (dLa === 0 && dLn === 0) continue;
               const b = grid.get(gridKey(baseLa, cLn + dLn, bin));
-              if (b && (b.length > 3 || b[0] !== itIdx)) {
+              if (b && (b.length > 1 || b[0] !== itIdx)) {
                 hasOther = true;
                 break;
               }
@@ -247,9 +261,6 @@ export function computeParallelLineOffsets(items, opts = {}) {
         const uLat = tLat / tLen;
         const uLng = tLng / tLen;
         coIdxs.length = 0;
-        let minNid = itIdx;
-        let anchorLng = uLng;
-        let anchorLat = uLat;
         let selfSeen = false;
 
         for (let dLa = -1; dLa <= 1; dLa++) {
@@ -257,16 +268,12 @@ export function computeParallelLineOffsets(items, opts = {}) {
           for (let dLn = -1; dLn <= 1; dLn++) {
             const b = grid.get(gridKey(baseLa, cLn + dLn, bin));
             if (!b) continue;
-            for (let k = 0; k < b.length; k += 3) {
+            for (let k = 0; k < b.length; k++) {
               const nid = b[k];
               if (coIdxs.includes(nid)) continue;
               coIdxs.push(nid);
               if (nid === itIdx) {
                 selfSeen = true;
-              } else if (nid < minNid) {
-                minNid = nid;
-                anchorLng = b[k + 1];
-                anchorLat = b[k + 2];
               }
             }
           }
@@ -280,11 +287,18 @@ export function computeParallelLineOffsets(items, opts = {}) {
           if (coIdxs[j] < itIdx) rank++;
         }
 
-        const dot = uLng * anchorLng + uLat * anchorLat;
+        const dot = uLng * BIN_AXIS_X[bin] + uLat * BIN_AXIS_Y[bin];
         const alignSign = dot >= 0 ? 1 : -1;
         const rawSlot = rank - (K - 1) / 2;
         const clampedSlot = Math.max(-maxHalfSlots, Math.min(maxHalfSlots, rawSlot));
         offs[i] = clampedSlot * spacingPx * alignSign;
+      }
+
+      // Suppress isolated 1-vertex boundary sign flips before smoothing
+      for (let i = 1; i < len - 1; i++) {
+        if (offs[i - 1] * offs[i + 1] > 0.25 && offs[i] * offs[i - 1] < -0.25) {
+          offs[i] = -offs[i];
+        }
       }
 
       // Smooth transitions where parallel lines join or diverge

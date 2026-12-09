@@ -1,9 +1,24 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.5.3';
+export const APP_VERSION = 'v2.5.4';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.5.4',
+    date: '2026-12-08',
+    titleZh: 'JP InfoMap Pro v2.5.4 — 鐵路／新幹線軌道精準貼合修正、複線分裂消除與高崎站接續補正',
+    titleJa: 'JP InfoMap Pro v2.5.4 — 新幹線・在来線ポリライン軌道密着補正・複線ズレ解消・高崎駅連続化',
+    titleEn: 'JP InfoMap Pro v2.5.4 — Street-Level OSM Rail Track Alignment, Double-Track Split Elimination & Hokuriku Takasaki Fix',
+    items: [
+      {
+        type: 'fix',
+        zh: '【鐵路複線錯位分裂與街道級放大對齊修正】修正平行偏移引擎於雙向複線與跨格切換時因切線方向翻轉造成的「一條變兩條・交錯飄移」問題，並改採縮放級別自適應微調，確保街道級放大（z14–16）緊貼真實鐵軌與車站標記；同時整合全 10 條新幹線為單一高精度中心線並補全北陸新幹線高崎站接續軌跡。',
+        ja: '【複線ズレ・交差点反転の解消と市街地ズーム密着補正】平行オフセット処理の対向複線方向統一とズーム連動スケーリングを導入し、市街地ズーム (z14–16) でも実路線と駅マーカーに正確に重なるよう補正。全10新幹線を単一中心線化し、北陸新幹線・高崎駅構内の欠損も解消しました。',
+        en: 'Canonicalized segment tangents in parallelLines to eliminate opposite-direction double-track splits and sign-flip crossovers, tightened z13–z18 offset scaling onto real OSM rail beds, and exported unified centerlines for all 10 Shinkansen lines including the Takasaki throat.',
+      },
+    ],
+  },
   {
     version: 'v2.5.3',
     date: '2026-12-08',

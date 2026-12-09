@@ -711,8 +711,8 @@ def route_corridor_via_osm_graph(raw_segs, stop_pts, rdp_eps=0.00003, include_te
         if prev_r is None or w < prev_r:
             adj[v][u] = w
 
-    if len(raw_segs) > 2000:
-        raw_segs = [rdp(s, 0.0004) if len(s) >= 4 else s for s in raw_segs]
+    if len(raw_segs) > 8000:
+        raw_segs = [rdp(s, 0.00004) if len(s) >= 4 else s for s in raw_segs]
 
     for seg in raw_segs:
         if not seg or len(seg) < 2:
@@ -952,9 +952,9 @@ def route_corridor_via_osm_graph(raw_segs, stop_pts, rdp_eps=0.00003, include_te
                 full_poly.append([p[0], p[1]])
 
     if include_terminals and len(full_poly) >= 2:
-        if haversine_km(stop_pts[0], full_poly[0]) > 0.15:
+        if haversine_km(stop_pts[0], full_poly[0]) > 0.015:
             full_poly.insert(0, [stop_pts[0][0], stop_pts[0][1]])
-        if haversine_km(stop_pts[-1], full_poly[-1]) > 0.15:
+        if haversine_km(stop_pts[-1], full_poly[-1]) > 0.015:
             full_poly.append([stop_pts[-1][0], stop_pts[-1][1]])
 
     simplified = rdp(full_poly, rdp_eps) if len(full_poly) >= 2 else full_poly
@@ -1676,7 +1676,7 @@ def main():
         ('TOHOKU', [(['東北新幹線'], ['東北新幹線'], None, None)]),
         ('HOKKAIDO', [(['北海道新幹線'], ['北海道新幹線'], None, None)]),
         ('JOETSU', [(['上越新幹線'], ['上越新幹線'], None, None)]),
-        ('HOKURIKU', [(['北陸新幹線'], ['北陸新幹線'], None, None)]),
+        ('HOKURIKU', [(['北陸新幹線'], ['北陸新幹線'], None, None), (['上越新幹線'], ['上越新幹線'], '東日本', (36.315, 36.332, 139.008, 139.016))]),
         ('YAMAGATA', [(['山形新幹線', '奥羽本線'], ['山形新幹線'], '東日本', (37.72, 38.80, 140.06, 140.50))]),
         ('AKITA', [(['秋田新幹線', '田沢湖線'], ['秋田新幹線'], '東日本', (39.40, 39.75, 140.50, 141.20)), (['秋田新幹線', '奥羽本線'], ['秋田新幹線'], '東日本', (39.43, 39.75, 140.08, 140.55))]),
     ]
@@ -2215,14 +2215,18 @@ def main():
         segs = shk_chains_by_code.get(code, [])
         raw_shk = shk_raw_by_code.get(code, [])
         spts = line_stations.get(code, [])
-        cont, fb_legs = route_corridor_via_osm_graph(raw_shk, spts, rdp_eps=0.00006, include_terminals=False, bridge_km=1.0, snap_km=3.0)
+        cont, fb_legs = route_corridor_via_osm_graph(raw_shk, spts, rdp_eps=0.00003, include_terminals=True, bridge_km=1.0, snap_km=3.0)
         if len(cont) < 2:
             cont = order_continuous_along_stations([rdp(c, 0.00015) for c in shk_stitched_by_code.get(code, []) if len(c) >= 2], spts)
-        rail_geo['shinkansen'][code] = {
-            'p': [encode_polyline(s, 1e5) for s in segs],
-            'cp': encode_polyline(cont, 1e5) if cont else '',
-        }
-        print(f'  Shinkansen {code:12s}: {len(segs):3d} chains, {sum(len(s) for s in segs):5d} pts | cont={len(cont):4d} pts (fbLegs={fb_legs})')
+        if len(cont) >= 2 and fb_legs == 0:
+            enc = encode_polyline(cont, 1e5)
+            rail_geo['shinkansen'][code] = {'p': [enc], 'cp': enc}
+        else:
+            rail_geo['shinkansen'][code] = {
+                'p': [encode_polyline(s, 1e5) for s in segs],
+                'cp': encode_polyline(cont, 1e5) if cont else '',
+            }
+        print(f'  Shinkansen {code:12s}: out_segs={len(rail_geo["shinkansen"][code]["p"]):3d}, cont={len(cont):4d} pts (fbLegs={fb_legs})')
 
     for code, specs in URBAN_SPECS.items():
         raw = match_rail_ways(specs)

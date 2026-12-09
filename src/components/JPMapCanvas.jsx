@@ -595,25 +595,25 @@ export default function JPMapCanvas({
         return { line, segs, id: line.code, segments: segs, priority: idx };
       })
       .filter((e) => e.segs.length > 0);
-    const shkOffsets = computeParallelLineOffsets(shkEntries, { cellDeg: 0.008, spacingPx: 4.4, maxHalfSlots: 3.5 });
+    const shkOffsets = computeParallelLineOffsets(shkEntries, { cellDeg: 0.0025, spacingPx: 3.4, maxHalfSlots: 2.0 });
 
     shkEntries.forEach(({ line, segs }) => {
       const pOff = shkOffsets.get(line.code);
       createParallelPolyline(L, segs, {
         pane: 'railTrackPane',
         color: '#ffffff',
-        weight: 6.5,
+        weight: 5.8,
         opacity: 0.9,
-        smoothFactor: 0.35,
+        smoothFactor: 0.2,
         interactive: false,
         parallelOffsets: pOff,
       }).addTo(grp);
       const linePl = createParallelPolyline(L, segs, {
         pane: 'railTrackPane',
         color: line.color,
-        weight: 3.6,
+        weight: 3.4,
         opacity: 0.95,
-        smoothFactor: 0.35,
+        smoothFactor: 0.2,
         parallelOffsets: pOff,
       });
       linePl.bindTooltip(`${line.zh} (${line.operator})`, { sticky: true });
@@ -1074,7 +1074,7 @@ export default function JPMapCanvas({
 
     const railOffsets = computeParallelLineOffsets(
       visibleEntries.map((e) => ({ id: e.id, segments: e.cleanSegs, priority: e.priority })),
-      { cellDeg: 0.0022, spacingPx: 3.2, maxHalfSlots: 4.2 }
+      { cellDeg: 0.0022, spacingPx: 2.6, maxHalfSlots: 2.5 }
     );
 
     visibleEntries.forEach(({ id, line, cleanSegs, targetGrp, poiCat, meta, color }) => {
@@ -1087,7 +1087,7 @@ export default function JPMapCanvas({
           color: '#ffffff',
           weight: baseW + 2.2,
           opacity: 0.85,
-          smoothFactor: 0.35,
+          smoothFactor: 0.2,
           interactive: false,
           parallelOffsets: pOff,
         }).addTo(targetGrp);
@@ -1098,7 +1098,7 @@ export default function JPMapCanvas({
         weight: baseW,
         opacity: 0.9,
         dashArray: isRopeway ? '6 4' : undefined,
-        smoothFactor: 0.35,
+        smoothFactor: 0.2,
         lineCap: 'round',
         lineJoin: 'round',
         parallelOffsets: pOff,
@@ -1464,7 +1464,7 @@ export default function JPMapCanvas({
 
     const corrOffsets = computeParallelLineOffsets(
       [...urbanItems, ...limExpItems].map(({ id, segs, priority }) => ({ id, segments: segs, priority })),
-      { cellDeg: 0.005, spacingPx: 4.0, maxHalfSlots: 3.5 }
+      { cellDeg: 0.0025, spacingPx: 3.2, maxHalfSlots: 2.5 }
     );
 
     urbanItems.forEach(({ id, line, segs }) => {
@@ -1474,7 +1474,7 @@ export default function JPMapCanvas({
         color: '#ffffff',
         weight: 5,
         opacity: 0.85,
-        smoothFactor: 0.35,
+        smoothFactor: 0.2,
         interactive: false,
         parallelOffsets: pOff,
       }).addTo(grpU);
@@ -1484,7 +1484,7 @@ export default function JPMapCanvas({
         weight: 2.8,
         dashArray: '6 4',
         opacity: 0.95,
-        smoothFactor: 0.35,
+        smoothFactor: 0.2,
         parallelOffsets: pOff,
       });
       pl.bindTooltip(pickName(line, langCode), { sticky: true });
@@ -1556,7 +1556,7 @@ export default function JPMapCanvas({
         color: '#ffffff',
         weight: 5,
         opacity: 0.85,
-        smoothFactor: 0.35,
+        smoothFactor: 0.2,
         interactive: false,
         parallelOffsets: pOff,
       }).addTo(grpL);
@@ -1566,7 +1566,7 @@ export default function JPMapCanvas({
         weight: 3,
         dashArray: '8 4',
         opacity: 0.95,
-        smoothFactor: 0.35,
+        smoothFactor: 0.2,
         parallelOffsets: pOff,
       });
       pl.bindTooltip(pickName(line, langCode), { sticky: true });
