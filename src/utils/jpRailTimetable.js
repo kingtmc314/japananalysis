@@ -691,30 +691,37 @@ export function getRailLineProfile(line, explicitCategory = null) {
     URBAN_RAIL_LINES.find((u) => u.code === line?.code || (lineTargetName && u.zh === lineTargetName));
   if (urb || cat === 'urban_rail') {
     const name = urb?.zh || line?.zh || line?.n || '';
-    const isAirport = /N'EX|Haruka|Airport|空港/i.test(name);
-    const isLoop = /山手|大阪環状/.test(name);
+    const isLoop = urb ? urb.kind === 'loop' : /山手|大阪環状/.test(name);
+    const isAirport = urb ? urb.kind === 'airport' : /N'EX|Haruka|Airport|空港|機場/i.test(name);
+    const [hwPeak, hwOff] = urb?.hw || (isLoop ? [3, 5] : isAirport ? [15, 30] : [8, 12]);
+    const catKey = urb?.cat || (isLoop ? 'jr' : 'metro');
+    const isJrOp = /JR/.test(urb?.op || '');
+    let jrPassZh;
+    if (urb?.jrPass) jrPassZh = 'JR Pass 適用（全國版／區域 Pass 均可搭乘）';
+    else if (isJrOp) jrPassZh = 'JR Pass 僅適用 JR 區間（第三部門區間需另付車資）';
+    else jrPassZh = 'JR Pass 不適用（私鐵／單軌獨立計費，可用各社一日券或優惠套票）';
     return {
-      categoryKey: isLoop ? 'jr' : 'metro',
-      categoryLabelZh: isAirport ? '機場特急/快速' : '都心環狀線',
-      categoryLabelEn: isAirport ? 'Airport Express' : 'Urban Loop',
-      operator: isLoop ? 'JR東日本 / JR西日本' : '都心・空港聯絡鐵道',
+      categoryKey: catKey,
+      categoryLabelZh: isAirport ? '機場聯絡鐵道' : '都心環狀線',
+      categoryLabelEn: isAirport ? 'Airport Rail Link' : 'Urban Loop',
+      operator: urb?.op || (isLoop ? 'JR東日本 / JR西日本' : '都心・空港聯絡鐵道'),
       color: urb?.color || line?.color || '#16a34a',
-      routeZh: line?.routeZh || line?.en || name,
-      firstTrain: isAirport ? '05:50' : '04:45',
-      lastTrain: isAirport ? '23:15' : '00:25',
-      headwayPeakMin: isLoop ? 3 : isAirport ? 15 : 8,
-      headwayOffMin: isLoop ? 4 : isAirport ? 30 : 12,
-      headwayLabelZh: isLoop ? '3–4 分/班' : isAirport ? '15–30 分/班' : '8–12 分/班',
-      headwayLabelEn: isLoop ? 'Every 3–4m' : isAirport ? 'Every 15–30m' : 'Every 8–12m',
-      maxSpeedKmh: isAirport ? 130 : 95,
-      services: isAirport
-        ? [
-            { name: '特急 Express', short: '特急', color: urb?.color || '#0284c7', tier: 'express' },
-            { name: '快速空港線', short: '快速', color: '#0ea5e9', tier: 'rapid' },
-          ]
-        : [{ name: '各駅停車 Local Loop', short: '各停', color: urb?.color || '#80c342', tier: 'local' }],
-      icCardZh: 'Suica / PASMO / ICOCA 等全國交通系 IC 通用',
-      jrPassZh: /名鐵|Yui/i.test(name) ? '私鐵獨立計費（部分都市一日券適用）' : 'JR Pass / 東京廣域・關西廣域 Pass 適用',
+      routeZh: urb?.routeZh || line?.routeZh || line?.en || name,
+      routeJa: urb?.routeJa || '',
+      routeEn: urb?.routeEn || line?.en || '',
+      iata: urb?.iata || '',
+      firstTrain: isAirport ? '05:30' : '04:45',
+      lastTrain: isAirport ? '23:30' : '00:25',
+      headwayPeakMin: hwPeak,
+      headwayOffMin: hwOff,
+      headwayLabelZh: hwPeak === hwOff ? `約 ${hwPeak} 分/班` : `${hwPeak}–${hwOff} 分/班`,
+      headwayLabelEn: hwPeak === hwOff ? `Every ~${hwPeak}m` : `Every ${hwPeak}–${hwOff}m`,
+      maxSpeedKmh: urb?.maxKmh || (isAirport ? 130 : 95),
+      services: urb?.services?.length
+        ? urb.services.map((s, i) => ({ ...s, color: i === 0 ? urb.color : s.tier === 'local' ? '#64748b' : '#0ea5e9' }))
+        : [{ name: '各駅停車 Local', short: '各停', color: urb?.color || '#80c342', tier: 'local' }],
+      icCardZh: 'Suica / PASMO / ICOCA 等全國交通系 IC 通用（全車指定席特急需另購特急券）',
+      jrPassZh,
     };
   }
 
@@ -939,6 +946,7 @@ export function getRailLineProfile(line, explicitCategory = null) {
   const SPECIAL_LINE_SERVICES = [
     {
       match: /東海道線|東海道本線|上野東京|湘南新宿/,
+      opMatch: /東日本/,
       services: [
         { name: '特急 踊り子', short: '踊り子', color: '#0284c7', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
         { name: 'サフィール踊り子', short: 'サフィール', color: '#1d4ed8', tier: 'express', isSpecial: true, specialTag: '観光', specialKind: 'tourist' },
@@ -953,6 +961,7 @@ export function getRailLineProfile(line, explicitCategory = null) {
     },
     {
       match: /中央線|中央本線|中央東線|青梅/,
+      opMatch: /東日本/,
       services: [
         { name: '特急 あずさ', short: 'あずさ', color: '#7c3aed', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
         { name: '特急 かいじ', short: 'かいじ', color: '#6366f1', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
@@ -966,10 +975,11 @@ export function getRailLineProfile(line, explicitCategory = null) {
     },
     {
       match: /総武|横須賀|成田/,
+      opMatch: /東日本|JR/,
       services: [
         { name: '成田エクスプレス (N\'EX)', short: 'N\'EX', color: '#dc2626', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
         { name: '特急 しおさい / わかしお', short: '特急', color: '#0284c7', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '快速 エアポート成田', short: '空港快', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+        { name: '快速 成田空港行 (横須賀・総武快速線直通)', short: '空港快', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
       ],
       throughTermini: [
         { name: '成田空港第1ターミナル', dir: 'both', tag: '直通' },
@@ -999,7 +1009,7 @@ export function getRailLineProfile(line, explicitCategory = null) {
       ],
     },
     {
-      match: /高崎|宇都宮|東北本線/,
+      match: /高崎|宇都宮/,
       services: [
         { name: '特急 草津・四万 / 臨時特急', short: '特急', color: '#d97706', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
         { name: '臨時快速', short: '臨時快', color: '#dc2626', tier: 'rapid', isSpecial: true, specialTag: '臨時', specialKind: 'extra' },
@@ -1020,16 +1030,41 @@ export function getRailLineProfile(line, explicitCategory = null) {
       ],
     },
     {
-      match: /大阪環状|阪和|関西空港|京都線|神戸線|北陸本線/,
+      match: /関西空港線|阪和/,
       opMatch: /西日本|JR/,
       services: [
         { name: '関空特急 はるか', short: 'はるか', color: '#0284c7', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '特急 くろしお / サンダーバード', short: '特急', color: '#7c3aed', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        { name: '特急 くろしお', short: 'くろしお', color: '#7c3aed', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        { name: '関空快速 / 紀州路快速', short: '関空快速', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+      ],
+      throughTermini: [
+        { name: '関西空港', dir: 'down', tag: '直通' },
+        { name: '京橋 / 大阪 (大阪環状線直通)', dir: 'up', tag: '直通' },
+      ],
+    },
+    {
+      match: /大阪環状/,
+      opMatch: /西日本|JR/,
+      services: [
+        { name: '関空快速 / 紀州路快速', short: '関空快速', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+        { name: '大和路快速', short: '大和路', color: '#16a34a', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+      ],
+      throughTermini: [
+        { name: '関西空港 / 和歌山 (阪和線直通)', dir: 'down', tag: '直通' },
+        { name: '奈良 / 加茂 (大和路線直通)', dir: 'down', tag: '直通' },
+      ],
+    },
+    {
+      match: /京都線|神戸線|東海道本線|北陸本線|湖西線/,
+      opMatch: /西日本/,
+      services: [
+        { name: '特急 サンダーバード', short: 'サンダーバード', color: '#7c3aed', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        { name: '関空特急 はるか', short: 'はるか', color: '#0284c7', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
         { name: '新快速 Aシート', short: 'Aシート', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '特別', specialKind: 'special' },
       ],
       throughTermini: [
-        { name: '関西空港 (関空直通)', dir: 'down', tag: '直通' },
-        { name: '敦賀 / 米原 (北陸方面直通)', dir: 'up', tag: '直通' },
+        { name: '敦賀 (北陸本線直通)', dir: 'up', tag: '直通' },
+        { name: '姫路 / 播州赤穂 (神戸線直通)', dir: 'down', tag: '直通' },
       ],
     },
     {
@@ -1077,14 +1112,28 @@ export function getRailLineProfile(line, explicitCategory = null) {
       ],
     },
     {
-      match: /京急|京浜急行|京成|成田スカイアクセス/,
+      match: /京急|京浜急行/,
+      matchOp: true,
       services: [
-        { name: 'スカイライナー / モーニング・ウィング', short: 'スカイライナー', color: '#005aaa', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
         { name: 'エアポート快特', short: '空快特', color: '#dc2626', tier: 'express', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+        { name: 'モーニング・ウィング / イブニング・ウィング', short: 'ウィング', color: '#1d4ed8', tier: 'express', isSpecial: true, specialTag: '特別', specialKind: 'special' },
       ],
       throughTermini: [
-        { name: '成田空港 (京成直通)', dir: 'up', tag: '直通' },
-        { name: '羽田空港第1・第2 (京急直通)', dir: 'down', tag: '直通' },
+        { name: '羽田空港第1・第2ターミナル', dir: 'down', tag: '直通' },
+        { name: '押上 / 成田空港 (都営浅草線・京成直通)', dir: 'up', tag: '直通' },
+      ],
+    },
+    {
+      match: /京成|成田スカイアクセス/,
+      matchOp: true,
+      services: [
+        { name: 'スカイライナー (全車指定席)', short: 'スカイライナー', color: '#005aaa', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        { name: 'モーニングライナー / イブニングライナー', short: 'ライナー', color: '#1d4ed8', tier: 'express', isSpecial: true, specialTag: '特別', specialKind: 'special' },
+        { name: 'アクセス特急', short: 'アクセス特急', color: '#ea580c', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+      ],
+      throughTermini: [
+        { name: '成田空港', dir: 'down', tag: '直通' },
+        { name: '羽田空港 (都営浅草線・京急直通)', dir: 'up', tag: '直通' },
       ],
     },
     {
@@ -1099,20 +1148,93 @@ export function getRailLineProfile(line, explicitCategory = null) {
       ],
     },
     {
-      match: /近鉄|名鉄|南海|阪急|阪神|京阪|西鉄/,
+      match: /近鉄|近畿日本鉄道/,
+      matchOp: true,
       services: [
-        { name: '特急 ひのとり / ラピート / ミュースカイ', short: '特別特急', color: '#be123c', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '観光特急 しまかぜ / 京とれいん', short: '観光特急', color: '#db2777', tier: 'express', isSpecial: true, specialTag: '観光', specialKind: 'tourist' },
+        { name: '名阪特急 ひのとり', short: 'ひのとり', color: '#be123c', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        { name: '観光特急 しまかぜ / あをによし', short: 'しまかぜ', color: '#db2777', tier: 'express', isSpecial: true, specialTag: '観光', specialKind: 'tourist' },
       ],
       throughTermini: [
-        { name: '中部国際空港 / 関西空港', dir: 'down', tag: '直通' },
-        { name: '伊勢・賢島 / 姫路 (直通)', dir: 'up', tag: '直通' },
+        { name: '賢島 / 近鉄名古屋', dir: 'down', tag: '直通' },
+        { name: '大阪難波 / 京都', dir: 'up', tag: '直通' },
+      ],
+    },
+    {
+      match: /名鉄|名古屋鉄道/,
+      matchOp: true,
+      services: [
+        { name: '特急 ミュースカイ (全車特別車)', short: 'ミュースカイ', color: '#e11d48', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        { name: '快速特急 / 特急 (一部特別車)', short: '快特', color: '#dc2626', tier: 'rapid', isSpecial: true, specialTag: '特別', specialKind: 'special' },
+      ],
+      throughTermini: [
+        { name: '中部国際空港', dir: 'down', tag: '直通' },
+        { name: '名鉄岐阜 / 豊橋', dir: 'up', tag: '直通' },
+      ],
+    },
+    {
+      match: /南海/,
+      matchOp: true,
+      services: [
+        { name: '特急 ラピート', short: 'ラピート', color: '#4338ca', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        { name: '特急 サザン / こうや', short: 'サザン', color: '#16a34a', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+      ],
+      throughTermini: [
+        { name: '関西空港 / 和歌山市', dir: 'down', tag: '直通' },
+        { name: 'なんば', dir: 'up', tag: '直通' },
+      ],
+    },
+    {
+      match: /阪急/,
+      matchOp: true,
+      services: [
+        { name: '京とれいん 雅洛', short: '京とれいん', color: '#b45309', tier: 'express', isSpecial: true, specialTag: '観光', specialKind: 'tourist' },
+        { name: 'PRiVACE (座席指定車)', short: 'PRiVACE', color: '#7c2d12', tier: 'express', isSpecial: true, specialTag: '特別', specialKind: 'special' },
+      ],
+      throughTermini: [
+        { name: '京都河原町', dir: 'up', tag: '直通' },
+        { name: '大阪梅田 / 神戸三宮', dir: 'down', tag: '直通' },
+      ],
+    },
+    {
+      match: /阪神/,
+      matchOp: true,
+      services: [
+        { name: '直通特急', short: '直特', color: '#dc2626', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+        { name: '快速急行 (阪神なんば線)', short: '快急', color: '#0284c7', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+      ],
+      throughTermini: [
+        { name: '山陽姫路 (山陽電鉄直通)', dir: 'down', tag: '直通' },
+        { name: '近鉄奈良 (近鉄直通)', dir: 'up', tag: '直通' },
+      ],
+    },
+    {
+      match: /京阪/,
+      matchOp: true,
+      services: [
+        { name: 'ライナー (プレミアムカー)', short: 'ライナー', color: '#b45309', tier: 'express', isSpecial: true, specialTag: '特別', specialKind: 'special' },
+        { name: '快速特急 洛楽', short: '洛楽', color: '#dc2626', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+      ],
+      throughTermini: [
+        { name: '出町柳', dir: 'up', tag: '直通' },
+        { name: '淀屋橋 / 中之島', dir: 'down', tag: '直通' },
+      ],
+    },
+    {
+      match: /西鉄|西日本鉄道/,
+      matchOp: true,
+      services: [
+        { name: '特急 (天神大牟田線)', short: '特急', color: '#dc2626', tier: 'rapid', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        { name: '観光列車 THE RAIL KITCHEN CHIKUGO', short: '観光', color: '#db2777', tier: 'express', isSpecial: true, specialTag: '観光', specialKind: 'tourist' },
+      ],
+      throughTermini: [
+        { name: '大牟田', dir: 'down', tag: '直通' },
+        { name: '西鉄福岡 (天神)', dir: 'up', tag: '直通' },
       ],
     },
   ];
 
   const matchedRule = SPECIAL_LINE_SERVICES.find(
-    (r) => r.match.test(name) && (!r.opMatch || r.opMatch.test(op))
+    (r) => (r.matchOp ? r.match.test(`${op} ${name}`) : r.match.test(name)) && (!r.opMatch || r.opMatch.test(op))
   );
   if (matchedRule) {
     const merged = [...(baseProfile.services || [])];

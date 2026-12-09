@@ -435,11 +435,20 @@ const SHK_TRUNK_JUNCTION = {
 export const URBAN_RAIL_META = {
   YAMANOTE: { svc: '外回り', short: '山手線', op: 'JR東日本', model: 'E235系 11両', fare: 210, km: 34.5, tripMin: 60 },
   OSAKA_LOOP: { svc: '外回り', short: '環状線', op: 'JR西日本', model: '323系 8両', fare: 200, km: 21.7, tripMin: 42 },
-  NARITA_EXP: { svc: '成田エクスプレス', short: "N'EX", op: 'JR東日本 / 京成', model: 'E259系 6-12両', fare: 3070, km: 79.2, tripMin: 53 },
-  HARUKA: { svc: '関空特急 はるか', short: 'はるか', op: 'JR西日本', model: '281系/271系 6-9両', fare: 3110, km: 99.8, tripMin: 75 },
+  NARITA_EXP: { svc: '成田エクスプレス', short: "N'EX", op: 'JR東日本', model: 'E259系 6-12両', fare: 3070, km: 79.2, tripMin: 53 },
+  KEISEI_SKYLINER: { svc: 'スカイライナー', short: 'Skyliner', op: '京成電鉄', model: 'AE形 8両', fare: 2580, km: 64.1, tripMin: 44 },
+  KEIKYU_AIR: { svc: 'エアポート快特', short: '京急空港', op: '京浜急行電鉄', model: '600形/1000形 8両', fare: 330, km: 14.5, tripMin: 15 },
+  TOKYO_MONO: { svc: '空港快速', short: 'モノレール', op: '東京モノレール', model: '10000形/2000形 6両', fare: 500, km: 17.8, tripMin: 19 },
+  HARUKA: { svc: '関空特急 はるか', short: 'はるか', op: 'JR西日本', model: '281系/271系 6-9両', fare: 3390, km: 99.8, tripMin: 75 },
+  NANKAI_RAPIT: { svc: '特急 ラピート', short: 'ラピート', op: '南海電気鉄道', model: '50000系 6両', fare: 1670, km: 42.8, tripMin: 38 },
+  OSAKA_MONO: { svc: '普通', short: '大阪モノレール', op: '大阪モノレール', model: '3000系/1000系 4両', fare: 570, km: 21.2, tripMin: 38 },
+  KOBE_PORTLINER: { svc: '普通', short: 'ポートライナー', op: '神戸新交通', model: '2020型 6両', fare: 340, km: 8.2, tripMin: 18 },
   SAPPORO_RAPID: { svc: '快速エアポート', short: 'エアポート', op: 'JR北海道', model: '733系 uシート 6両', fare: 1230, km: 46.6, tripMin: 37 },
+  SENDAI_AIR: { svc: '快速', short: '空港アクセス', op: 'JR東日本 / 仙台空港鉄道', model: 'E721系/SAT721系 2-4両', fare: 680, km: 17.5, tripMin: 17 },
   MEITETSU_AIR: { svc: '特急 ミュースカイ', short: 'μ-SKY', op: '名古屋鉄道', model: '2000系 全車特別車', fare: 1430, km: 39.8, tripMin: 28 },
-  YUI_RAIL: { svc: '各停 ゆいレール', short: 'ゆいレール', op: '沖縄都市モノレール', model: '1000形 2-3両', fare: 370, km: 17.0, tripMin: 37 },
+  FUKUOKA_AIR: { svc: '普通', short: '空港線', op: '福岡市交通局', model: '1000N系/2000系 6両', fare: 300, km: 13.1, tripMin: 25 },
+  MIYAZAKI_AIR: { svc: '普通', short: '宮崎空港線', op: 'JR九州', model: '713系/817系 2両', fare: 350, km: 6.0, tripMin: 10 },
+  YUI_RAIL: { svc: '各停 ゆいレール', short: 'ゆいレール', op: '沖縄都市モノレール', model: '1000形 3両', fare: 370, km: 17.0, tripMin: 37 },
 };
 
 export const URBAN_RAIL_STOPS = {
@@ -506,6 +515,35 @@ export const URBAN_RAIL_STOPS = {
     { id: 'nx_nrt2', name: '空港第2ビル', nameEn: 'Narita Terminal 2·3', lat: 35.77323, lng: 140.38728 },
     { id: 'nx_nrt1', name: '成田空港', nameEn: 'Narita Airport T1', lat: 35.76525, lng: 140.38597 },
   ],
+  KEISEI_SKYLINER: [
+    { id: 'ks_00', name: '京成上野', nameEn: 'Keisei-Ueno', lat: 35.71094, lng: 139.7735 },
+    { id: 'ks_01', name: '日暮里', nameEn: 'Nippori', lat: 35.72848, lng: 139.771 },
+    { id: 'ks_02', name: '空港第2ビル', nameEn: 'Narita Terminal 2·3', lat: 35.77323, lng: 140.38728 },
+    { id: 'ks_03', name: '成田空港', nameEn: 'Narita Airport T1', lat: 35.76525, lng: 140.38597 },
+  ],
+  KEIKYU_AIR: [
+    { id: 'kq_00', name: '品川', nameEn: 'Shinagawa', lat: 35.62846, lng: 139.73908, isShk: true },
+    { id: 'kq_01', name: '京急蒲田', nameEn: 'Keikyu-Kamata', lat: 35.56133, lng: 139.72416 },
+    { id: 'kq_02', name: '糀谷', nameEn: 'Kojiya', lat: 35.5547, lng: 139.72947 },
+    { id: 'kq_03', name: '大鳥居', nameEn: 'Otorii', lat: 35.55247, lng: 139.73969 },
+    { id: 'kq_04', name: '穴守稲荷', nameEn: 'Anamori-Inari', lat: 35.55032, lng: 139.74676 },
+    { id: 'kq_05', name: '天空橋', nameEn: 'Tenkubashi', lat: 35.54854, lng: 139.75453 },
+    { id: 'kq_06', name: '羽田空港第3ターミナル', nameEn: 'Haneda Airport T3', lat: 35.54445, lng: 139.76785 },
+    { id: 'kq_07', name: '羽田空港第1・第2ターミナル', nameEn: 'Haneda Airport T1·T2', lat: 35.54985, lng: 139.78609 },
+  ],
+  TOKYO_MONO: [
+    { id: 'tm_00', name: '浜松町', nameEn: 'Hamamatsucho', lat: 35.65511, lng: 139.75706 },
+    { id: 'tm_01', name: '天王洲アイル', nameEn: 'Tennozu Isle', lat: 35.62166, lng: 139.75083 },
+    { id: 'tm_02', name: '大井競馬場前', nameEn: 'Oi Keibajo-mae', lat: 35.59513, lng: 139.74706 },
+    { id: 'tm_03', name: '流通センター', nameEn: 'Ryutsu Center', lat: 35.58168, lng: 139.74913 },
+    { id: 'tm_04', name: '昭和島', nameEn: 'Showajima', lat: 35.5709, lng: 139.75001 },
+    { id: 'tm_05', name: '整備場', nameEn: 'Seibijo', lat: 35.55528, lng: 139.75368 },
+    { id: 'tm_06', name: '天空橋', nameEn: 'Tenkubashi', lat: 35.54854, lng: 139.75453 },
+    { id: 'tm_07', name: '羽田空港第3ターミナル', nameEn: 'Haneda Airport T3', lat: 35.54445, lng: 139.76785 },
+    { id: 'tm_08', name: '新整備場', nameEn: 'Shin-Seibijo', lat: 35.54282, lng: 139.78683 },
+    { id: 'tm_09', name: '羽田空港第1ターミナル', nameEn: 'Haneda Airport T1', lat: 35.54916, lng: 139.78455 },
+    { id: 'tm_10', name: '羽田空港第2ターミナル', nameEn: 'Haneda Airport T2', lat: 35.55082, lng: 139.78827 },
+  ],
   HARUKA: [
     { id: 'hk_kyo', name: '京都', nameEn: 'Kyoto', lat: 34.98522, lng: 135.75873, isShk: true },
     { id: 'hk_tkt', name: '高槻', nameEn: 'Takatsuki', lat: 34.85162, lng: 135.61767 },
@@ -516,6 +554,43 @@ export const URBAN_RAIL_STOPS = {
     { id: 'hk_hin', name: '日根野', nameEn: 'Hineno', lat: 34.39086, lng: 135.33132 },
     { id: 'hk_kix', name: '関西空港', nameEn: 'Kansai Airport', lat: 34.43586, lng: 135.24348 },
   ],
+  NANKAI_RAPIT: [
+    { id: 'nk_00', name: 'なんば', nameEn: 'Namba', lat: 34.66366, lng: 135.50178 },
+    { id: 'nk_01', name: '新今宮', nameEn: 'Shin-Imamiya', lat: 34.65, lng: 135.50121 },
+    { id: 'nk_02', name: '天下茶屋', nameEn: 'Tengachaya', lat: 34.63742, lng: 135.4969 },
+    { id: 'nk_03', name: '堺', nameEn: 'Sakai', lat: 34.58191, lng: 135.46882 },
+    { id: 'nk_04', name: '岸和田', nameEn: 'Kishiwada', lat: 34.46032, lng: 135.37811 },
+    { id: 'nk_05', name: '泉佐野', nameEn: 'Izumisano', lat: 34.41119, lng: 135.31698 },
+    { id: 'nk_06', name: 'りんくうタウン', nameEn: 'Rinku Town', lat: 34.41075, lng: 135.29966 },
+    { id: 'nk_07', name: '関西空港', nameEn: 'Kansai Airport', lat: 34.43586, lng: 135.24348 },
+  ],
+  OSAKA_MONO: [
+    { id: 'om_00', name: '大阪空港', nameEn: 'Osaka Airport', lat: 34.79138, lng: 135.442 },
+    { id: 'om_01', name: '蛍池', nameEn: 'Hotarugaike', lat: 34.79432, lng: 135.44935 },
+    { id: 'om_02', name: '柴原阪大前', nameEn: 'Shibahara-Handai-mae', lat: 34.80035, lng: 135.45868 },
+    { id: 'om_03', name: '少路', nameEn: 'Shoji', lat: 34.80427, lng: 135.47543 },
+    { id: 'om_04', name: '千里中央', nameEn: 'Senri-Chuo', lat: 34.80867, lng: 135.49512 },
+    { id: 'om_05', name: '山田', nameEn: 'Yamada', lat: 34.80494, lng: 135.51562 },
+    { id: 'om_06', name: '万博記念公園', nameEn: 'Banpaku-Kinen-Koen', lat: 34.80687, lng: 135.53014 },
+    { id: 'om_07', name: '宇野辺', nameEn: 'Unobe', lat: 34.80807, lng: 135.55453 },
+    { id: 'om_08', name: '南茨木', nameEn: 'Minami-Ibaraki', lat: 34.80279, lng: 135.56498 },
+    { id: 'om_09', name: '沢良宜', nameEn: 'Sawaragi', lat: 34.7931, lng: 135.56572 },
+    { id: 'om_10', name: '摂津', nameEn: 'Settsu', lat: 34.78015, lng: 135.56139 },
+    { id: 'om_11', name: '南摂津', nameEn: 'Minami-Settsu', lat: 34.76542, lng: 135.56859 },
+    { id: 'om_12', name: '大日', nameEn: 'Dainichi', lat: 34.74938, lng: 135.57888 },
+    { id: 'om_13', name: '門真市', nameEn: 'Kadomashi', lat: 34.73768, lng: 135.58274 },
+  ],
+  KOBE_PORTLINER: [
+    { id: 'pl_00', name: '三宮', nameEn: 'Sannomiya', lat: 34.69475, lng: 135.19551 },
+    { id: 'pl_01', name: '貿易センター', nameEn: 'Boeki Center', lat: 34.68942, lng: 135.19946 },
+    { id: 'pl_02', name: 'ポートターミナル', nameEn: 'Port Terminal', lat: 34.68138, lng: 135.20229 },
+    { id: 'pl_03', name: '中公園', nameEn: 'Naka Koen', lat: 34.67331, lng: 135.20748 },
+    { id: 'pl_04', name: 'みなとじま', nameEn: 'Minatojima', lat: 34.66897, lng: 135.21011 },
+    { id: 'pl_05', name: '市民広場', nameEn: 'Shimin Hiroba', lat: 34.66481, lng: 135.21261 },
+    { id: 'pl_06', name: '医療センター', nameEn: 'Iryo Center', lat: 34.65853, lng: 135.21641 },
+    { id: 'pl_07', name: '計算科学センター', nameEn: 'Keisan Kagaku Center', lat: 34.6548, lng: 135.22151 },
+    { id: 'pl_08', name: '神戸空港', nameEn: 'Kobe Airport', lat: 34.63727, lng: 135.22911 },
+  ],
   SAPPORO_RAPID: [
     { id: 'sr_sap', name: '札幌', nameEn: 'Sapporo', lat: 43.06864, lng: 141.35092 },
     { id: 'sr_ssp', name: '新札幌', nameEn: 'Shin-Sapporo', lat: 43.0388, lng: 141.47251 },
@@ -525,6 +600,16 @@ export const URBAN_RAIL_STOPS = {
     { id: 'sr_mch', name: '南千歳', nameEn: 'Minami-Chitose', lat: 42.80853, lng: 141.67495 },
     { id: 'sr_cts', name: '新千歳空港', nameEn: 'New Chitose Airport', lat: 42.78781, lng: 141.68087 },
   ],
+  SENDAI_AIR: [
+    { id: 'sa_00', name: '仙台', nameEn: 'Sendai', lat: 38.26005, lng: 140.88121, isShk: true },
+    { id: 'sa_01', name: '長町', nameEn: 'Nagamachi', lat: 38.22767, lng: 140.88522 },
+    { id: 'sa_02', name: '太子堂', nameEn: 'Taishido', lat: 38.21782, lng: 140.88342 },
+    { id: 'sa_03', name: '南仙台', nameEn: 'Minami-Sendai', lat: 38.19726, lng: 140.88339 },
+    { id: 'sa_04', name: '名取', nameEn: 'Natori', lat: 38.17334, lng: 140.88278 },
+    { id: 'sa_05', name: '杜せきのした', nameEn: 'Mori-Sekinoshita', lat: 38.16539, lng: 140.89601 },
+    { id: 'sa_06', name: '美田園', nameEn: 'Mitazono', lat: 38.15967, lng: 140.91746 },
+    { id: 'sa_07', name: '仙台空港', nameEn: 'Sendai Airport', lat: 38.13716, lng: 140.92901 },
+  ],
   MEITETSU_AIR: [
     { id: 'mt_nag', name: '名鉄名古屋', nameEn: 'Meitetsu Nagoya', lat: 35.16942, lng: 136.88394, isShk: true },
     { id: 'mt_kan', name: '金山', nameEn: 'Kanayama', lat: 35.14326, lng: 136.90119 },
@@ -532,6 +617,27 @@ export const URBAN_RAIL_STOPS = {
     { id: 'mt_otg', name: '太田川', nameEn: 'Otagawa', lat: 35.02048, lng: 136.89272 },
     { id: 'mt_tok', name: '常滑', nameEn: 'Tokoname', lat: 34.8906, lng: 136.83545 },
     { id: 'mt_ngo', name: '中部国際空港', nameEn: 'Chubu Centrair Airport', lat: 34.85994, lng: 136.81618 },
+  ],
+  FUKUOKA_AIR: [
+    { id: 'fa_00', name: '姪浜', nameEn: 'Meinohama', lat: 33.58371, lng: 130.3251 },
+    { id: 'fa_01', name: '室見', nameEn: 'Muromi', lat: 33.58091, lng: 130.34003 },
+    { id: 'fa_02', name: '藤崎', nameEn: 'Fujisaki', lat: 33.58136, lng: 130.34834 },
+    { id: 'fa_03', name: '西新', nameEn: 'Nishijin', lat: 33.58373, lng: 130.35946 },
+    { id: 'fa_04', name: '唐人町', nameEn: 'Tojinmachi', lat: 33.59022, lng: 130.37024 },
+    { id: 'fa_05', name: '大濠公園', nameEn: 'Ohorikoen', lat: 33.59011, lng: 130.37876 },
+    { id: 'fa_06', name: '赤坂', nameEn: 'Akasaka', lat: 33.58908, lng: 130.39036 },
+    { id: 'fa_07', name: '天神', nameEn: 'Tenjin', lat: 33.59126, lng: 130.39863 },
+    { id: 'fa_08', name: '中洲川端', nameEn: 'Nakasu-Kawabata', lat: 33.59473, lng: 130.40641 },
+    { id: 'fa_09', name: '祇園', nameEn: 'Gion', lat: 33.59434, lng: 130.41432 },
+    { id: 'fa_10', name: '博多', nameEn: 'Hakata', lat: 33.58999, lng: 130.42052, isShk: true },
+    { id: 'fa_11', name: '東比恵', nameEn: 'Higashi-Hie', lat: 33.58983, lng: 130.43129 },
+    { id: 'fa_12', name: '福岡空港', nameEn: 'Fukuoka Airport', lat: 33.59732, lng: 130.44818 },
+  ],
+  MIYAZAKI_AIR: [
+    { id: 'mz_00', name: '宮崎', nameEn: 'Miyazaki', lat: 31.91575, lng: 131.43195 },
+    { id: 'mz_01', name: '南宮崎', nameEn: 'Minami-Miyazaki', lat: 31.89513, lng: 131.42267 },
+    { id: 'mz_02', name: '田吉', nameEn: 'Tayoshi', lat: 31.8792, lng: 131.43038 },
+    { id: 'mz_03', name: '宮崎空港', nameEn: 'Miyazaki Airport', lat: 31.87246, lng: 131.44016 },
   ],
   YUI_RAIL: [
     { id: 'yr_oka', name: '那覇空港', nameEn: 'Naha Airport', lat: 26.20649, lng: 127.65221 },
@@ -1388,16 +1494,11 @@ export function buildLiveTransitSpecs({
       .map((s) => String(s.lineName || '').replace(/\s+/g, ''))
   );
   const isUrbanCoveredByOsm = (line) => {
-    const zh = String(line.zh || '');
+    const osmNm = String(line.osmName || '').replace(/\s+/g, '');
+    if (!osmNm || (line.kind !== 'loop' && line.cat !== 'mono_other' && line.cat !== 'metro')) return false;
     for (const nm of osmCoveredNames) {
+      if (nm === osmNm) return true;
       if (line.code === 'YUI_RAIL' && (nm.includes('沖縄都市モノレール') || nm.includes('ゆいレール'))) return true;
-      if (line.code === 'YAMANOTE' && nm.includes('山手線')) return true;
-      if (line.code === 'OSAKA_LOOP' && nm.includes('大阪環状線')) return true;
-      if (line.code === 'NARITA_EXP' && (nm.includes('成田線') || nm.includes('成田空港線'))) return true;
-      if (line.code === 'HARUKA' && nm.includes('関西空港線')) return true;
-      if (line.code === 'SAPPORO_RAPID' && nm.includes('千歳線')) return true;
-      if (line.code === 'MEITETSU_AIR' && (nm.includes('常滑線') || nm.includes('空港線'))) return true;
-      if (nm && zh.includes(nm)) return true;
     }
     return false;
   };

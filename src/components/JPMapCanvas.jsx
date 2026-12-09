@@ -97,6 +97,7 @@ import {
 } from '../data/jpTransitModesData';
 import {
   LIMITED_EXPRESS_STOPS,
+  URBAN_RAIL_META,
   URBAN_RAIL_STOPS,
   buildLiveTransitSpecs,
   buildLiveVehiclePopupHtml,
@@ -1476,10 +1477,12 @@ export default function JPMapCanvas({
     grp.clearLayers();
     activeMap.clear();
 
+    // OSM lines whose stations are shown with the Urban / Airport Rail layer (exact jp-all-railways names)
     const URBAN_OSM_LINES = [
-      '山手線', '大阪環状線', '成田線', 'JR成田線', '北総線・京成成田空港線',
-      '関西空港線', 'JR関西空港線', '阪和線', '千歳線', '空港線', '常滑線',
-      '沖縄都市モノレール線 (ゆいレール)', '沖縄都市モノレール線', 'ゆいレール', '線 (ゆいレール)',
+      '山手線', '大阪環状線', '成田線', '京成成田空港線', '京浜急行電鉄空港線', '東京モノレール',
+      '関西空港線', '南海電気鉄道空港線', '大阪モノレール本線', 'ポートライナー', '千歳線', '仙台空港線',
+      '名古屋鉄道空港線', '常滑線', '地下鉄空港線', '宮崎空港線',
+      '沖縄都市モノレール線 (ゆいレール)', '沖縄都市モノレール線', 'ゆいレール',
     ];
     const LIMEXP_OSM_LINES = [
       '湖西線', '北陸本線', '東海道本線', '中央本線', '篠ノ井線', '伊東線', '伊豆急行',
@@ -1775,15 +1778,10 @@ export default function JPMapCanvas({
       pl.bindPopup((layer) => {
         const profile = getRailLineProfile(line, 'urban_rail');
         const matchedOsm =
-          allRailwaysData?.lines?.find(
-            (l) =>
-              l.n === line.zh ||
-              (line.code === 'YAMANOTE' && l.n === '山手線') ||
-              (line.code === 'OSAKA_LOOP' && l.n === '大阪環状線')
-          ) || null;
-        let ordSt = allStationsData && matchedOsm ? getOrderedStationsForLine(matchedOsm, allStationsData) : [];
-        if (ordSt.length < 2 && URBAN_RAIL_STOPS[line.code]?.length) {
-          ordSt = URBAN_RAIL_STOPS[line.code];
+          allRailwaysData?.lines?.find((l) => l.n === line.zh || (line.osmName && l.n === line.osmName)) || null;
+        let ordSt = URBAN_RAIL_STOPS[line.code]?.length >= 2 ? URBAN_RAIL_STOPS[line.code] : [];
+        if (ordSt.length < 2 && allStationsData && matchedOsm) {
+          ordSt = getOrderedStationsForLine(matchedOsm, allStationsData);
         }
         const pt = layer?.getPopup?.()?.getLatLng?.();
         const near = findNearestStationOnLine(ordSt, pt?.lat, pt?.lng);
@@ -1807,9 +1805,9 @@ export default function JPMapCanvas({
           categoryLabel: tr(langCode, profile.categoryLabelZh, zhToJaText(profile.categoryLabelZh), profile.categoryLabelEn),
           color: line.color,
           stationCount: ordSt.length || 0,
-          km: matchedOsm?.km || 0,
+          km: URBAN_RAIL_META[line.code]?.km || matchedOsm?.km || 0,
           profile,
-          terminiZh: profile.routeZh,
+          terminiZh: tr(langCode, profile.routeZh, profile.routeJa || zhToJaText(profile.routeZh), profile.routeEn || profile.routeZh),
           alerts,
           timetable,
           nearestStation: near?.station,

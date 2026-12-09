@@ -178,8 +178,7 @@ export default function PoiDetailDrawer({
     const matchedOsmLine =
       isOsmLineCategory
         ? poi
-        : allRailwaysData?.lines?.find((l) => l.n === lineName || (poi.code === 'YAMANOTE' && l.n === '山手線') || (poi.code === 'OSAKA_LOOP' && l.n === '大阪環状線')) ||
-          null;
+        : allRailwaysData?.lines?.find((l) => l.n === lineName || (poi.osmName && l.n === poi.osmName)) || null;
 
     let orderedStations = [];
     if (poi.category === 'shinkansen_line' && poi.stationIds?.length) {
@@ -195,6 +194,9 @@ export default function PoiDetailDrawer({
           lng: st.lng,
           isShk: true,
         }));
+    } else if (poi.category === 'urban_rail' && URBAN_RAIL_STOPS[poi.code]?.length >= 2) {
+      // Curated service stops (express stopping pattern), not every OSM station on the shared track
+      orderedStations = URBAN_RAIL_STOPS[poi.code].map((st, idx) => ({ ...st, idx }));
     } else if (allStationsData && matchedOsmLine) {
       orderedStations = getOrderedStationsForLine(matchedOsmLine, allStationsData);
     }

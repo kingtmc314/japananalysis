@@ -252,7 +252,7 @@ const LAYER_META = {
   cable_lrt_other: { zh: '索道纜車・登山鋼索鐵道 (+車站)', ja: 'ロープウェイ・ケーブルカー (+駅)', shortZh: '索道纜車', shortJa: '索道・ケーブル', shortEn: 'Cableway', en: 'Ropeways, Funiculars & Cablecars (+Stns)', count: '320+線', dot: '#d97706' },
   shinkansen: { zh: '新幹線幹線＋118 車站時刻表', ja: '新幹線幹線＋118駅時刻表', shortZh: '新幹線', shortJa: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Timetables', count: '10線', dot: '#0066cc' },
   live_trains: { zh: '全交通實時動態 (鐵路/巴士/船/機)', ja: '全交通リアルタイム位置 (鉄道/バス/船/機)', shortZh: '全交通動態', shortJa: '全交通ライブ', shortEn: 'Live All', en: 'All-System Live Vehicles', dot: '#dc2626', live: true },
-  urban_rail: { zh: '都市環狀・機場特急線＋車站', ja: '都市環状・空港連絡線 (+駅)', shortZh: '都心機場線', shortJa: '都市・空港線', shortEn: 'Urban Rail', en: 'Metro Loops & Airport Exp', count: '7線', dot: '#16a34a' },
+  urban_rail: { zh: '都市環狀・全國機場聯絡鐵道＋車站', ja: '都市環状・全国空港連絡鉄道 (+駅)', shortZh: '都心機場線', shortJa: '都市・空港線', shortEn: 'Urban Rail', en: 'Urban Loops & All Airport Rail Links', count: '16線', dot: '#16a34a' },
   limited_express: { zh: 'JR 主要觀光特急走廊＋車站', ja: 'JR 主な特急列車・観光特急 (+駅)', shortZh: '觀光特急', shortJa: 'JR特急列車', shortEn: 'Lim. Exp', en: 'JR Limited Express Corridors', count: '8線', dot: '#7c3aed' },
   rail_alerts: { zh: 'Yahoo! 鐵路延誤停駛警報', ja: 'Yahoo! 路線運行情報・遅延', shortZh: '鐵路延誤', shortJa: '列車運行情報', shortEn: 'Rail Alerts', en: 'Yahoo Transit Disruptions', dot: '#ef4444', live: true },
 
@@ -261,7 +261,7 @@ const LAYER_META = {
   michi_no_eki: { zh: '全國道之駅 (道の駅 OSM)', ja: '全国 道の駅 (OSM)', shortZh: '道之駅', shortJa: '道の駅', shortEn: 'Michi-no-Eki', en: 'Michi-no-Eki Roadside Stations', count: '1.1k+', dot: '#d97706' },
   fuel_stations: { zh: '全國加油站 (ENEOS/出光等)', ja: '全国ガソリンスタンド (ENEOS等)', shortZh: '全國油站', shortJa: 'ガソリン', shortEn: 'Fuel', en: 'Nationwide Fuel Stations (OSM)', count: '15k+', dot: '#ea580c' },
   ev_chargers: { zh: '全國 EV 充電站 (CHAdeMO/Tesla)', ja: '全国 EV充電スポット (CHAdeMO/Tesla)', shortZh: 'EV充電站', shortJa: 'EV充電', shortEn: 'EV Chargers', en: 'EV Charging Stations (OSM)', count: '2.5k+', dot: '#10b981' },
-  airports: { zh: '全日本商用機場＋METAR', ja: '全国主要空港＋METAR気象', shortZh: '機場', shortJa: '空港', shortEn: 'Airports', en: 'JP Airports + METAR', count: '45座', countJa: '45空港', dot: '#0369a1', live: true },
+  airports: { zh: '全日本商用機場＋METAR', ja: '全国主要空港＋METAR気象', shortZh: '機場', shortJa: '空港', shortEn: 'Airports', en: 'JP Airports + METAR', count: '46座', countJa: '46空港', dot: '#0369a1', live: true },
   ferries: { zh: '跨海渡輪與離島高速船航線', ja: '長距離フェリー・離島航路', shortZh: '渡輪航線', shortJa: 'フェリー', shortEn: 'Ferries', en: 'Maritime Ferry Routes', count: '12條', countJa: '12航路', dot: '#0284c7' },
   cruise_ports: { zh: '國際郵輪與出入境海關港', ja: '国際クルーズ船・国際港', shortZh: '郵輪港', shortJa: 'クルーズ港', shortEn: 'Cruise Ports', en: 'International Cruise Ports', count: '18港', dot: '#1d4ed8' },
   ev_energy: { zh: '47 縣 EV 快充與參考油價', ja: '47都道府県 燃料価格・EV充電', shortZh: '47縣油價', shortJa: '都道府県燃価', shortEn: '47 Fuel Ref', en: '47 Pref Fuel Benchmarks', count: '47縣', countJa: '47県', dot: '#059669' },

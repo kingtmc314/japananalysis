@@ -1,9 +1,36 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.6.0';
+export const APP_VERSION = 'v2.6.1';
 export const APP_RELEASE_DATE = '2026-12-09';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.6.1',
+    date: '2026-12-09',
+    titleZh: 'JP InfoMap Pro v2.6.1 — 全國機場聯絡鐵道補全與修正（16 線）、鐵路資料總體檢',
+    titleJa: 'JP InfoMap Pro v2.6.1 — 全国空港アクセス鉄道の追加・修正（16路線）と鉄道データ総点検',
+    titleEn: 'JP InfoMap Pro v2.6.1 — Complete & Corrected Airport Rail Links (16 lines) + Full Rail Data Audit',
+    items: [
+      {
+        type: 'fix',
+        zh: '【機場線補全與拆分】原「N\'EX / 京成 Skyliner」錯誤合併為同一條線，現拆分為 JR 成田特快 N\'EX（經總武本線・成田線）與京成 Skyliner（經成田 Sky Access 線）；新增京急空港線、東京單軌電車（羽田）、南海 Rapi:t（關西機場）、大阪單軌電車（伊丹）、神戶 Port Liner（神戶機場）、仙台機場 Access 線、福岡市地下鐵空港線、JR 宮崎空港線，共 16 線，全部依 OSM 真實軌道逐站路由，並使用各線實際停靠站。',
+        ja: '【空港線の追加・分離】誤って1本に統合されていた「N\'EX／京成スカイライナー」を、JR 成田エクスプレス（総武本線・成田線経由）と京成スカイライナー（成田スカイアクセス線経由）に分離。京急空港線・東京モノレール・南海ラピート・大阪モノレール・ポートライナー・仙台空港アクセス線・福岡市地下鉄空港線・JR 宮崎空港線を追加し、計16路線を OSM 実線路に沿って停車駅ごとにルーティングしました。',
+        en: 'Split the wrongly merged "N\'EX / Skyliner" into JR Narita Express (Sobu/Narita lines) and Keisei Skyliner (Narita Sky Access), and added Keikyu Airport Line, Tokyo Monorail, Nankai Rapi:t, Osaka Monorail, Kobe Port Liner, Sendai Airport Access, Fukuoka Subway Airport Line and JR Miyazaki Airport Line — 16 lines routed stop-by-stop on real OSM track with their actual stopping patterns.',
+      },
+      {
+        type: 'fix',
+        zh: '【營運商・票價・JR Pass 修正】每條機場線改為顯示真實營運商、列車種別（スカイライナー／エアポート快特／空港快速／ラピート等）、班距與 JR Pass 適用與否（舊版把 Yui Rail 標成「都心環狀線」、全部機場線顯示通用 JR 營運商）；Haruka 京都–關西機場指定席票價修正為 ¥3,390，Skyliner ¥2,580、Rapi:t ¥1,670、仙台機場線 ¥680、Port Liner ¥340。',
+        ja: '【事業者・運賃・JR Pass の修正】各空港線に実際の事業者・列車種別・運転間隔・JR Pass 可否を表示（旧版はゆいレールを「都心環状線」と誤表示）。はるか 京都–関西空港 指定席 ¥3,390、スカイライナー ¥2,580、ラピート ¥1,670、仙台空港線 ¥680、ポートライナー ¥340 に修正。',
+        en: 'Each airport line now shows its real operator, service types, headways and JR Pass validity (Yui Rail was mislabeled as an urban loop); Haruka Kyoto–KIX reserved fare corrected to ¥3,390, Skyliner ¥2,580, Rapi:t ¥1,670, Sendai Airport ¥680, Port Liner ¥340.',
+      },
+      {
+        type: 'fix',
+        zh: '【全國鐵路資料總體檢】京成成田空港線原被 OSM 依軌道持有者拆成 3 段（含 0 站幽靈線）現合併為一條；京成電鉄本線／新京成線／名古屋鐵道常滑線（誤掛 JR 東海）／總武緩行線等碎片歸併至正確路線與營運商；修正私鐵特別列車對應（京急與京成、近鐵／名鐵／南海／阪急／阪神／京阪／西鐵各自獨立），JR 東日本的踊り子／あずさ不再錯誤出現在 JR 西日本・JR 東海路線，N\'EX 不再出現在京成線；「快速エアポート成田」更新為現行「快速 成田空港行」；新增神戶機場 (UKB)。',
+        ja: '【全国鉄道データ総点検】軌道保有者ごとに3分割されていた京成成田空港線を1本に統合、京成電鉄本線・新京成線・名古屋鉄道常滑線（JR東海と誤登録）・総武緩行線の断片を正しい路線・事業者へ統合。私鉄の特別列車表示を事業者別に分離し、踊り子／あずさが JR西日本・JR東海線に、N\'EX が京成線に表示される誤りを修正。「快速エアポート成田」を現行の「快速 成田空港行」に更新、神戸空港 (UKB) を追加。',
+        en: 'Merged the 3-way-split Keisei Narita Airport Line (incl. a 0-station ghost), folded fragments (京成電鉄本線, 新京成線, 名古屋鉄道常滑線 mis-tagged as JR Central, 総武緩行線) into their real lines/operators, separated private-railway special services per operator, stopped JR East services (Odoriko/Azusa/N\'EX) appearing on JR West/Central or Keisei lines, renamed the retired "Rapid Airport Narita", and added Kobe Airport (UKB).',
+      },
+    ],
+  },
   {
     version: 'v2.6.0',
     date: '2026-12-09',

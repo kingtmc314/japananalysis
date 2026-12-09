@@ -243,6 +243,19 @@ LINE_NAME_MERGES = {
     '横浜市営地下鉄 ブルーライン': '横浜市営地下鉄ブルーライン',
 }
 
+# Fragmented / mis-attributed OSM line names -> (canonical operator, canonical line name).
+# Applied to every way (after operator canonicalisation) AND to station line references, so each
+# real-world line appears ONCE in jp-all-railways.json under its real operator.
+LINE_OP_OVERRIDES = {
+    '京成成田空港線': ('京成電鉄', '京成成田空港線'),      # OSM splits by track owner (成田空港高速鉄道 / 成田高速鉄道アクセス)
+    '京成電鉄本線': ('京成電鉄', '京成本線'),
+    '北総線・京成成田空港線': ('北総鉄道', '北総線'),
+    '新京成線': ('京成電鉄', '京成松戸線'),                # 2025-04 merged into Keisei as 松戸線
+    '京成 松戸線': ('京成電鉄', '京成松戸線'),
+    '名古屋鉄道常滑線': ('名古屋鉄道', '常滑線'),          # was mis-tagged with operator JR東海
+    '総武緩行線': ('東日本旅客鉄道', '中央・総武緩行線'),
+}
+
 GARBAGE_LINE_SUBSTRS = (
     '貨物', '専用鉄道', '専用線', '側線', '基地線', '線路跡', '廃線',
     'Parked', '踏切', '番線', '引込線', '連絡線（貨物', 'トロッコ王国',
@@ -1582,6 +1595,8 @@ def main():
             elif not w['op']:
                 w['op'] = '観光ロープウェイ・纜車' if w['rtype'] in VALID_AERIALWAY_TYPES or w['rtype'] == 'funicular' else '日本鉄道'
         w['name'] = canonicalize_line_for_op(w['op'], w['name'])
+        if w['name'] in LINE_OP_OVERRIDES:
+            w['op'], w['name'] = LINE_OP_OVERRIDES[w['name']]
 
     # Group ways by (op, line_name) FIRST, then assign one canonical category per line
     by_line_segs = collections.defaultdict(list)
@@ -1738,6 +1753,8 @@ def main():
         def resolve_station_line_name(raw_ln, cand_ops):
             if not raw_ln:
                 return None
+            if raw_ln in LINE_OP_OVERRIDES:
+                raw_ln = LINE_OP_OVERRIDES[raw_ln][1]
             merged = LINE_NAME_MERGES.get(raw_ln, raw_ln)
             for cand in (raw_ln, merged):
                 if cand in valid_line_names:
@@ -2170,14 +2187,54 @@ def main():
         'OSAKA_LOOP': [(['大阪環状線'], ['大阪環状線'], '西日本', None)],
         'NARITA_EXP': [
             (['総武快速線', '総武本線', '総武線', '成田線', '成田空港線'], ['成田エクスプレス'], '東日本', (35.58, 35.82, 139.74, 140.43)),
+            (['横須賀線', '総武快速線'], ['横須賀線', '総武快速線', '成田エクスプレス'], '東日本', (35.674, 35.690, 139.760, 139.775)),
         ],
+        'KEISEI_SKYLINER': [
+            (['京成本線', '京成成田空港線', '北総線', '成田スカイアクセス'], ['スカイライナー', '成田スカイアクセス', '京成本線', '北総線'], None, (35.70, 35.83, 139.76, 140.40)),
+        ],
+        'KEIKYU_AIR': [
+            (['京浜急行電鉄本線', '京浜急行電鉄空港線', '京急本線', '空港線'], ['京急本線', '京急空港線'], '京浜急行', (35.53, 35.64, 139.70, 139.80)),
+        ],
+        'TOKYO_MONO': [(['東京モノレール'], ['東京モノレール'], None, None)],
         'HARUKA': [
             (['関西空港線'], ['関西空港線', 'はるか'], '西日本', None),
             (['阪和線', '梅田貨物線', '東海道本線', 'JR京都線', '大阪環状線'], ['はるか'], '西日本', (34.40, 35.02, 135.22, 135.78)),
         ],
-        'SAPPORO_RAPID': [(['千歳線'], ['千歳線', 'エアポート'], '北海道', (42.75, 43.09, 141.32, 141.72))],
+        'NANKAI_RAPIT': [
+            (['南海本線', '南海電気鉄道空港線', '空港線'], ['南海本線', '南海空港線', 'ラピート'], '南海', (34.40, 34.67, 135.23, 135.51)),
+            (['関西空港線', '空港線'], [], None, (34.40, 34.445, 135.23, 135.31)),
+        ],
+        'OSAKA_MONO': [(['大阪モノレール本線'], ['大阪モノレール本線'], None, None)],
+        'KOBE_PORTLINER': [(['ポートライナー'], ['ポートライナー'], None, None)],
+        'SAPPORO_RAPID': [
+            (['千歳線'], ['千歳線', 'エアポート'], '北海道', (42.75, 43.09, 141.32, 141.72)),
+            (['函館本線'], ['函館本線'], '北海道', (43.060, 43.075, 141.340, 141.380)),
+        ],
+        'SENDAI_AIR': [
+            (['東北本線'], [], '東日本', (38.16, 38.27, 140.86, 140.90)),
+            (['仙台空港線'], ['仙台空港'], None, None),
+        ],
         'MEITETSU_AIR': [(['常滑線', '空港線', '名鉄名古屋本線'], ['常滑線', '空港線'], '名古屋鉄道', (34.84, 35.19, 136.79, 136.93))],
+        'FUKUOKA_AIR': [(['地下鉄空港線', '空港線'], ['空港線'], '福岡市', (33.57, 33.61, 130.32, 130.46))],
+        'MIYAZAKI_AIR': [
+            (['日豊本線', '日南線', '宮崎空港線'], ['宮崎空港線', '日南線'], '九州', (31.86, 31.93, 131.41, 131.45)),
+        ],
         'YUI_RAIL': [(['沖縄都市モノレール', 'ゆいレール'], ['ゆいレール', '沖縄都市モノレール'], None, None)],
+    }
+
+    # Routing-only waypoints (real track the express runs along but does not stop at), so the
+    # OSM graph router cannot take a parallel / shorter alternative corridor between two stops.
+    URBAN_ROUTE_PTS = {
+        'NARITA_EXP': [
+            [35.68061, 139.76644], [35.69653, 139.8145], [35.70183, 139.98496], [35.61292, 140.11335],
+            [35.66303, 140.1656], [35.70965, 140.2261], [35.77792, 140.31405], [35.77323, 140.38728],
+            [35.76525, 140.38597],
+        ],
+        'KEISEI_SKYLINER': [
+            [35.71094, 139.7735], [35.72848, 139.771], [35.74557, 139.85605], [35.75094, 139.86712],
+            [35.7797, 139.99878], [35.80014, 140.11621], [35.78766, 140.20312], [35.79955, 140.29133],
+            [35.77323, 140.38728], [35.76525, 140.38597],
+        ],
     }
 
     LEX_SPECS = {
@@ -2193,6 +2250,7 @@ def main():
         ],
         'lex_kuroshio': [
             (['東海道本線', '梅田貨物線', 'おおさか東線', '大阪環状線', '阪和線', '紀勢本線', 'きのくに線'], ['くろしお'], '西日本', (33.42, 34.76, 135.10, 136.02)),
+            ([], ['はるか'], '西日本', (34.64, 34.76, 135.45, 135.53)),
         ],
         'lex_yakumo': [
             (['山陽本線', '伯備線', '山陰本線'], ['やくも'], '西日本', (34.55, 35.50, 132.70, 133.95)),
@@ -2228,10 +2286,27 @@ def main():
             }
         print(f'  Shinkansen {code:12s}: out_segs={len(rail_geo["shinkansen"][code]["p"]):3d}, cont={len(cont):4d} pts (fbLegs={fb_legs})')
 
+    def extend_terminals(cont, spts, max_km=0.4):
+        """Close short gaps (<400 m) between a routed polyline end and its terminal station
+        (OSM track ways often end at the platform edge, not the station centroid)."""
+        if len(cont) < 2 or len(spts) < 2:
+            return cont
+        cont = list(cont)
+        a, b = tuple(spts[0][:2]), tuple(spts[-1][:2])
+        if haversine_km(cont[0], a) > haversine_km(cont[-1], a):
+            a, b = b, a
+        if 0.02 < haversine_km(cont[0], a) <= max_km:
+            cont.insert(0, a)
+        if 0.02 < haversine_km(cont[-1], b) <= max_km:
+            cont.append(b)
+        return cont
+
     for code, specs in URBAN_SPECS.items():
         raw = match_rail_ways(specs)
-        spts = urban_stops.get(code, [])
+        spts = URBAN_ROUTE_PTS.get(code) or urban_stops.get(code, [])
         cont, fb_legs = route_corridor_via_osm_graph(raw, spts, rdp_eps=0.00003, include_terminals=False, bridge_km=0.45, snap_km=2.0)
+        if code not in ('YAMANOTE', 'OSAKA_LOOP'):
+            cont = extend_terminals(cont, urban_stops.get(code, []))
         if len(cont) >= 2:
             enc = encode_polyline(cont, 1e5)
             rail_geo['urban'][code] = {'p': [enc], 'cp': enc}
@@ -2246,6 +2321,7 @@ def main():
         raw = match_rail_ways(specs)
         spts = lex_stops.get(code, [])
         cont, fb_legs = route_corridor_via_osm_graph(raw, spts, rdp_eps=0.00003, include_terminals=False, bridge_km=1.6, snap_km=4.0)
+        cont = extend_terminals(cont, spts)
         if len(cont) >= 2:
             enc = encode_polyline(cont, 1e5)
             rail_geo['limited_express'][code] = {'p': [enc], 'cp': enc}

@@ -3,7 +3,7 @@
 // - ALL 26 UNESCO World Heritage Sites
 // - ALL 12 Original Castles (現存12天守)
 // - ALL 34 Japanese National Parks
-// - 23 Regional & Remote Island Airports (merged with 22 Major = 45 total)
+// - 23 Regional & Remote Island Airports (merged with 23 Major = 46 total)
 // - 18 International Cruise & Immigration Ports
 // - 30 Iconic Expressway SA/PA Service Areas
 // - 8 Iconic JR Limited Express Rail Corridors

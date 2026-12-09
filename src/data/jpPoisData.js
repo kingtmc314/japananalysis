@@ -1,5 +1,5 @@
 // Comprehensive Curated Japan POI Layers:
-// - 22 Major Airports (with ICAO/IATA, runways, rail links)
+// - 23 Major Airports (with ICAO/IATA, runways, rail links)
 // - 17 Nuclear Power Plants (monitoring sites & reactor status)
 // - 47 Disaster Base / DMAT Hospitals (1+ per prefecture)
 // - 55+ Iconic Attractions & UNESCO World Heritage Sites
@@ -9,14 +9,14 @@
 // - 28 Iconic Seasonal Events, Festivals & Sakura/Koyo Hubs
 
 export const JP_AIRPORTS = [
-  { id: 'RJTT', iata: 'HND', icao: 'RJTT', zh: '東京羽田國際機場', en: 'Tokyo Haneda Airport', prefId: 13, regionId: 'kanto', lat: 35.5494, lng: 139.7798, runways: 4, paxM: 78.7, railZh: '東京單軌電車 / 京急空港線 (13分往品川)', railEn: 'Tokyo Monorail / Keikyu Line (13m to Shinagawa)' },
-  { id: 'RJAA', iata: 'NRT', icao: 'RJAA', zh: '成田國際機場', en: 'Narita International Airport', prefId: 12, regionId: 'kanto', lat: 35.7720, lng: 140.3929, runways: 2, paxM: 35.4, railZh: '京成Skyliner (36分往日暮里) / JR成田特快 N\'EX', railEn: 'Keisei Skyliner (36m) / JR Narita Express' },
-  { id: 'RJBB', iata: 'KIX', icao: 'RJBB', zh: '關西國際機場', en: 'Kansai International Airport', prefId: 27, regionId: 'kinki', lat: 34.4342, lng: 135.2442, runways: 2, paxM: 25.9, railZh: 'JR關空特急Haruka / 南海電鐵Rapi:t (34分往難波)', railEn: 'JR Haruka / Nankai Rapi:t (34m to Namba)' },
-  { id: 'RJOO', iata: 'ITM', icao: 'RJOO', zh: '大阪伊丹機場', en: 'Osaka Itami Airport', prefId: 27, regionId: 'kinki', lat: 34.7855, lng: 135.4382, runways: 2, paxM: 14.8, railZh: '大阪單軌電車 / 利木津巴士 (25分往梅田)', railEn: 'Osaka Monorail / Limousine Bus (25m)' },
+  { id: 'RJTT', iata: 'HND', icao: 'RJTT', zh: '東京羽田國際機場', en: 'Tokyo Haneda Airport', prefId: 13, regionId: 'kanto', lat: 35.5494, lng: 139.7798, runways: 4, paxM: 78.7, railZh: '京急空港線 (約15分往品川) / 東京單軌電車 (約19分往濱松町)', railEn: 'Keikyu Airport Line (~15m to Shinagawa) / Tokyo Monorail (~19m to Hamamatsucho)' },
+  { id: 'RJAA', iata: 'NRT', icao: 'RJAA', zh: '成田國際機場', en: 'Narita International Airport', prefId: 12, regionId: 'kanto', lat: 35.7720, lng: 140.3929, runways: 2, paxM: 35.4, railZh: '京成Skyliner (約36分往日暮里) / JR成田特快 N\'EX (約53分往東京)', railEn: 'Keisei Skyliner (~36m to Nippori) / JR Narita Express (~53m to Tokyo)' },
+  { id: 'RJBB', iata: 'KIX', icao: 'RJBB', zh: '關西國際機場', en: 'Kansai International Airport', prefId: 27, regionId: 'kinki', lat: 34.4342, lng: 135.2442, runways: 2, paxM: 25.9, railZh: '南海Rapi:t (最快34分往難波) / JR關空特急Haruka (往天王寺・新大阪・京都)', railEn: 'Nankai Rapi:t (34m to Namba) / JR Haruka (Tennoji · Shin-Osaka · Kyoto)' },
+  { id: 'RJOO', iata: 'ITM', icao: 'RJOO', zh: '大阪伊丹機場', en: 'Osaka Itami Airport', prefId: 27, regionId: 'kinki', lat: 34.7855, lng: 135.4382, runways: 2, paxM: 14.8, railZh: '大阪單軌電車 (蛍池轉阪急・千里中央轉御堂筋線) / 利木津巴士 (約25分往梅田)', railEn: 'Osaka Monorail (Hankyu at Hotarugaike) / Limousine Bus (~25m to Umeda)' },
   { id: 'RJCC', iata: 'CTS', icao: 'RJCC', zh: '新千歲機場', en: 'New Chitose Airport', prefId: 1, regionId: 'hokkaido', lat: 42.7752, lng: 141.6923, runways: 2, paxM: 22.8, railZh: 'JR快速Airport (37分往札幌站)', railEn: 'JR Rapid Airport (37m to Sapporo)' },
   { id: 'RJFF', iata: 'FUK', icao: 'RJFF', zh: '福岡機場', en: 'Fukuoka Airport', prefId: 40, regionId: 'kyushu', lat: 33.5859, lng: 130.4507, runways: 2, paxM: 24.9, railZh: '福岡市地下鐵空港線 (5分直達博多站)', railEn: 'Fukuoka Subway Kuko Line (5m to Hakata)' },
   { id: 'RJGG', iata: 'NGO', icao: 'RJGG', zh: '中部國際機場 (新特麗亞)', en: 'Chubu Centrair Intl Airport', prefId: 23, regionId: 'chubu', lat: 34.8584, lng: 136.8054, runways: 1, paxM: 10.6, railZh: '名鐵空港特急 μ-SKY (28分往名古屋)', railEn: 'Meitetsu μ-SKY (28m to Nagoya)' },
-  { id: 'ROAH', iata: 'OKA', icao: 'ROAH', zh: '那霸機場', en: 'Naha Airport', prefId: 47, regionId: 'kyushu', lat: 26.1958, lng: 127.6459, runways: 2, paxM: 20.3, railZh: '沖繩單軌電車 Yui Rail (15分往縣廳前)', railEn: 'Yui Rail Monorail (15m to Central Naha)' },
+  { id: 'ROAH', iata: 'OKA', icao: 'ROAH', zh: '那霸機場', en: 'Naha Airport', prefId: 47, regionId: 'kyushu', lat: 26.1958, lng: 127.6459, runways: 2, paxM: 20.3, railZh: '沖繩單軌電車 Yui Rail (約12分往縣廳前)', railEn: 'Yui Rail Monorail (~12m to Kenchomae)' },
   { id: 'RJSS', iata: 'SDJ', icao: 'RJSS', zh: '仙台機場', en: 'Sendai Airport', prefId: 4, regionId: 'tohoku', lat: 38.1397, lng: 140.9169, runways: 2, paxM: 3.6, railZh: '仙台空港Access線 (17–25分往仙台站)', railEn: 'Sendai Airport Access Line (17–25m)' },
   { id: 'RJOA', iata: 'HIJ', icao: 'RJOA', zh: '廣島機場', en: 'Hiroshima Airport', prefId: 34, regionId: 'chugoku', lat: 34.4361, lng: 132.9194, runways: 1, paxM: 2.9, railZh: '利木津巴士 (48分往廣島站)', railEn: 'Airport Limousine Bus (48m to Hiroshima)' },
   { id: 'RJFK', iata: 'KOJ', icao: 'RJFK', zh: '鹿兒島機場', en: 'Kagoshima Airport', prefId: 46, regionId: 'kyushu', lat: 31.8034, lng: 130.7194, runways: 1, paxM: 5.7, railZh: '聯絡巴士 (38分往鹿兒島中央站)', railEn: 'Shuttle Bus (38m to Kagoshima-Chuo)' },
@@ -30,6 +30,7 @@ export const JP_AIRPORTS = [
   { id: 'RJCH', iata: 'HKD', icao: 'RJCH', zh: '函館機場', en: 'Hakodate Airport', prefId: 1, regionId: 'hokkaido', lat: 41.7700, lng: 140.8219, runways: 1, paxM: 1.8, railZh: '帝產巴士 (20分往JR函館站)', railEn: 'Teisan Shuttle Bus (20m to Hakodate)' },
   { id: 'RJEC', iata: 'AKJ', icao: 'RJEC', zh: '旭川機場', en: 'Asahikawa Airport', prefId: 1, regionId: 'hokkaido', lat: 43.6708, lng: 142.4475, runways: 1, paxM: 1.1, railZh: '道北巴士 (35分往旭川 / 60分往富良野)', railEn: 'Dohoku Bus (35m Asahikawa / 60m Furano)' },
   { id: 'RJSA', iata: 'AOJ', icao: 'RJSA', zh: '青森機場', en: 'Aomori Airport', prefId: 2, regionId: 'tohoku', lat: 40.7347, lng: 140.6908, runways: 1, paxM: 1.2, railZh: 'JR東北巴士 (35分往青森站)', railEn: 'JR Bus Tohoku (35m to Aomori)' },
+  { id: 'RJBE', iata: 'UKB', icao: 'RJBE', zh: '神戶機場', en: 'Kobe Airport', prefId: 28, regionId: 'kinki', lat: 34.6328, lng: 135.2239, runways: 1, paxM: 3.3, railZh: '神戶新交通 Port Liner (約18分往三宮)', railEn: 'Kobe Port Liner (~18m to Sannomiya)' },
   { id: 'RJFM', iata: 'KMI', icao: 'RJFM', zh: '宮崎九重葛機場', en: 'Miyazaki Bougainvillea Airport', prefId: 45, regionId: 'kyushu', lat: 31.8772, lng: 131.4486, runways: 1, paxM: 3.1, railZh: 'JR宮崎空港線 (10分直達宮崎站)', railEn: 'JR Miyazaki Airport Line (10m)' },
 ];
 
