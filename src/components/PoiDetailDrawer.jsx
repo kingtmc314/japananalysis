@@ -915,7 +915,10 @@ export default function PoiDetailDrawer({
           const diagramLine = activeLine || ttLines.find((l) => l.lineName === diagName) || ttLines[0] || null;
           const activeSpecLine = activeLine || diagramLine || null;
           const ttNames = new Set(ttLines.map((l) => l.lineName));
-          const extraRawLines = (poi.allLines?.length ? poi.allLines : poi.lines || []).filter((ln) => !ttNames.has(ln));
+          const suppressedSet = new Set(tt?.suppressedOsmNames || []);
+          const extraRawLines = (poi.allLines?.length ? poi.allLines : poi.lines || []).filter(
+            (ln) => !ttNames.has(ln) && !suppressedSet.has(ln)
+          );
           const anySusp = ttLines.some((l) => l.alertStatus === 'suspended');
           const anyDel = ttLines.some((l) => l.alertStatus === 'delayed');
           const badgeStatus = activeLine ? activeLine.alertStatus : anySusp ? 'suspended' : anyDel ? 'delayed' : 'on_time';

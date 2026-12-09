@@ -2434,7 +2434,16 @@ export function buildTrainRouteStops({
     dwellMin = 0.5;
     minLegMin = 1.5;
   } else {
-    speedKmh = (profile?.maxSpeedKmh || 0) >= 150 && tier === 'express' ? 105 : tier === 'express' ? 82 : tier === 'rapid' ? 62 : 48;
+    speedKmh =
+      (profile?.maxSpeedKmh || 0) >= 150 && tier === 'express'
+        ? 105
+        : (profile?.maxSpeedKmh || 0) >= 130 && tier === 'express'
+        ? 92
+        : tier === 'express'
+        ? 82
+        : tier === 'rapid'
+        ? 62
+        : 48;
     dwellMin = tier === 'express' ? 1.0 : tier === 'rapid' ? 0.7 : 0.55;
     minLegMin = tier === 'express' ? 2.0 : tier === 'rapid' ? 1.8 : 1.6;
   }
@@ -2669,6 +2678,8 @@ export function buildTrainRouteStops({
   const maxArrivalMin =
     catKey === 'shinkansen'
       ? 1445
+      : Array.isArray(service?.stopIds) && lastMin < 1500
+      ? lastMin + 135
       : lastMin < 1500
       ? lastMin + 45
       : 1600;
@@ -4370,7 +4381,7 @@ export function buildStationTimetable({
   unifiedDepartures.push(...extras.slice(0, remainSlots));
   unifiedDepartures.sort(sortDeps);
 
-  return { jst, lines: linesOut, unifiedDepartures };
+  return { jst, lines: linesOut, unifiedDepartures, suppressedOsmNames: [...suppressedOsmNames] };
 }
 
 function formatPopupDest(dest, langOrBool = 'zh') {
