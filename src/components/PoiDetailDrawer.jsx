@@ -21,6 +21,12 @@ import {
 } from '../utils/jpLiveTransit';
 import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 import { formatJpy, getShindoMeta, getVolcanoLevelStyle, haversineKm } from '../utils/metrics';
+import {
+  formatFaultProb,
+  getArvMeta,
+  getFaultRankMeta,
+  getProbColor,
+} from '../services/jpGeoSeismicApi';
 import TrainRunDetailCard from './TrainRunDetailCard';
 import TrainTimetableBoard, { LineRouteDiagram } from './TrainTimetableBoard';
 
@@ -30,6 +36,9 @@ const CAT_LABELS = {
   jma_warnings: { zh: '氣象廳警報區域', ja: '気象庁 警報・注意報', en: 'JMA Warning Area', color: '#d97706' },
   amedas: { zh: 'AMeDAS 氣象觀測站', ja: 'アメダス気象観測所', en: 'AMeDAS Station', color: '#0284c7' },
   nuclear: { zh: '核電廠監測站點', ja: '原子力発電所モニター', en: 'Nuclear Power Plant', color: '#ca8a04' },
+  active_faults: { zh: 'J-SHIS 主要活斷層帯', ja: 'J-SHIS 主要活断層帯', en: 'J-SHIS Active Fault Zone', color: '#b91c1c' },
+  subduction_zones: { zh: '海溝型特大地震震源域', ja: '海溝型地震 震源域 (長期評価)', en: 'Subduction Megathrust Zone', color: '#9f1239' },
+  geo_seismic_probe: { zh: '單點地質・地盤與30年地震機率', ja: '地質・地盤・今後30年地震確率照会', en: 'Geo-Seismic 250m Probe', color: '#0d9488' },
   hospitals: { zh: '基幹災害據點醫院', ja: '災害拠点病院', en: 'Disaster Hospital', color: '#b91c1c' },
   evacuation_shelters: { zh: '47縣廣域災害避難樞紐', ja: '広域災害避難拠点', en: 'Wide-Area Evacuation Site', color: '#dc2626' },
   power_grid: { zh: '地域電力電網 (50/60Hz)', ja: '電力エリア・周波数 (50/60Hz)', en: 'Regional Power Grid', color: '#eab308' },
@@ -461,6 +470,202 @@ export default function PoiDetailDrawer({
             </div>
           </div>
         )}
+
+        {poi.category === 'active_faults' && (() => {
+          const rm = getFaultRankMeta(poi.rank, L);
+          const magStr =
+            poi.magMin != null
+              ? poi.magMax && poi.magMax !== poi.magMin
+                ? `${poi.magType || 'Mw'} ${poi.magMin}〜${poi.magMax}`
+                : `${poi.magType || 'Mw'} ${poi.magMin}`
+              : '—';
+          return (
+            <div className="stat-card" style={{ marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                <span style={{ background: rm.bg, color: rm.color, border: `1px solid ${rm.border}`, fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 999 }}>
+                  {rm.label}
+                </span>
+                <span className="num" style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>{poi.id}</span>
+              </div>
+              <div className="rail-spec-grid">
+                <div className="rail-spec-item">
+                  <div className="rail-spec-lbl">{tr(L, '30年發生機率 (最大/平均)', '30年発生確率 (最大/平均)', '30-Yr Prob (Max/Avg)')}</div>
+                  <div className="rail-spec-val num" style={{ color: rm.color }}>
+                    {formatFaultProb(poi.t30Max, L)}
+                    {poi.t30Avr != null && poi.t30Avr !== poi.t30Max ? ` (${tr(L, '平均', '平均', 'Avg')} ${formatFaultProb(poi.t30Avr, L)})` : ''}
+                  </div>
+                </div>
+                <div className="rail-spec-item">
+                  <div className="rail-spec-lbl">{tr(L, '50年發生機率', '50年発生確率', '50-Yr Prob')}</div>
+                  <div className="rail-spec-val num">{formatFaultProb(poi.t50Max, L)}</div>
+                </div>
+                <div className="rail-spec-item">
+                  <div className="rail-spec-lbl">{tr(L, '想定規模 / 斷層長', '想定規模 / 断層長', 'Magnitude / Length')}</div>
+                  <div className="rail-spec-val num">
+                    {magStr} {poi.lenKm != null ? `· ${poi.lenKm} km` : ''}
+                  </div>
+                </div>
+                <div className="rail-spec-item">
+                  <div className="rail-spec-lbl">{tr(L, '傾角 / 走向 / 上端深度', '傾斜 / 走向 / 上端深さ', 'Dip / Strike / Top Depth')}</div>
+                  <div className="rail-spec-val num">
+                    {poi.dip != null ? `${poi.dip}°` : '—'} · {poi.str != null ? `${poi.str}°` : '—'} · {poi.depKm != null ? `${poi.depKm} km` : '—'}
+                  </div>
+                </div>
+              </div>
+              {(poi.avract || poi.newact) && (
+                <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8 }}>
+                  {poi.avract ? tr(L, `平均活動間隔：約 ${poi.avract.toLocaleString()} 年`, `平均活動間隔：約${poi.avract.toLocaleString()}年`, `Mean recurrence: ~${poi.avract.toLocaleString()} yrs`) : ''}
+                  {poi.avract && poi.newact ? ' · ' : ''}
+                  {poi.newact ? tr(L, `最新活動：約 ${poi.newact.toLocaleString()} 年前`, `最新活動：約${poi.newact.toLocaleString()}年前`, `Last rupture: ~${poi.newact.toLocaleString()} yrs ago`) : ''}
+                </div>
+              )}
+              <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 6 }}>
+                {tr(
+                  L,
+                  `出處：防災科研 NIED J-SHIS 主要活斷層 (${poi.ver || 'Y2024'}) · 政府地震本部長期評估`,
+                  `出典：防災科研 NIED J-SHIS 主要活断層 (${poi.ver || 'Y2024'})・地震本部 長期評価`,
+                  `Source: NIED J-SHIS Major Active Faults (${poi.ver || 'Y2024'}) / HERP`
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+        {poi.category === 'subduction_zones' && (() => {
+          const isRank3 = poi.rank === 'III';
+          const badgeColor = isRank3 ? '#be123c' : '#d97706';
+          const badgeBg = isRank3 ? '#fff1f2' : '#fffbeb';
+          return (
+            <div className="stat-card" style={{ marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                <span style={{ background: badgeBg, color: badgeColor, border: `1px solid ${badgeColor}44`, fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 999 }}>
+                  {tr(L, `海溝地震 ${poi.rank} 級`, `海溝型地震 ${poi.rank}ランク`, `Subduction Rank ${poi.rank}`)}
+                </span>
+                <span className="num" style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>{poi.mag}</span>
+              </div>
+              <div style={{ background: badgeBg, border: `1px solid ${badgeColor}33`, borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>
+                <div style={{ fontSize: 10.5, color: '#64748b' }}>
+                  {tr(L, '今後 30 年內發生機率 (2026-01-01 基準)', '今後30年以内の発生確率 (2026年1月1日基準)', '30-Yr Occurrence Probability (Ref 2026-01-01)')}
+                </div>
+                <div style={{ fontWeight: 800, fontSize: 13.5, color: badgeColor, marginTop: 2 }}>
+                  {L === 'en' ? poi.prob30En : L === 'ja' ? poi.prob30Ja : poi.prob30Zh}
+                </div>
+              </div>
+              <div style={{ fontSize: 11.8, color: '#1e293b', marginBottom: 4 }}>
+                <strong>{tr(L, '平均活動間隔：', '平均活動間隔：', 'Mean Interval: ')}</strong>
+                {L === 'en' ? poi.intervalEn : L === 'ja' ? poi.intervalJa : poi.intervalZh}
+              </div>
+              <div style={{ fontSize: 11.8, color: '#1e293b', marginBottom: 6 }}>
+                <strong>{tr(L, '最近一次主要地震：', '最新活動：', 'Latest Major Event: ')}</strong>
+                {L === 'en' ? poi.latestEn : L === 'ja' ? poi.latestJa : poi.latestZh}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#475569', lineHeight: 1.5 }}>
+                {L === 'en' ? poi.noteEn : L === 'ja' ? poi.noteJa : poi.noteZh}
+              </div>
+            </div>
+          );
+        })()}
+
+        {poi.category === 'geo_seismic_probe' && (() => {
+          const g = poi.geology;
+          const gr = poi.ground;
+          const pr = poi.prob;
+          const arvMeta = getArvMeta(gr?.arv, L);
+          const p6lColor = getProbColor(pr?.p30_6l);
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
+              {poi.meshcode && (
+                <div className="num" style={{ fontSize: 11, color: '#64748b' }}>
+                  {tr(L, `250m 標準地域網格：${poi.meshcode}`, `250m地域メッシュ：${poi.meshcode}`, `250m Mesh: ${poi.meshcode}`)}
+                </div>
+              )}
+              {g && (
+                <div className="stat-card">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    <span style={{ width: 13, height: 13, borderRadius: 3, background: g.hex ? `#${g.hex}` : '#cbd5e1', border: '1px solid #64748b', flexShrink: 0 }} />
+                    <strong style={{ fontSize: 12.5, color: '#0f172a' }}>
+                      {L === 'en' ? (g.groupEn || g.groupJa) : g.groupJa}
+                    </strong>
+                    {g.symbol && <span className="num" style={{ fontSize: 10.5, color: '#64748b' }}>({g.symbol})</span>}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: '#334155' }}>
+                    {tr(L, '地質時代：', '地質時代：', 'Formation Age: ')}
+                    {L === 'en' ? (g.ageEn || g.ageJa) : g.ageJa}
+                  </div>
+                  <div style={{ fontSize: 11.8, fontWeight: 700, color: '#0f172a', marginTop: 2 }}>
+                    {tr(L, '岩質分類：', '岩相：', 'Lithology: ')}
+                    {L === 'en' ? (g.lithologyEn || g.lithologyJa) : g.lithologyJa}
+                  </div>
+                </div>
+              )}
+              {gr && (
+                <div className="stat-card" style={{ background: arvMeta.bg, borderColor: `${arvMeta.color}44` }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: '#334155' }}>
+                      {tr(L, '微地形地盤與表層增幅率 (ARV)', '微地形区分・表層地盤増幅率 (ARV)', 'Microtopography & Ground Amp (ARV)')}
+                    </span>
+                    <span className="num" style={{ fontSize: 14, fontWeight: 900, color: arvMeta.color }}>
+                      {gr.arv != null ? `${gr.arv.toFixed(2)}x` : '—'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
+                    {gr.jname || '—'} · <span style={{ color: arvMeta.color }}>{arvMeta.label}</span>
+                  </div>
+                  {gr.avs30 != null && (
+                    <div className="num" style={{ fontSize: 11, color: '#475569', marginTop: 3 }}>
+                      {tr(L, `表層 30m 平均S波速度 AVS30：${gr.avs30} m/s`, `表層30m平均S波速度 AVS30：${gr.avs30} m/s`, `AVS30 Shear Velocity: ${gr.avs30} m/s`)}
+                    </div>
+                  )}
+                </div>
+              )}
+              {pr && (
+                <div className="stat-card" style={{ background: '#fef2f2', borderColor: '#fecaca' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#991b1b', marginBottom: 6 }}>
+                    {tr(L, '未來 30 年地震動超越機率 (NIED J-SHIS Y2024)', '今後30年 地震動超過確率 (NIED J-SHIS Y2024)', '30-Yr Shindo Exceedance Prob (J-SHIS Y2024)')}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4, textAlign: 'center' }}>
+                    <div style={{ background: '#fff', borderRadius: 6, padding: '4px 2px' }}>
+                      <div style={{ fontSize: 10, color: '#64748b' }}>{tr(L, '5弱+', '5弱+', '5L+')}</div>
+                      <div className="num" style={{ fontSize: 12.5, fontWeight: 800, color: '#d97706' }}>{pr.p30_5l != null ? `${pr.p30_5l}%` : '—'}</div>
+                    </div>
+                    <div style={{ background: '#fff', borderRadius: 6, padding: '4px 2px' }}>
+                      <div style={{ fontSize: 10, color: '#64748b' }}>{tr(L, '5強+', '5強+', '5U+')}</div>
+                      <div className="num" style={{ fontSize: 12.5, fontWeight: 800, color: '#ea580c' }}>{pr.p30_5u != null ? `${pr.p30_5u}%` : '—'}</div>
+                    </div>
+                    <div style={{ background: '#fff', borderRadius: 6, padding: '4px 2px', border: `1px solid ${p6lColor}44` }}>
+                      <div style={{ fontSize: 10, color: '#64748b' }}>{tr(L, '6弱+', '6弱+', '6L+')}</div>
+                      <div className="num" style={{ fontSize: 13.5, fontWeight: 900, color: p6lColor }}>{pr.p30_6l != null ? `${pr.p30_6l}%` : '—'}</div>
+                    </div>
+                    <div style={{ background: '#fff', borderRadius: 6, padding: '4px 2px' }}>
+                      <div style={{ fontSize: 10, color: '#64748b' }}>{tr(L, '6強+', '6強+', '6U+')}</div>
+                      <div className="num" style={{ fontSize: 12.5, fontWeight: 800, color: '#7f1d1d' }}>{pr.p30_6u != null ? `${pr.p30_6u}%` : '—'}</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {Array.isArray(poi.topFaults) && poi.topFaults.length > 0 && (
+                <div className="stat-card">
+                  <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0f172a', marginBottom: 5 }}>
+                    {tr(L, '對此地點構成最大影響之主要地震斷層 (震度6弱+條件)', 'この地点に最大の影響を与える主要震源 (震度6弱以上)', 'Top Contributing Seismic Sources (Shindo 6L+)')}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {poi.topFaults.map((tf, idx) => (
+                      <div key={`${tf.code}_${idx}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11, borderTop: idx ? '1px solid #e2e8f0' : 'none', paddingTop: idx ? 4 : 0 }}>
+                        <span style={{ fontWeight: 700, color: '#1e293b' }}>
+                          {idx + 1}. {tf.name} {tf.mag ? `(${tf.mag})` : ''}
+                        </span>
+                        <span className="num" style={{ color: '#dc2626', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          {tf.ijma != null ? `${tr(L, '震度', '震度', 'Ijma ')}${tf.ijma.toFixed(1)}` : ''}
+                          {tf.i55Prob != null ? ` · ${tf.i55Prob}%` : tf.prob30 != null ? ` · ${tf.prob30}%` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {poi.category === 'expressways' && (
           <div className="stat-card" style={{ marginBottom: 10 }}>

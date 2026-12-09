@@ -1,21 +1,33 @@
 import { useMemo, useState } from 'react';
-import { Activity, Flame, MapPin, ShieldAlert, X } from 'lucide-react';
+import { Activity, Flame, Layers, MapPin, Search, ShieldAlert, X } from 'lucide-react';
+import { PREF_BY_ID } from '../data/jpData';
 import { JP_NUCLEAR_PLANTS } from '../data/jpPoisData';
 import { getShindoMeta, getVolcanoLevelStyle } from '../utils/metrics';
 import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 import { formatIsoToJst } from '../utils/jpRailTimetable';
+import {
+  formatFaultProb,
+  getArvMeta,
+  getFaultRankMeta,
+  getProbColor,
+} from '../services/jpGeoSeismicApi';
 
 export default function QuakeVolcanoDrawer({
   lang,
   liveData,
+  geoSeismicData = null,
+  overlays = {},
+  onToggleOverlay,
   onFocusPoi,
   onEnableLayer,
   onClose,
 }) {
   const L = normalizeLang(lang);
-  const [tab, setTab] = useState('quakes'); // 'quakes' | 'volcanoes' | 'nuclear'
+  const [tab, setTab] = useState('quakes'); // 'quakes' | 'volcanoes' | 'nuclear' | 'prob_faults'
   const [minShindo, setMinShindo] = useState(0);
   const [volcLevelOnly, setVolcLevelOnly] = useState(false);
+  const [faultRankFilter, setFaultRankFilter] = useState('ALL');
+  const [faultQuery, setFaultQuery] = useState('');
 
   const quakes = useMemo(
     () => (liveData?.quakes || []).filter((q) => (q.maxScale || 0) >= minShindo),
@@ -27,6 +39,30 @@ export default function QuakeVolcanoDrawer({
     const filtered = volcLevelOnly ? list.filter((v) => v.alertLevel >= 2) : list;
     return [...filtered].sort((a, b) => b.alertLevel - a.alertLevel);
   }, [liveData, volcLevelOnly]);
+
+  const subductionZones = useMemo(() => geoSeismicData?.subductionZones || [], [geoSeismicData]);
+
+  const filteredFaults = useMemo(() => {
+    const all = geoSeismicData?.activeFaults || [];
+    const q = faultQuery.trim().toLowerCase();
+    return all.filter((f) => {
+      if (faultRankFilter !== 'ALL' && f.rank !== faultRankFilter) return false;
+      if (!q) return true;
+      const hay = `${f.id} ${f.zh || ''} ${f.ja || ''} ${f.en || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [geoSeismicData, faultRankFilter, faultQuery]);
+
+  const prefProbRank = useMemo(() => {
+    const map = geoSeismicData?.prefProb47 || {};
+    return Object.entries(map)
+      .map(([pidStr, info]) => {
+        const pid = Number(pidStr);
+        return { id: pid, pref: PREF_BY_ID[pid], ...info };
+      })
+      .filter((x) => x.pref)
+      .sort((a, b) => (b.p30_6l ?? -1) - (a.p30_6l ?? -1));
+  }, [geoSeismicData]);
 
   const tsunamis = liveData?.tsunamis || [];
 
@@ -53,6 +89,7 @@ export default function QuakeVolcanoDrawer({
             { id: 'quakes', zh: `地震速報 (${liveData?.quakes?.length || 0})`, ja: `地震速報 (${liveData?.quakes?.length || 0})`, en: `Quakes (${liveData?.quakes?.length || 0})` },
             { id: 'volcanoes', zh: `活火山 (${liveData?.volcanoes?.length || 0})`, ja: `活火山 (${liveData?.volcanoes?.length || 0})`, en: `Volcanoes (${liveData?.volcanoes?.length || 0})` },
             { id: 'nuclear', zh: '核電廠 (17)', ja: '原子力発電所 (17)', en: 'Nuclear (17)' },
+            { id: 'prob_faults', zh: '🎯 地震機率・斷層', ja: '🎯 地震確率・断層', en: '🎯 Prob & Faults' },
           ].map((t) => (
             <button
               key={t.id}
@@ -280,6 +317,250 @@ export default function QuakeVolcanoDrawer({
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {tab === 'prob_faults' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 9, padding: '8px 9px' }}>
+              <div style={{ fontSize: 11.2, fontWeight: 800, color: '#0f172a', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 5 }}>
+                <Layers size={12} color="#0b5cab" />
+                {tr(L, '一鍵開關地圖圖層 (點擊陸地可即時單點探測)', '地質・地盤・地震確率レイヤー (地図クリック照会対応)', 'Quick Map Layers (Click land to probe 250m)')}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+                {[
+                  { key: 'seismic_prob', zh: '🎯 30年地震機率熱圖', ja: '🎯 30年地震確率', en: '🎯 30-Yr Prob Map', c: '#be123c', bg: '#fff1f2' },
+                  { key: 'active_faults', zh: '⚡ 活斷層・海溝震源', ja: '⚡ 活断層・海溝', en: '⚡ Faults & Trenches', c: '#dc2626', bg: '#fef2f2' },
+                  { key: 'geology_map', zh: '🪨 全國無縫地質圖', ja: '🪨 全国地質図', en: '🪨 Geology Map', c: '#0f766e', bg: '#f0fdfa' },
+                  { key: 'ground_amplification', zh: '📊 地盤增幅率 (ARV)', ja: '📊 表層地盤 (ARV)', en: '📊 Ground Amp (ARV)', c: '#b45309', bg: '#fffbeb' },
+                ].map((btn) => {
+                  const isOn = Boolean(overlays?.[btn.key]);
+                  return (
+                    <button
+                      key={btn.key}
+                      type="button"
+                      className="btn btn-sm"
+                      style={{
+                        justifyContent: 'space-between',
+                        padding: '5px 8px',
+                        fontSize: 10.8,
+                        fontWeight: 700,
+                        background: isOn ? btn.c : btn.bg,
+                        color: isOn ? '#fff' : btn.c,
+                        borderColor: `${btn.c}44`,
+                      }}
+                      onClick={() => (onToggleOverlay ? onToggleOverlay(btn.key) : onEnableLayer?.(btn.key))}
+                    >
+                      <span>{tr(L, btn.zh, btn.ja, btn.en)}</span>
+                      <span style={{ fontSize: 9.5 }}>{isOn ? 'ON' : 'OFF'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 10 Subduction Megathrust Zones (HERP 2026-01-01) */}
+            <div>
+              <div style={{ fontSize: 11.8, fontWeight: 800, color: '#9f1239', marginBottom: 5 }}>
+                🌊 {tr(L, `政府地震本部 海溝型地震長期評估 (${subductionZones.length} 震源域 · 2026 基準)`, `地震本部 海溝型地震 長期評価 (${subductionZones.length}震源域 · 2026年基準)`, `HERP Subduction Zones (${subductionZones.length} · Ref 2026)`)}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {subductionZones.map((sz) => {
+                  const isR3 = sz.rank === 'III';
+                  const bc = isR3 ? '#be123c' : '#d97706';
+                  return (
+                    <div
+                      key={sz.id}
+                      style={{
+                        border: `1px solid ${bc}33`,
+                        borderLeft: `4px solid ${bc}`,
+                        borderRadius: 8,
+                        padding: '7px 9px',
+                        background: isR3 ? '#fff1f244' : '#fffbeb55',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                        <strong style={{ fontSize: 12, color: '#0f172a' }}>{pickName(sz, L)}</strong>
+                        <span className="num" style={{ fontSize: 10.5, fontWeight: 800, color: bc }}>
+                          {sz.mag} · {sz.rank}{tr(L, '級', 'ランク', '')}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: bc, marginTop: 3 }}>
+                        {tr(L, '30年機率：', '30年確率：', '30-Yr Prob: ')}
+                        {L === 'en' ? sz.prob30En : L === 'ja' ? sz.prob30Ja : sz.prob30Zh}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                        <span style={{ fontSize: 10, color: '#64748b' }}>
+                          {L === 'en' ? sz.latestEn : L === 'ja' ? sz.latestJa : sz.latestZh}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '2px 7px', fontSize: 10, flexShrink: 0 }}
+                          onClick={() => {
+                            onEnableLayer?.('active_faults');
+                            const poiObj = { ...sz, category: 'subduction_zones', lat: sz.center?.[0], lng: sz.center?.[1] };
+                            onFocusPoi?.(poiObj, 'active_faults');
+                          }}
+                        >
+                          <MapPin size={10} /> {tr(L, '定位', '表示', 'Locate')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 149 Major Active Faults (J-SHIS Y2024) */}
+            <div>
+              <div style={{ fontSize: 11.8, fontWeight: 800, color: '#0f172a', marginBottom: 5 }}>
+                ⚡ {tr(L, `NIED J-SHIS 主要活斷層帶 (${filteredFaults.length}/${geoSeismicData?.activeFaults?.length || 0})`, `NIED J-SHIS 主要活断層帯 (${filteredFaults.length}/${geoSeismicData?.activeFaults?.length || 0})`, `NIED J-SHIS Active Faults (${filteredFaults.length}/${geoSeismicData?.activeFaults?.length || 0})`)}
+              </div>
+              <div style={{ position: 'relative', marginBottom: 6 }}>
+                <Search size={12} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+                <input
+                  type="text"
+                  value={faultQuery}
+                  onChange={(e) => setFaultQuery(e.target.value)}
+                  placeholder={tr(L, '搜尋活斷層名 / 代碼 (例：糸魚川、中央構造線…)', '断層名・コードで検索 (例: 糸魚川、中央構造線…)', 'Search active faults (e.g. Nobi, Rokko…)')}
+                  style={{ width: '100%', padding: '5px 8px 5px 26px', borderRadius: 7, border: '1px solid #cbd5e1', fontSize: 11.5 }}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
+                {['ALL', 'S', 'A', 'Z', 'X'].map((rk) => (
+                  <button
+                    key={rk}
+                    type="button"
+                    className={`pill-btn ${faultRankFilter === rk ? 'active' : ''}`}
+                    style={{ fontSize: 10.2, padding: '2px 7px' }}
+                    onClick={() => setFaultRankFilter(rk)}
+                  >
+                    {rk === 'ALL' ? tr(L, '全部', 'すべて', 'All') : rk === 'S' ? 'S (3%+)' : rk === 'A' ? 'A (0.1–3%)' : rk === 'Z' ? 'Z (<0.1%)' : 'X (?)'}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 280, overflowY: 'auto' }}>
+                {filteredFaults.slice(0, 60).map((f) => {
+                  const rm = getFaultRankMeta(f.rank, L);
+                  return (
+                    <div
+                      key={f.id}
+                      style={{
+                        border: '1px solid #e2e8f0',
+                        borderLeft: `4px solid ${rm.color}`,
+                        borderRadius: 7,
+                        padding: '6px 8px',
+                        background: '#fff',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                        <strong style={{ fontSize: 11.8, color: '#0f172a' }}>
+                          {L === 'en' ? (f.en || f.ja) : L === 'ja' ? f.ja : (f.zh || f.ja)}
+                        </strong>
+                        <span style={{ background: rm.bg, color: rm.color, border: `1px solid ${rm.border}`, fontSize: 9.8, fontWeight: 800, padding: '1px 6px', borderRadius: 999, flexShrink: 0 }}>
+                          {rm.shortLabel}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 3 }}>
+                        <span className="num" style={{ fontSize: 10.5, color: '#475569' }}>
+                          {f.magMin != null ? `M${f.magMin}${f.magMax && f.magMax !== f.magMin ? `〜${f.magMax}` : ''}` : '—'}
+                          {f.lenKm != null ? ` · ${f.lenKm}km` : ''} · {tr(L, '30年', '30年', '30y')} {formatFaultProb(f.t30Max, L)}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '1px 7px', fontSize: 10 }}
+                          onClick={() => {
+                            onEnableLayer?.('active_faults');
+                            const poiObj = { ...f, category: 'active_faults', lat: f.center?.[0], lng: f.center?.[1] };
+                            onFocusPoi?.(poiObj, 'active_faults');
+                          }}
+                        >
+                          <MapPin size={10} /> {tr(L, '定位', '表示', 'Locate')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 47-Prefecture Capitals Probability & Ground ARV Ranking */}
+            <div>
+              <div style={{ fontSize: 11.8, fontWeight: 800, color: '#0f172a', marginBottom: 5 }}>
+                📊 {tr(L, '47 都道府縣廳 30 年震度 6 弱+ 機率與地盤增幅排行', '都道府県庁所在地別 30年震度6弱以上確率順位', '47 Capitals 30-Yr Shindo 6L+ Prob & ARV Rank')}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 260, overflowY: 'auto' }}>
+                {prefProbRank.map((r, idx) => {
+                  const pc = getProbColor(r.p30_6l);
+                  const am = getArvMeta(r.arv, L);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => {
+                        onEnableLayer?.('seismic_prob');
+                        const poiObj = {
+                          id: `pref_geo_${r.id}`,
+                          category: 'geo_seismic_probe',
+                          zh: `${r.pref.zh} (${r.pref.capZh || ''})`,
+                          ja: r.pref.ja,
+                          en: r.pref.en,
+                          lat: r.pref.lat,
+                          lng: r.pref.lng,
+                          meshcode: r.mesh,
+                          geology: r.geoLithJa ? {
+                            symbol: r.geoSym,
+                            ageJa: r.geoAgeJa,
+                            ageEn: r.geoAgeEn,
+                            groupJa: r.geoGroupJa,
+                            groupEn: r.geoGroupEn,
+                            lithologyJa: r.geoLithJa,
+                            lithologyEn: r.geoLithEn,
+                            hex: r.geoHex,
+                          } : null,
+                          ground: { arv: r.arv, avs30: r.avs30, jname: r.jname, jcode: r.jcode },
+                          prob: { p30_5l: r.p30_5l, p30_5u: r.p30_5u, p30_6l: r.p30_6l, p30_6u: r.p30_6u },
+                          topFaults: r.topFaults || [],
+                        };
+                        onFocusPoi?.(poiObj, 'seismic_prob');
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        width: '100%',
+                        textAlign: 'left',
+                        background: '#fff',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 7,
+                        padding: '5px 8px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span style={{ fontSize: 11.2, fontWeight: 700, color: '#0f172a' }}>
+                        <span className="num" style={{ color: '#64748b', marginRight: 5 }}>#{idx + 1}</span>
+                        {pickName(r.pref, L)}
+                      </span>
+                      <span className="num" style={{ fontSize: 11, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ color: am.color, fontSize: 10 }}>ARV {r.arv != null ? `${r.arv.toFixed(2)}x` : '—'}</span>
+                        <span style={{ color: pc, minWidth: 42, textAlign: 'right' }}>{r.p30_6l != null ? `${r.p30_6l}%` : '—'}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ fontSize: 10, color: '#64748b', marginTop: 6 }}>
+                {tr(
+                  L,
+                  '資料來源：防災科研 NIED J-SHIS (Y2024/V4)・地震本部・產綜研 GSJ V2',
+                  '出典：防災科研 NIED J-SHIS (Y2024/V4)・地震本部・産総研 GSJ V2',
+                  'Sources: NIED J-SHIS Y2024/V4, HERP (2026), AIST GSJ V2'
+                )}
+              </div>
+            </div>
           </div>
         )}
       </div>

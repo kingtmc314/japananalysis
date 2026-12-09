@@ -11,6 +11,12 @@ import { REGION_BY_ID } from '../data/jpData';
 import { SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
 import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 import { formatJpy, getAqiBadgeStyle, getShindoMeta } from '../utils/metrics';
+import {
+  formatFaultProb,
+  getArvMeta,
+  getFaultRankMeta,
+  getProbColor,
+} from '../services/jpGeoSeismicApi';
 
 export default function InspectorDrawer({
   lang,
@@ -25,6 +31,8 @@ export default function InspectorDrawer({
   onOpenCompareView,
   onClose,
   liveData,
+  geoSeismicData,
+  onEnableLayer,
 }) {
   const L = normalizeLang(lang);
   if (!entity) return null;
@@ -177,6 +185,83 @@ export default function InspectorDrawer({
         </div>
 
         {/* Recent Earthquakes affecting this prefecture */}
+        {/* 地質・地盤與未來 30 年地震機率 */}
+        {(() => {
+          const gp = entity.geoProfile || geoSeismicData?.prefProb47?.[entity.id];
+          if (!gp) return null;
+          const p6lColor = getProbColor(gp.p30_6l);
+          const arvMeta = getArvMeta(gp.arv, L);
+          const geoLith = L === 'en' ? (gp.geoLithEn || gp.geoLithJa) : gp.geoLithJa;
+          const geoAge = L === 'en' ? (gp.geoAgeEn || gp.geoAgeJa) : gp.geoAgeJa;
+          return (
+            <div className="stat-card" style={{ marginBottom: 12, background: '#fff7f7', borderColor: '#fecaca' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 8 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#991b1b' }}>
+                  🪨 {tr(L, '地質・地盤與未來 30 年地震機率', '地質・地盤・今後30年地震発生確率', 'Geology, Ground & 30-Yr Quake Prob')}
+                </div>
+                {onEnableLayer && (
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <button type="button" className="btn btn-sm" style={{ padding: '2px 7px', fontSize: 10 }} onClick={() => onEnableLayer('seismic_prob')}>
+                      🎯 {tr(L, '機率圖', '確率図', 'Prob')}
+                    </button>
+                    <button type="button" className="btn btn-sm" style={{ padding: '2px 7px', fontSize: 10 }} onClick={() => onEnableLayer('active_faults')}>
+                      ⚡ {tr(L, '斷層帶', '活断層', 'Faults')}
+                    </button>
+                    <button type="button" className="btn btn-sm" style={{ padding: '2px 7px', fontSize: 10 }} onClick={() => onEnableLayer('geology_map')}>
+                      🪨 {tr(L, '地質圖', '地質図', 'Geology')}
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 8 }}>
+                <div style={{ background: '#fff', border: '1px solid #fecaca', borderRadius: 7, padding: '6px 8px' }}>
+                  <div style={{ fontSize: 10, color: '#64748b' }}>{tr(L, '30年 震度6弱以上機率', '30年 震度6弱以上確率', '30-Yr Shindo 6-Lower+')}</div>
+                  <div className="num" style={{ fontSize: 16, fontWeight: 900, color: p6lColor }}>
+                    {gp.p30_6l != null ? `${gp.p30_6l}%` : '—'}
+                  </div>
+                  <div className="num" style={{ fontSize: 10, color: '#64748b' }}>
+                    {tr(L, '5強+', '5強+', '5U+')} {gp.p30_5u ?? '—'}% · {tr(L, '6強+', '6強+', '6U+')} {gp.p30_6u ?? '—'}%
+                  </div>
+                </div>
+                <div style={{ background: '#fff', border: `1px solid ${arvMeta.color}44`, borderRadius: 7, padding: '6px 8px' }}>
+                  <div style={{ fontSize: 10, color: '#64748b' }}>{tr(L, '表層地盤增幅率 ARV', '表層地盤増幅率 ARV', 'Ground Amp (ARV)')}</div>
+                  <div className="num" style={{ fontSize: 16, fontWeight: 900, color: arvMeta.color }}>
+                    {gp.arv != null ? `${gp.arv.toFixed(2)}x` : '—'}
+                  </div>
+                  <div style={{ fontSize: 10, color: '#334155', fontWeight: 600 }}>
+                    {gp.jname || '—'} {gp.avs30 ? `(AVS30 ${gp.avs30} m/s)` : ''}
+                  </div>
+                </div>
+              </div>
+              {(geoLith || geoAge) && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#1e293b', background: '#fff', borderRadius: 6, padding: '5px 8px', border: '1px solid #e2e8f0', marginBottom: 6 }}>
+                  <span style={{ width: 11, height: 11, borderRadius: 3, background: gp.geoHex ? `#${gp.geoHex}` : '#cbd5e1', border: '1px solid #64748b', flexShrink: 0 }} />
+                  <span>
+                    <strong>{gp.geoSym ? `[${gp.geoSym}] ` : ''}</strong>
+                    {geoAge ? `${geoAge} · ` : ''}{geoLith}
+                  </span>
+                </div>
+              )}
+              {Array.isArray(gp.topFaults) && gp.topFaults.length > 0 && (
+                <div style={{ fontSize: 10.8, color: '#475569' }}>
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 3 }}>
+                    {tr(L, '影響縣廳之 Top 3 地震斷層：', '県庁所在地の主要震源 Top 3：', 'Top 3 Seismic Faults Affecting Capital:')}
+                  </div>
+                  {gp.topFaults.map((f, i) => (
+                    <div key={`${f.code}_${i}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                      <span>{i + 1}. {f.name} {f.mag ? `(${f.mag})` : ''}</span>
+                      <span className="num" style={{ fontWeight: 700, color: '#dc2626' }}>
+                        {f.ijma != null ? `${tr(L, '震度', '震度', 'Ijma ')}${f.ijma.toFixed(1)}` : ''}
+                        {f.prob30 != null ? ` · ${f.prob30}%` : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         {recentQuakes.length > 0 && (
           <div>
             <div className="section-title" style={{ justifyContent: 'flex-start', gap: 5 }}>

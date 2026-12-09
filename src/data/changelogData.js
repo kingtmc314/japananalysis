@@ -1,9 +1,30 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.5.4';
-export const APP_RELEASE_DATE = '2026-12-08';
+export const APP_VERSION = 'v2.6.0';
+export const APP_RELEASE_DATE = '2026-12-09';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.6.0',
+    date: '2026-12-09',
+    titleZh: 'JP InfoMap Pro v2.6.0 — 日本全國地質圖、表層地盤增幅率、活斷層帶／海溝震源與未來 30 年地震機率',
+    titleJa: 'JP InfoMap Pro v2.6.0 — 日本全国シームレス地質図・表層地盤増幅率・活断層帯／海溝型地震・今後30年地震発生確率',
+    titleEn: 'JP InfoMap Pro v2.6.0 — National Seamless Geology, Surface Ground Amplification, Active Faults & 30-Year Earthquake Probability',
+    items: [
+      {
+        type: 'feat',
+        zh: '【産総研 GSJ 地質圖 + 防災科研 NIED J-SHIS 地盤與未來 30 年地震機率熱圖 + 單點即時探測】整合產綜研 20 萬分之一無縫地質圖 V2（含岩層分類與純岩層底圖）、防災科研 J-SHIS V4 表層地盤增幅率 (ARV)／微地形分類，以及 J-SHIS Y2024 今後 30 年震度 5 強〜6 強以上超過機率圖層（全地震／活斷層淺震／海溝型地震）；開啟任一圖層後點擊日本陸地任意座標即可即時查詢該點 250m 網格地層年代岩質、AVS30、30 年震度機率及首要威脅震源。',
+        ja: '【産総研 GSJ シームレス地質図＋防災科研 J-SHIS 表層地盤増幅率・今後30年地震動予測確率＋任意地点クリック照会】GSJ 20万分の1シームレス地質図V2（詳細地質/14分類/岩相のみ）、J-SHIS V4 表層地盤増幅率(ARV)・微地形区分、J-SHIS Y2024 今後30年震度5強〜6強以上超過確率WMSレイヤーを統合。オン状態で陸上の任意地点をクリックすると250mメッシュの地質・AVS30・30年確率・最大影響震源を即時取得します。',
+        en: 'Integrated AIST/GSJ V2 1:200k Seamless Geological Map tiles, NIED J-SHIS V4 surface ground amplification (ARV/AVS30) & Y2024 30-year Shindo exceedance probability WMS 1.3.0 layers, plus live 250m click-anywhere geo-seismic probing.',
+      },
+      {
+        type: 'feat',
+        zh: '【全國 149 條主要活斷層帯 + 10 大海溝型特大地震長期評估 (2026 基準) + 都道府縣排行與防災總控台聯動】收錄 J-SHIS 149 條主要活斷層地表跡線、地下斷層面傾斜及 S/A/Z/X 機率分級，搭配地震本部 (HERP 2026-01-01 基準) 南海海槽・首都直下・千島海溝・日向灘等 10 大海溝震源區，「地震火山抽屜」新增「地震機率・斷層」分頁、「詳細抽屜」顯示 47 都道府縣廳地質地盤與 Top3 威脅斷層，並可於 47 都道府縣指標視圖比較各縣 30 年震度 6 弱+ 機率與 ARV。',
+        ja: '【全国149主要活断層帯＋海溝型10震源域長期評価(2026年基準)＋47都道府県別ランキング連携】J-SHIS主要活断層149帯の地表トレース・断層面・S/A/Z/Xランクおよび地震本部(2026年1月1日基準)の南海トラフ・首都直下等10海溝震源域を収録。「地震・火山」ドロワーに「地震確率・断層」タブ、都道府県インスペクターに地質・地盤・上位3活断層を追加しました。',
+        en: 'Added 149 NIED J-SHIS major active fault traces (with dip planes & S/A/Z/X probability ranks), 10 HERP (Jan 2026) subduction megathrust zones, searchable Quake/Fault drawer tab, 47-prefecture comparison metrics, and prefecture geology cards.',
+      },
+    ],
+  },
   {
     version: 'v2.5.4',
     date: '2026-12-08',

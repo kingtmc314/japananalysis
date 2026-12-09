@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { APP_VERSION } from '../data/changelogData';
+import { getFaultRankMeta } from '../services/jpGeoSeismicApi';
 import { ALL_JP_EXPRESSWAYS } from '../data/expresswaysData';
 import { JP_MAJOR_CITIES, JP_PREFECTURES, JP_REGIONS, REGION_BY_ID } from '../data/jpData';
 import {
@@ -114,6 +115,14 @@ const SCENARIOS = [
       supermarkets_drugs: true,
     },
   },
+  {
+    id: 'geo_quake',
+    zh: '🪨 地質斷層・地震機率',
+    ja: '🪨 地質断層・地震確率',
+    en: '🪨 Faults & Quake Prob',
+    metric: 'none',
+    overlays: { seismic_prob: true, active_faults: true },
+  },
 ];
 
 const HUB_TABS = [
@@ -190,9 +199,10 @@ const HUB_TABS = [
     zh: '防災',
     ja: '防災',
     en: 'Hazard',
-    keys: ['earthquakes', 'volcanoes', 'jma_warnings', 'hazard_tsunami', 'hazard_flood', 'hazard_landslide', 'evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'],
+    keys: ['earthquakes', 'volcanoes', 'jma_warnings', 'seismic_prob', 'active_faults', 'geology_map', 'ground_amplification', 'hazard_tsunami', 'hazard_flood', 'hazard_landslide', 'evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'],
     groups: [
       { id: 'dis_live', titleZh: '即時災情', titleJa: 'リアルタイム災害情報', titleEn: 'Live Incidents', keys: ['earthquakes', 'volcanoes', 'jma_warnings'] },
+      { id: 'dis_geo', titleZh: '地質・活斷層與未來地震機率', titleJa: '地質・活断層・地震発生確率', titleEn: 'Geology, Faults & Quake Prob', keys: ['seismic_prob', 'active_faults', 'geology_map', 'ground_amplification'] },
       { id: 'dis_gsi', titleZh: '國土風險圖 (GSI)', titleJa: '国土地理院 ハザードマップ', titleEn: 'GSI Official Risk Maps', keys: ['hazard_tsunami', 'hazard_flood', 'hazard_landslide'] },
       { id: 'dis_infra', titleZh: '防災設施與能源', titleJa: '避難拠点・原子力・電力網', titleEn: 'Shelters, Nuclear & Grid', keys: ['evacuation_shelters', 'nuclear', 'hospitals', 'power_grid'] },
     ],
@@ -262,6 +272,10 @@ const LAYER_META = {
   hazard_tsunami: { zh: '海嘯浸水風險圖 (GSI)', ja: '津波浸水想定ハザードマップ (GSI)', shortZh: '海嘯風險', shortJa: '津波ハザード', shortEn: 'Tsunami Map', en: 'GSI Tsunami Hazard (Raster)', dot: '#0284c7', live: true },
   hazard_flood: { zh: '河川洪水浸水圖 (GSI)', ja: '洪水浸水想定区域図 (GSI)', shortZh: '洪水風險', shortJa: '洪水ハザード', shortEn: 'Flood Map', en: 'GSI Flood Hazard (Raster)', dot: '#2563eb', live: true },
   hazard_landslide: { zh: '土石流急傾斜警戒圖 (GSI)', ja: '土砂災害警戒区域図 (GSI)', shortZh: '土石流', shortJa: '土砂災害', shortEn: 'Landslide', en: 'GSI Landslide Hazard', dot: '#b45309', live: true },
+  seismic_prob: { zh: '未來30年地震機率熱圖 (J-SHIS Y2024)', ja: '今後30年地震動予測確率 (J-SHIS Y2024)', shortZh: '30年地震機率', shortJa: '30年地震確率', shortEn: '30y Quake Prob', en: '30-Yr Quake Probability (NIED J-SHIS)', count: '47縣+250m', countJa: '47県+250m', dot: '#be123c', live: true },
+  active_faults: { zh: '活斷層帯・海溝地震震源 (149+10)', ja: '主要活断層帯・海溝型震源域 (149+10)', shortZh: '活斷層・海溝', shortJa: '活断層・海溝', shortEn: 'Faults & Trenches', en: 'Active Faults & Subduction Zones', count: '159條/區', countJa: '159件', dot: '#dc2626', live: true },
+  geology_map: { zh: '日本全國無縫地質圖 (產綜研 GSJ V2)', ja: '全国シームレス地質図 (産総研 GSJ V2)', shortZh: '全國地質圖', shortJa: '全国地質図', shortEn: 'Geology Map', en: 'Seamless Geological Map (AIST GSJ V2)', count: '250m探測', countJa: '250m照会', dot: '#0f766e', live: true },
+  ground_amplification: { zh: '表層地盤增幅率 ARV (J-SHIS V4)', ja: '表層地盤増幅率 ARV (J-SHIS V4)', shortZh: '地盤增幅率', shortJa: '地盤増幅率', shortEn: 'Ground Amp ARV', en: 'Surface Ground Amplification (NIED V4)', count: '250m ARV', countJa: '250m ARV', dot: '#b45309', live: true },
   evacuation_shelters: { zh: '全國廣域災害避難樞紐', ja: '広域防災避難拠点', shortZh: '避難樞紐', shortJa: '避難拠点', shortEn: 'Shelters', en: 'Wide-Area Evacuation Sites', count: '47縣', countJa: '47県', dot: '#dc2626' },
   nuclear: { zh: '全國核電廠狀態與監測點', ja: '原子力発電所・モニタリング', shortZh: '核電廠', shortJa: '原子力発電所', shortEn: 'Nuclear', en: 'Nuclear Power Plants', count: '17座', countJa: '17ヶ所', dot: '#ca8a04' },
   hospitals: { zh: '基幹災害據點醫院 (DMAT)', ja: '災害拠点病院 (DMAT)', shortZh: '災害醫院', shortJa: '災害病院', shortEn: 'Hospitals', en: 'Disaster Base Hospitals', count: '48所', countJa: '48病院', dot: '#b91c1c' },
@@ -334,7 +348,8 @@ export default function LeftControlPanel({
   onOpenChangelog,
   measureMode,
   setMeasureMode,
-  totalLayerCount = 55,
+  geoSeismicData = null,
+  totalLayerCount = 59,
 }) {
   const [query, setQuery] = useState('');
   const [layerFilter, setLayerFilter] = useState('');
@@ -677,9 +692,39 @@ export default function LeftControlPanel({
     scanAmenitySearch('cafes_sweets', tr(lang, '咖啡甜點', 'カフェ', 'Cafe'), (r, ds) => [`${r[5] || ''} ${ds.b?.[r[3]] || ''} ${ds.t?.[r[2]] || ''}`, r[5] || ds.b?.[r[3]]], 16);
     scanAmenitySearch('supermarkets_drugs', tr(lang, '超市藥妝', 'スーパー・薬局', 'Super/Drug'), (r, ds) => [`${r[5] || ''} ${ds.b?.[r[3]] || ''} ${ds.t?.[r[2]] || ''}`, r[5] || ds.b?.[r[3]]], 15);
 
+    (geoSeismicData?.subductionZones || []).forEach((sz) => {
+      if (jpSearchIncludes(`${sz.zh} ${sz.ja} ${sz.en} ${sz.id} 海溝 地震`, query)) {
+        push(
+          'poi',
+          `sub_${sz.id}`,
+          pickName(sz, lang),
+          tr(lang, `海溝震源 ${sz.rank}級`, `海溝型 ${sz.rank}ランク`, `Subduction ${sz.rank}`),
+          { ...sz, lat: sz.center?.[0], lng: sz.center?.[1] },
+          'subduction_zones',
+          7,
+          1
+        );
+      }
+    });
+    (geoSeismicData?.activeFaults || []).forEach((flt) => {
+      if (jpSearchIncludes(`${flt.zh} ${flt.ja} ${flt.en} ${flt.id} 断層 斷層 fault`, query)) {
+        const rm = getFaultRankMeta(flt.rank, lang);
+        push(
+          'poi',
+          `flt_${flt.id}`,
+          pickName(flt, lang),
+          tr(lang, `活斷層 ${rm.shortLabel}`, `活断層 ${rm.shortLabel}`, `Fault ${rm.shortLabel}`),
+          { ...flt, lat: flt.center?.[0], lng: flt.center?.[1] },
+          'active_faults',
+          10,
+          jpStationMatchRank([flt.zh, flt.ja, flt.en], query) >= 0 ? jpStationMatchRank([flt.zh, flt.ja, flt.en], query) : 2
+        );
+      }
+    });
+
     results.sort((a, b) => (a.rank ?? 2) - (b.rank ?? 2));
     return results.slice(0, 26);
-  }, [query, lang, liveData, allRailwaysData, allStationsData, amenityData, railGeo]);
+  }, [query, lang, liveData, allRailwaysData, allStationsData, amenityData, railGeo, geoSeismicData]);
 
   const handlePickSearch = (res) => {
     setQuery('');
@@ -725,7 +770,10 @@ export default function LeftControlPanel({
     } else if (res.type === 'city') {
       onFlyTo({ lat: res.item.lat, lng: res.item.lng, zoom: res.zoom });
     } else {
-      if (res.layerKey) setOverlays((p) => ({ ...p, [res.layerKey]: true }));
+      if (res.layerKey) {
+        const mappedKey = res.layerKey === 'subduction_zones' ? 'active_faults' : res.layerKey;
+        setOverlays((p) => ({ ...p, [mappedKey]: true }));
+      }
       onSelectPoi({ ...res.item, category: res.layerKey }, true);
       if (Number.isFinite(res.item.lat) && Number.isFinite(res.item.lng)) {
         onFlyTo({ lat: res.item.lat, lng: res.item.lng, zoom: res.zoom });

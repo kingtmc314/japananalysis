@@ -45,8 +45,12 @@ import {
   sliceTrackBetween,
 } from './utils/polylineCodec';
 
-// All 55 map overlays strictly default to false (Clean-Start Invariant)
+// All 59 map overlays strictly default to false (Clean-Start Invariant)
 const DEFAULT_OVERLAYS = {
+  geology_map: false,
+  ground_amplification: false,
+  active_faults: false,
+  seismic_prob: false,
   earthquakes: false,
   volcanoes: false,
   jma_warnings: false,
@@ -163,6 +167,7 @@ export default function App() {
   const [expresswaysGeo, setExpresswaysGeo] = useState(null);
   const [allRailwaysData, setAllRailwaysData] = useState(null);
   const [allStationsData, setAllStationsData] = useState(null);
+  const [geoSeismicData, setGeoSeismicData] = useState(null);
   const [loadingAllRail, setLoadingAllRail] = useState(false);
   const allRailLoadedRef = useRef(false);
   const [amenityData, setAmenityData] = useState({});
@@ -322,6 +327,11 @@ export default function App() {
       .then((r) => r.json())
       .then((eg) => setExpresswaysGeo(decodeExpresswaysGeo(eg)))
       .catch((err) => console.error('Failed to load JP expressways JSON:', err));
+
+    fetch('./data/jp-geo-seismic.json?v=1')
+      .then((r) => r.json())
+      .then((gd) => setGeoSeismicData(gd))
+      .catch((err) => console.error('Failed to load JP geo-seismic JSON:', err));
   }, []);
 
   const handleSetOverlays = useCallback((updater) => {
@@ -440,9 +450,14 @@ export default function App() {
         livePm25: aq?.pm25 ?? null,
         liveAlertLevel: w?.maxSev ?? 0,
         liveWaveHeight: marineByPref[p.id] ?? null,
+        quakeProb30y: geoSeismicData?.prefProb47?.[p.id]?.p30_6l ?? null,
+        quakeProb30y5u: geoSeismicData?.prefProb47?.[p.id]?.p30_5u ?? null,
+        quakeProb30y6u: geoSeismicData?.prefProb47?.[p.id]?.p30_6u ?? null,
+        groundAmpArv: geoSeismicData?.prefProb47?.[p.id]?.arv ?? null,
+        geoProfile: geoSeismicData?.prefProb47?.[p.id] ?? null,
       };
     });
-  }, [liveData, marineLive]);
+  }, [liveData, marineLive, geoSeismicData]);
 
   const selectedPrefEntity = useMemo(
     () => enrichedPrefectures.find((p) => p.id === selectedPrefId) || null,
@@ -741,7 +756,15 @@ export default function App() {
       if (layerKey) setOverlays((p) => ({ ...p, [layerKey]: true }));
       handleSelectPoi(poi, true);
       if (Number.isFinite(poi?.lat) && Number.isFinite(poi?.lng)) {
-        setFlyTarget({ lat: poi.lat, lng: poi.lng, zoom: layerKey === 'expressways' ? 8 : 11, ts: Date.now() });
+        const z =
+          layerKey === 'expressways'
+            ? 8
+            : poi?.category === 'subduction_zones'
+            ? 7
+            : poi?.category === 'active_faults'
+            ? 9
+            : 11;
+        setFlyTarget({ lat: poi.lat, lng: poi.lng, zoom: z, ts: Date.now() });
       }
     },
     [handleSelectPoi]
@@ -912,6 +935,7 @@ export default function App() {
             onEnsureAllRailLoaded={ensureAllRailLoaded}
             onEnsureSearchDataLoaded={handleEnsureSearchDataLoaded}
             railGeo={railGeo}
+            geoSeismicData={geoSeismicData}
             amenityData={amenityData}
             loadingAmenities={loadingAmenities}
             onEnsureAmenityLoaded={ensureAmenityLoaded}
@@ -967,6 +991,7 @@ export default function App() {
                   overlays={overlays}
                   setOverlays={handleSetOverlays}
                   selectedShinkansen={selectedShinkansen}
+                  geoSeismicData={geoSeismicData}
                   liveData={liveData}
                   cityLive={cityLive}
                   marineLive={marineLive}
@@ -1121,6 +1146,9 @@ export default function App() {
             <QuakeVolcanoDrawer
               lang={lang}
               liveData={liveData}
+              geoSeismicData={geoSeismicData}
+              overlays={overlays}
+              onToggleOverlay={(k) => handleSetOverlays((p) => ({ ...p, [k]: !p[k] }))}
               onFocusPoi={handleFocusPoi}
               onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
               onClose={() => setShowQuakeDrawer(false)}
@@ -1312,6 +1340,8 @@ export default function App() {
               onOpenCompareView={() => setActiveView('compare')}
               onClose={() => setSelectedPrefId(null)}
               liveData={liveData}
+              geoSeismicData={geoSeismicData}
+              onEnableLayer={(k) => handleSetOverlays((p) => ({ ...p, [k]: true }))}
             />
           )}
         </main>
@@ -1322,6 +1352,7 @@ export default function App() {
           lang={lang}
           prefectures={enrichedPrefectures}
           liveData={liveData}
+          geoSeismicData={geoSeismicData}
           cityLive={cityLive}
           onInspectOnMap={(pid) => {
             setActiveView('map');

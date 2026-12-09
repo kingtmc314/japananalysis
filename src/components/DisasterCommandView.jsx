@@ -8,6 +8,7 @@ export default function DisasterCommandView({
   lang,
   prefectures,
   liveData,
+  geoSeismicData,
   cityLive,
   onInspectOnMap,
   onOpenHazardMap,
@@ -49,6 +50,15 @@ export default function DisasterCommandView({
             </button>
             <button type="button" className="btn btn-sm" onClick={() => onOpenHazardMap('himawari')}>
               <Satellite size={12} color="#7c3aed" /> {tr(L, '向日葵9號 衛星雲圖', 'ひまわり9号 衛星画像', 'Himawari-9 Sat')}
+            </button>
+            <button type="button" className="btn btn-sm" style={{ background: '#fff1f2', color: '#be123c', borderColor: '#fecdd3' }} onClick={() => onOpenHazardMap('seismic_prob')}>
+              🎯 {tr(L, '30年地震機率熱圖', '30年地震確率図', '30-Yr Quake Prob')}
+            </button>
+            <button type="button" className="btn btn-sm" style={{ background: '#fef2f2', color: '#dc2626', borderColor: '#fecaca' }} onClick={() => onOpenHazardMap('active_faults')}>
+              ⚡ {tr(L, '活斷層・海溝帶', '活断層・海溝域', 'Faults & Trenches')}
+            </button>
+            <button type="button" className="btn btn-sm" style={{ background: '#f0fdfa', color: '#0f766e', borderColor: '#99f6e4' }} onClick={() => onOpenHazardMap('geology_map')}>
+              🪨 {tr(L, '全國地質圖', '全国地質図', 'Geology Map')}
             </button>
           </div>
         </div>
@@ -156,6 +166,11 @@ export default function DisasterCommandView({
                   <div className="num" style={{ fontSize: 10, color: '#475569', marginTop: 2 }}>
                     AQI {p.liveAqi != null ? Math.round(p.liveAqi) : '—'} · {tr(L, '震風險', '地震リスク', 'Quake')} {p.seismicRisk}
                   </div>
+                  {p.quakeProb30y != null && (
+                    <span className="num" style={{ fontSize: 10, fontWeight: 700, color: p.quakeProb30y >= 26 ? '#b91c1c' : p.quakeProb30y >= 6 ? '#dc2626' : '#d97706' }}>
+                      {tr(L, `30年${p.quakeProb30y}%`, `30年${p.quakeProb30y}%`, `30y ${p.quakeProb30y}%`)}
+                    </span>
+                  )}
                 </button>
               );
             })}

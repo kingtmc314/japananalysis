@@ -269,6 +269,18 @@ export default function TopBar({
                   <span>💧 {tr(lang, '國土地理院 官方洪水・土石流風險圖', '国土地理院 洪水・土砂災害ハザード', 'GSI Official Flood Hazard')}</span>
                   <span className={`nav-dropdown-badge ${overlays?.hazard_flood ? 'on' : ''}`}>{overlays?.hazard_flood ? 'ON' : 'OFF'}</span>
                 </button>
+                <button type="button" className={`nav-dropdown-item ${overlays?.seismic_prob ? 'active' : ''}`} onClick={() => toggleOverlay('seismic_prob')}>
+                  <span>🎯 {tr(lang, '未來30年地震機率熱圖 (J-SHIS)', '今後30年地震発生確率 (J-SHIS)', '30-Yr Quake Probability (J-SHIS)')}</span>
+                  <span className={`nav-dropdown-badge ${overlays?.seismic_prob ? 'on' : ''}`}>{overlays?.seismic_prob ? 'ON' : 'OFF'}</span>
+                </button>
+                <button type="button" className={`nav-dropdown-item ${overlays?.active_faults ? 'active' : ''}`} onClick={() => toggleOverlay('active_faults')}>
+                  <span>⚡ {tr(lang, '全國活斷層與海溝震源 (149+10)', '全国活断層・海溝型震源域', 'Active Faults & Subduction')}</span>
+                  <span className={`nav-dropdown-badge ${overlays?.active_faults ? 'on' : ''}`}>{overlays?.active_faults ? 'ON' : 'OFF'}</span>
+                </button>
+                <button type="button" className={`nav-dropdown-item ${overlays?.geology_map ? 'active' : ''}`} onClick={() => toggleOverlay('geology_map')}>
+                  <span>🪨 {tr(lang, '日本全國無縫地質圖 (產綜研)', '全国シームレス地質図 (産総研)', 'National Geology (AIST GSJ)')}</span>
+                  <span className={`nav-dropdown-badge ${overlays?.geology_map ? 'on' : ''}`}>{overlays?.geology_map ? 'ON' : 'OFF'}</span>
+                </button>
               </div>
             )}
           </div>

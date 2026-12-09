@@ -44,6 +44,17 @@ import {
 } from '../data/shinkansenData';
 import { buildStationPinHtml, buildVectorPinHtml } from '../utils/mapPinIcons';
 import {
+  GSJ_GEOLOGY_MODES,
+  GSJ_TILE_URL,
+  JSHIS_GROUND_MODES,
+  JSHIS_PROB_MODES,
+  buildFaultPopupHtml,
+  buildGeoProbePopupHtml,
+  buildSubductionPopupHtml,
+  fetchPointGeoSeismic,
+  getFaultRankMeta,
+} from '../services/jpGeoSeismicApi';
+import {
   buildAmenityPopupHtml,
   getCafeBrandColor,
   getEvOpColor,
@@ -163,6 +174,7 @@ export default function JPMapCanvas({
   onSelectPrefecture,
   overlays,
   selectedShinkansen,
+  geoSeismicData = null,
   liveData,
   cityLive,
   marineLive,
@@ -196,6 +208,13 @@ export default function JPMapCanvas({
   const hazardFloodRef = useRef(null);
   const hazardTsunamiRef = useRef(null);
   const hazardLandslideRef = useRef(null);
+  const geologyTileRef = useRef(null);
+  const groundAmpTileRef = useRef(null);
+  const seismicProbTileRef = useRef(null);
+  const gsiAfmTileRef = useRef(null);
+  const geoProbeMarkerRef = useRef(null);
+  const geoProbeActiveRef = useRef(false);
+  const geoProbeSeqRef = useRef(0);
   const prefLayerRef = useRef(null);
   const layersRef = useRef({});
   const allStationsMapRef = useRef(new Map());
@@ -235,6 +254,15 @@ export default function JPMapCanvas({
   const [fallbackBasemap, setFallbackBasemap] = useState(null);
   const [basemapMenuOpen, setBasemapMenuOpen] = useState(false);
   const [trackedHudSnap, setTrackedHudSnap] = useState(null);
+  const [geologyMode, setGeologyMode] = useState('glf');
+  const [groundMode, setGroundMode] = useState('arv');
+  const [seismicProbMode, setSeismicProbMode] = useState('t30_6l');
+  const [showGsiAfm, setShowGsiAfm] = useState(true);
+  useEffect(() => {
+    geoProbeActiveRef.current = Boolean(
+      overlays?.geology_map || overlays?.ground_amplification || overlays?.seismic_prob
+    );
+  }, [overlays?.geology_map, overlays?.ground_amplification, overlays?.seismic_prob]);
   const tileFallbackActive = fallbackBasemap === basemap;
 
   useEffect(() => {
@@ -299,7 +327,9 @@ export default function JPMapCanvas({
       ['prefPane', 380],
       ['himawariPane', 398, 'none'],
       ['radarPane', 405, 'none'],
+      ['geologyPane', 408, 'none'],
       ['hazardPane', 412, 'none'],
+      ['faultPane', 430],
       ['expresswayPane', 435],
       ['allRailPane', 442],
       ['railTrackPane', 450],
@@ -363,6 +393,47 @@ export default function JPMapCanvas({
     const onMapClick = (ev) => {
       if (measureModeRef.current && ev?.latlng) {
         setMeasurePts((prev) => [...prev, [ev.latlng.lat, ev.latlng.lng]]);
+        return;
+      }
+      if (geoProbeActiveRef.current && ev?.latlng) {
+        const { lat, lng } = ev.latlng;
+        const seq = ++geoProbeSeqRef.current;
+        const curLang = langRef.current || 'zh';
+        if (geoProbeMarkerRef.current) {
+          map.removeLayer(geoProbeMarkerRef.current);
+          geoProbeMarkerRef.current = null;
+        }
+        const m = L.circleMarker([lat, lng], {
+          pane: 'faultPane',
+          radius: 7,
+          color: '#ffffff',
+          weight: 2.5,
+          fillColor: '#0d9488',
+          fillOpacity: 0.95,
+        }).addTo(map);
+        m.bindPopup(
+          `<div style="min-width:190px;font-family:system-ui,sans-serif;font-size:12px">🪨 ${tr(curLang, '正在查詢 GSJ 地質與 J-SHIS 250m 網格…', 'GSJ地質・J-SHIS 250mメッシュ照会中…', 'Probing GSJ Geology & J-SHIS 250m…')}</div>`
+        ).openPopup();
+        geoProbeMarkerRef.current = m;
+        fetchPointGeoSeismic(lat, lng, curLang)
+          .then((probe) => {
+            if (seq !== geoProbeSeqRef.current) return;
+            const liveL = langRef.current || curLang;
+            if (geoProbeMarkerRef.current) {
+              geoProbeMarkerRef.current.setPopupContent(buildGeoProbePopupHtml(probe, liveL));
+              if (!geoProbeMarkerRef.current.isPopupOpen()) geoProbeMarkerRef.current.openPopup();
+            }
+            if (probe?.hasData) {
+              onSelectPoiRef.current?.({ ...probe, category: 'geo_seismic_probe' }, false);
+            }
+          })
+          .catch(() => {
+            if (seq === geoProbeSeqRef.current && geoProbeMarkerRef.current) {
+              geoProbeMarkerRef.current.setPopupContent(
+                `<div style="font-size:11.5px;color:#dc2626">${tr(langRef.current || 'zh', '地質／地震網格查詢逾時，請再試一次。', '照会がタイムアウトしました。再度お試しください。', 'Geo-seismic probe timed out. Please retry.')}</div>`
+              );
+            }
+          });
       }
     };
     const onZoomChange = () => setMapZoom(map.getZoom());
@@ -377,7 +448,7 @@ export default function JPMapCanvas({
     map.on('zoomend', onZoomChange);
 
     const keys = [
-      'earthquakes', 'volcanoes', 'jma_warnings', 'nuclear', 'hospitals', 'evacuation_shelters', 'power_grid',
+      'earthquakes', 'volcanoes', 'jma_warnings', 'nuclear', 'hospitals', 'evacuation_shelters', 'power_grid', 'active_faults',
       'amedas', 'aqi_stations', 'marine_buoys',
       'all_railways', 'lrt_tram', 'monorail_agt', 'cable_lrt_other', 'all_rail_stations', 'shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts',
       'expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'highway_buses', 'domestic_flights', 'airports', 'ferries', 'city_water_transit', 'cruise_ports', 'ev_energy',
@@ -522,6 +593,188 @@ export default function JPMapCanvas({
     syncHazard(hazardLandslideRef, overlays.hazard_landslide, '05_kyukeishakeikaikuiki', '© MLIT/GSI Landslide Hazard');
   }, [overlays.hazard_flood, overlays.hazard_tsunami, overlays.hazard_landslide]);
 
+  // 3d. AIST/GSJ Geology V2, NIED J-SHIS V4 Ground Amplification & Y2024 30-Yr Quake Probability WMS 1.3.0, GSI AFM
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const removeRef = (ref) => {
+      if (ref.current) {
+        map.removeLayer(ref.current);
+        ref.current = null;
+      }
+    };
+
+    removeRef(geologyTileRef);
+    if (overlays.geology_map) {
+      geologyTileRef.current = L.tileLayer(GSJ_TILE_URL(geologyMode), {
+        pane: 'geologyPane',
+        opacity: 0.72,
+        minZoom: 4,
+        maxNativeZoom: 13,
+        maxZoom: 18,
+        crossOrigin: 'anonymous',
+        attribution: '© AIST Geological Survey of Japan (GSJ V2)',
+      }).addTo(map);
+    }
+
+    removeRef(groundAmpTileRef);
+    if (overlays.ground_amplification) {
+      const gMode = JSHIS_GROUND_MODES[groundMode] || JSHIS_GROUND_MODES.arv;
+      groundAmpTileRef.current = L.tileLayer.wms('https://www.j-shis.bosai.go.jp/map/wms/sstrct/V4', {
+        pane: 'geologyPane',
+        layers: gMode.layer,
+        format: 'image/png',
+        transparent: true,
+        version: '1.3.0',
+        crs: L.CRS.EPSG3857,
+        uppercase: true,
+        opacity: 0.68,
+        maxZoom: 18,
+        crossOrigin: 'anonymous',
+        attribution: '© NIED J-SHIS V4 Surface Ground',
+      }).addTo(map);
+    }
+
+    removeRef(seismicProbTileRef);
+    if (overlays.seismic_prob) {
+      const pMode = JSHIS_PROB_MODES[seismicProbMode] || JSHIS_PROB_MODES.t30_6l;
+      seismicProbTileRef.current = L.tileLayer.wms('https://www.j-shis.bosai.go.jp/map/wms/pshm/Y2024', {
+        pane: 'hazardPane',
+        layers: pMode.layer,
+        format: 'image/png',
+        transparent: true,
+        version: '1.3.0',
+        crs: L.CRS.EPSG3857,
+        uppercase: true,
+        opacity: 0.72,
+        maxZoom: 18,
+        crossOrigin: 'anonymous',
+        attribution: '© NIED J-SHIS Y2024 Probabilistic Seismic Hazard',
+      }).addTo(map);
+    }
+
+    removeRef(gsiAfmTileRef);
+    if (overlays.active_faults && showGsiAfm) {
+      gsiAfmTileRef.current = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/afm/{z}/{x}/{y}.png', {
+        pane: 'hazardPane',
+        opacity: 0.8,
+        minZoom: 10,
+        maxNativeZoom: 16,
+        maxZoom: 18,
+        crossOrigin: 'anonymous',
+        attribution: '© GSI Japan Active Fault Map (afm)',
+      }).addTo(map);
+    }
+
+    if (!overlays.geology_map && !overlays.ground_amplification && !overlays.seismic_prob && geoProbeMarkerRef.current) {
+      map.removeLayer(geoProbeMarkerRef.current);
+      geoProbeMarkerRef.current = null;
+    }
+  }, [
+    overlays.geology_map,
+    overlays.ground_amplification,
+    overlays.seismic_prob,
+    overlays.active_faults,
+    geologyMode,
+    groundMode,
+    seismicProbMode,
+    showGsiAfm,
+  ]);
+
+  // 3e. NIED J-SHIS 149 Major Active Faults & 10 HERP 2026 Subduction Megathrust Zones
+  useEffect(() => {
+    const map = mapRef.current;
+    const grp = layersRef.current.active_faults;
+    if (!map || !grp) return;
+    grp.clearLayers();
+    if (!overlays.active_faults || !geoSeismicData) return;
+
+    const drawAll = () => {
+      grp.clearLayers();
+      const zoom = map.getZoom();
+
+      (geoSeismicData.subductionZones || []).forEach((zone) => {
+        if (!Array.isArray(zone.poly) || zone.poly.length < 3) return;
+        const isR3 = zone.rank === 'III';
+        const color = isR3 ? '#be123c' : '#d97706';
+        const poly = L.polygon(zone.poly, {
+          pane: 'faultPane',
+          color,
+          weight: isR3 ? 2 : 1.5,
+          dashArray: '6 4',
+          fillColor: color,
+          fillOpacity: isR3 ? 0.14 : 0.09,
+        });
+        const label = pickName(zone, langCode);
+        const probShort = langCode === 'en' ? zone.prob30En : langCode === 'ja' ? zone.prob30Ja : zone.prob30Zh;
+        poly.bindTooltip(`${label} · ${zone.mag} · ${probShort}`, { sticky: true });
+        poly.bindPopup(() => buildSubductionPopupHtml(zone, langCode));
+        poly.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          onSelectPoiRef.current?.({ ...zone, category: 'subduction_zones', lat: zone.center?.[0], lng: zone.center?.[1] }, false);
+        });
+        poly.addTo(grp);
+      });
+
+      (geoSeismicData.activeFaults || []).forEach((flt) => {
+        const rm = getFaultRankMeta(flt.rank, langCode);
+        const fTitle = langCode === 'en' ? (flt.en || flt.ja) : langCode === 'ja' ? flt.ja : (flt.zh || flt.ja);
+        const onPickFault = (e) => {
+          L.DomEvent.stopPropagation(e);
+          onSelectPoiRef.current?.({ ...flt, category: 'active_faults', lat: flt.center?.[0], lng: flt.center?.[1] }, false);
+        };
+
+        if (zoom >= 9 && Array.isArray(flt.planes)) {
+          flt.planes.forEach((planeRing) => {
+            if (!Array.isArray(planeRing) || planeRing.length < 3) return;
+            const pPoly = L.polygon(planeRing, {
+              pane: 'faultPane',
+              color: rm.color,
+              weight: 1,
+              opacity: 0.45,
+              fillColor: rm.color,
+              fillOpacity: 0.1,
+            });
+            pPoly.bindPopup(() => buildFaultPopupHtml(flt, langCode));
+            pPoly.on('click', onPickFault);
+            pPoly.addTo(grp);
+          });
+        }
+
+        (flt.traces || []).forEach((pts) => {
+          if (!Array.isArray(pts) || pts.length < 2) return;
+          const halo = L.polyline(pts, {
+            pane: 'faultPane',
+            color: '#ffffff',
+            weight: zoom >= 9 ? 5.2 : 4.0,
+            opacity: 0.72,
+            interactive: false,
+          });
+          halo.addTo(grp);
+
+          const pl = L.polyline(pts, {
+            pane: 'faultPane',
+            color: rm.color,
+            weight: flt.rank === 'S' ? 3.0 : flt.rank === 'A' ? 2.4 : 1.9,
+            opacity: 0.92,
+            dashArray: flt.rank === 'X' ? '4 4' : undefined,
+          });
+          pl.bindTooltip(`${fTitle} (${rm.shortLabel})`, { sticky: true });
+          pl.bindPopup(() => buildFaultPopupHtml(flt, langCode));
+          pl.on('click', onPickFault);
+          pl.addTo(grp);
+        });
+      });
+    };
+
+    drawAll();
+    map.on('zoomend', drawAll);
+    return () => {
+      map.off('zoomend', drawAll);
+    };
+  }, [overlays.active_faults, geoSeismicData, langCode]);
+
   // 4. 47 Prefectures Choropleth + Subtle Interactive Outlines
   useEffect(() => {
     const map = mapRef.current;
@@ -569,7 +822,7 @@ export default function JPMapCanvas({
           layer.resetStyle(lyr);
         });
         lyr.on('click', () => {
-          if (!measureModeRef.current) onSelectPrefRef.current?.(pid);
+          if (!measureModeRef.current && !geoProbeActiveRef.current) onSelectPrefRef.current?.(pid);
         });
       },
     }).addTo(map);
@@ -2786,7 +3039,11 @@ export default function JPMapCanvas({
     Boolean(overlays.himawari) ||
     Boolean(overlays.hazard_flood) ||
     Boolean(overlays.hazard_tsunami) ||
-    Boolean(overlays.hazard_landslide);
+    Boolean(overlays.hazard_landslide) ||
+    Boolean(overlays.geology_map) ||
+    Boolean(overlays.ground_amplification) ||
+    Boolean(overlays.active_faults) ||
+    Boolean(overlays.seismic_prob);
 
   return (
     <div className={`map-stage${trackedVehicleId ? ' is-tracking-live' : ''}`} style={{ cursor: measureMode ? 'crosshair' : undefined }}>
@@ -3145,6 +3402,152 @@ export default function JPMapCanvas({
             </div>
           )}
 
+          {(overlays.seismic_prob || overlays.active_faults || overlays.geology_map || overlays.ground_amplification) && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              style={{ marginTop: 5, display: 'flex', flexDirection: 'column', gap: 5, maxWidth: 265 }}
+            >
+              {overlays.seismic_prob && (
+                <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 4 }}>
+                  <div style={{ fontSize: 10.2, fontWeight: 800, color: '#be123c', marginBottom: 3 }}>
+                    🎯 {tr(langCode, '未來30年地震機率 (NIED J-SHIS Y2024)', '今後30年地震動確率 (J-SHIS Y2024)', '30-Yr Quake Prob (J-SHIS Y2024)')}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, marginBottom: 3 }}>
+                    {Object.values(JSHIS_PROB_MODES).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSeismicProbMode(m.id)}
+                        style={{
+                          fontSize: 9.2,
+                          padding: '1px 5px',
+                          borderRadius: 4,
+                          border: '1px solid #fecdd3',
+                          cursor: 'pointer',
+                          fontWeight: 700,
+                          background: seismicProbMode === m.id ? '#be123c' : '#fff1f2',
+                          color: seismicProbMode === m.id ? '#fff' : '#be123c',
+                        }}
+                      >
+                        {tr(langCode, m.zh.replace(' (全地震)', '').replace('30年 ', ''), m.ja.replace(' (全地震)', '').replace('30年 ', ''), m.en.replace(' (All)', ''))}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 9.2, color: '#475569', flexWrap: 'wrap' }}>
+                    <span><i style={{ display: 'inline-block', width: 8, height: 8, background: '#b91c1c', borderRadius: 2 }} /> 26%+</span>
+                    <span><i style={{ display: 'inline-block', width: 8, height: 8, background: '#ef4444', borderRadius: 2 }} /> 6–26%</span>
+                    <span><i style={{ display: 'inline-block', width: 8, height: 8, background: '#f97316', borderRadius: 2 }} /> 3–6%</span>
+                    <span><i style={{ display: 'inline-block', width: 8, height: 8, background: '#eab308', borderRadius: 2 }} /> 0.1–3%</span>
+                    <span><i style={{ display: 'inline-block', width: 8, height: 8, background: '#22c55e', borderRadius: 2 }} /> &lt;0.1%</span>
+                  </div>
+                </div>
+              )}
+
+              {overlays.active_faults && (
+                <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginBottom: 3 }}>
+                    <span style={{ fontSize: 10.2, fontWeight: 800, color: '#dc2626' }}>
+                      ⚡ {tr(langCode, '活斷層 S/A/Z/X · 海溝區', '活断層ランク・海溝域', 'Fault Ranks & Subduction')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowGsiAfm((v) => !v)}
+                      style={{
+                        fontSize: 9.2,
+                        padding: '1px 5px',
+                        borderRadius: 4,
+                        border: '1px solid #cbd5e1',
+                        cursor: 'pointer',
+                        fontWeight: 700,
+                        background: showGsiAfm ? '#0f172a' : '#f8fafc',
+                        color: showGsiAfm ? '#fff' : '#475569',
+                      }}
+                    >
+                      {tr(langCode, `GSI詳細 ${showGsiAfm ? 'ON' : 'OFF'}`, `GSI詳細 ${showGsiAfm ? 'ON' : 'OFF'}`, `GSI afm ${showGsiAfm ? 'ON' : 'OFF'}`)}
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 9.2, color: '#475569', flexWrap: 'wrap' }}>
+                    <span style={{ color: '#dc2626', fontWeight: 800 }}>━ S(3%+)</span>
+                    <span style={{ color: '#ea580c', fontWeight: 800 }}>━ A(0.1–3%)</span>
+                    <span style={{ color: '#d97706', fontWeight: 800 }}>━ Z(&lt;0.1%)</span>
+                    <span style={{ color: '#7c3aed', fontWeight: 800 }}>┈ X</span>
+                    <span style={{ color: '#be123c', fontWeight: 800 }}>▭ {tr(langCode, '海溝域', '海溝域', 'Trench')}</span>
+                  </div>
+                </div>
+              )}
+
+              {overlays.geology_map && (
+                <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 4 }}>
+                  <div style={{ fontSize: 10.2, fontWeight: 800, color: '#0f766e', marginBottom: 3 }}>
+                    🪨 {tr(langCode, '無縫地質圖 (產綜研 GSJ V2)', 'シームレス地質図 (産総研 V2)', 'Seamless Geology (AIST GSJ V2)')}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+                    {Object.values(GSJ_GEOLOGY_MODES).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setGeologyMode(m.id)}
+                        style={{
+                          fontSize: 9.2,
+                          padding: '1px 5px',
+                          borderRadius: 4,
+                          border: '1px solid #99f6e4',
+                          cursor: 'pointer',
+                          fontWeight: 700,
+                          background: geologyMode === m.id ? '#0f766e' : '#f0fdfa',
+                          color: geologyMode === m.id ? '#fff' : '#0f766e',
+                        }}
+                      >
+                        {tr(langCode, m.zh, m.ja, m.en)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {overlays.ground_amplification && (
+                <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 4 }}>
+                  <div style={{ fontSize: 10.2, fontWeight: 800, color: '#b45309', marginBottom: 3 }}>
+                    📊 {tr(langCode, '表層地盤增幅 (J-SHIS V4)', '表層地盤増幅 (J-SHIS V4)', 'Ground Amp (J-SHIS V4)')}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, marginBottom: 3 }}>
+                    {Object.values(JSHIS_GROUND_MODES).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setGroundMode(m.id)}
+                        style={{
+                          fontSize: 9.2,
+                          padding: '1px 5px',
+                          borderRadius: 4,
+                          border: '1px solid #fde68a',
+                          cursor: 'pointer',
+                          fontWeight: 700,
+                          background: groundMode === m.id ? '#b45309' : '#fffbeb',
+                          color: groundMode === m.id ? '#fff' : '#b45309',
+                        }}
+                      >
+                        {tr(langCode, m.zh, m.ja, m.en)}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: 4, fontSize: 9.2, color: '#475569', flexWrap: 'wrap' }}>
+                    <span style={{ color: '#dc2626', fontWeight: 700 }}>≥1.8x {tr(langCode, '極軟弱', '軟弱', 'Soft')}</span>
+                    <span style={{ color: '#ea580c', fontWeight: 700 }}>1.4–1.8x</span>
+                    <span style={{ color: '#d97706', fontWeight: 700 }}>1.0–1.4x</span>
+                    <span style={{ color: '#15803d', fontWeight: 700 }}>&lt;1.0x {tr(langCode, '岩盤', '岩盤', 'Rock')}</span>
+                  </div>
+                </div>
+              )}
+
+              {(overlays.seismic_prob || overlays.geology_map || overlays.ground_amplification) && (
+                <div style={{ fontSize: 9.5, color: '#0d9488', fontWeight: 700 }}>
+                  💡 {tr(langCode, '點擊日本陸地任意位置即時探測 250m 地質與機率', '陸上クリックで250m地質・地震確率を照会', 'Click anywhere on land to probe 250m mesh')}
+                </div>
+              )}
+            </div>
+          )}
           {(overlays.hazard_flood || overlays.hazard_tsunami || overlays.hazard_landslide) && (
             <div style={{ marginTop: 4, fontSize: 10.5, color: '#dc2626', fontWeight: 700 }}>
               ⚠️ {tr(langCode, '國土地理院官方災防圖：', '国土地理院ハザードマップ：', 'GSI Hazard: ')}
