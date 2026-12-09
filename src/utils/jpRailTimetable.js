@@ -18,7 +18,7 @@ import { haversineKm } from './metrics';
 
 function normStationCmp(name) {
   const s = String(name || '').replace(/[（(][^（）()]*[）)]/g, '').trim();
-  return normalizeJpSearch(s, { stripStationSuffix: true });
+  return normalizeJpSearch(s, { stripStationSuffix: true }).replace(/[ゕゖ]/g, (ch) => (ch === 'ゕ' ? 'か' : 'け'));
 }
 
 const URBAN_BY_CODE = Object.fromEntries(URBAN_RAIL_LINES.map((u) => [u.code, u]));
@@ -427,9 +427,9 @@ function filterCuratedServices(services, orderedStations, curIdx, direction) {
 }
 
 const NEX_YOK_CORE_IDS = ['nx_ofn', 'nx_tot', 'nx_yok', 'nx_mkg', 'nx_shg', 'nx_tok', 'nx_nrt2', 'nx_nrt1'];
-const NEX_YOK_ALL_IDS = ['nx_ofn', 'nx_tot', 'nx_yok', 'nx_mkg', 'nx_shg', 'nx_tok', 'nx_chb', 'nx_sak', 'nx_nar', 'nx_nrt2', 'nx_nrt1'];
+const NEX_YOK_ALL_IDS = ['nx_ofn', 'nx_tot', 'nx_yok', 'nx_mkg', 'nx_shg', 'nx_tok', 'nx_chb', 'nx_ytk', 'nx_sak', 'nx_nar', 'nx_nrt2', 'nx_nrt1'];
 const NEX_SHJ_CORE_IDS = ['nx_shj', 'nx_shb', 'nx_shg', 'nx_tok', 'nx_nrt2', 'nx_nrt1'];
-const NEX_SHJ_ALL_IDS = ['nx_shj', 'nx_shb', 'nx_shg', 'nx_tok', 'nx_chb', 'nx_sak', 'nx_nar', 'nx_nrt2', 'nx_nrt1'];
+const NEX_SHJ_ALL_IDS = ['nx_shj', 'nx_shb', 'nx_shg', 'nx_tok', 'nx_chb', 'nx_ytk', 'nx_sak', 'nx_nar', 'nx_nrt2', 'nx_nrt1'];
 
 const CURATED_URBAN_RULES = {
   NARITA_EXP: {
@@ -458,7 +458,7 @@ const CURATED_URBAN_RULES = {
         terminiUp: ['nx_ofn', 'nx_yok'],
       },
       {
-        name: "成田エクスプレス (N'EX 千葉・成田停車)",
+        name: "成田エクスプレス (N'EX 千葉・四街道・佐倉・成田停車)",
         short: "N'EX",
         color: '#b91c1c',
         tier: 'express',
@@ -484,7 +484,7 @@ const CURATED_URBAN_RULES = {
         terminiUp: ['nx_shj'],
       },
       {
-        name: "成田エクスプレス (N'EX 新宿・千葉停車)",
+        name: "成田エクスプレス (N'EX 新宿・千葉方面停車)",
         short: "N'EX",
         color: '#b91c1c',
         tier: 'express',
@@ -500,6 +500,10 @@ const CURATED_URBAN_RULES = {
   KEISEI_SKYLINER: {
     autoMatch: true,
     displayName: '京成スカイライナー・成田スカイアクセス線',
+    resolveDisplayName: (activeSvcs) =>
+      activeSvcs.some((s) => s.short === 'スカイライナー')
+        ? '京成スカイライナー・成田スカイアクセス線'
+        : '成田スカイアクセス線 (アクセス特急)',
     operator: '京成電鉄',
     categoryKey: 'private',
     color: '#005aaa',
@@ -544,13 +548,21 @@ const CURATED_URBAN_RULES = {
         specialKind: 'through',
         stopIds: URBAN_RAIL_STOPS.KEISEI_SKYLINER.map((s) => s.id),
         terminiDown: ['ks_03'],
-        terminiUp: ['ks_00', { throughName: '羽田空港 (都営浅草線・京急直通)', tag: '直通', kind: 'through' }],
+        terminiUp: ['ks_00', { throughName: '押上・羽田空港 (都営浅草線・京急直通)', tag: '直通', kind: 'through' }],
       },
     ],
   },
   HARUKA: {
     autoMatch: true,
     displayName: '関空特急はるか・JR関西空港線',
+    resolveDisplayName: (activeSvcs) => {
+      const hasHaruka = activeSvcs.some((s) => s.short === 'はるか');
+      const hasRapidOrLocal = activeSvcs.some((s) => s.short === '関空快速' || s.short === '普通');
+      if (hasHaruka && hasRapidOrLocal) return '関空特急はるか・JR関西空港線';
+      if (hasHaruka) return '関空特急 はるか';
+      if (activeSvcs.some((s) => s.short === '普通')) return 'JR 関西空港線 (関空快速・普通)';
+      return 'JR 関空快速 (阪和・関西空港線)';
+    },
     operator: 'JR 西日本',
     categoryKey: 'jr',
     color: '#0284c7',
@@ -570,9 +582,21 @@ const CURATED_URBAN_RULES = {
         isSpecial: true,
         specialTag: '特急',
         specialKind: 'special',
-        stopIds: ['hk_kyo', 'hk_tkt', 'hk_sos', 'hk_osa', 'hk_ten', 'hk_izf', 'hk_hin', 'hk_kix'],
+        stopIds: ['hk_kyo', 'hk_sos', 'hk_osa', 'hk_ten', 'hk_kix'],
         terminiDown: ['hk_kix'],
         terminiUp: ['hk_kyo', 'hk_sos'],
+      },
+      {
+        name: '関空特急 はるか (高槻・和泉府中・日根野停車)',
+        short: 'はるか',
+        color: '#0369a1',
+        tier: 'express',
+        isSpecial: true,
+        specialTag: '特急',
+        specialKind: 'special',
+        stopIds: ['hk_kyo', 'hk_tkt', 'hk_sos', 'hk_osa', 'hk_ten', 'hk_izf', 'hk_hin', 'hk_kix'],
+        terminiDown: ['hk_kix'],
+        terminiUp: ['hk_kyo'],
       },
       {
         name: '関空快速',
@@ -582,15 +606,28 @@ const CURATED_URBAN_RULES = {
         isSpecial: true,
         specialTag: '直通',
         specialKind: 'through',
-        stopIds: ['hk_osa', 'hk_ten', 'hk_izf', 'hk_hin', 'hk_rnk', 'hk_kix'],
+        stopIds: ['hk_osa', 'hk_ten', 'hk_sks', 'hk_mkg', 'hk_otr', 'hk_izf', 'hk_hkw', 'hk_kmt', 'hk_hin', 'hk_rnk', 'hk_kix'],
         terminiDown: ['hk_kix'],
         terminiUp: ['hk_osa', { throughName: '京橋・大阪 (大阪環状線直通)', tag: '直通', kind: 'through' }],
+      },
+      {
+        name: '普通 (シャトル)',
+        short: '普通',
+        color: '#15803d',
+        tier: 'local',
+        stopIds: ['hk_hin', 'hk_rnk', 'hk_kix'],
+        terminiDown: ['hk_kix'],
+        terminiUp: ['hk_hin'],
       },
     ],
   },
   NANKAI_RAPIT: {
     autoMatch: true,
     displayName: '南海ラピート・南海空港線',
+    resolveDisplayName: (activeSvcs) =>
+      activeSvcs.some((s) => s.short === 'ラピート')
+        ? '南海ラピート・南海空港線'
+        : '南海空港線直通 (空港急行)',
     operator: '南海電気鉄道',
     categoryKey: 'private',
     color: '#1d4ed8',
@@ -630,15 +667,28 @@ const CURATED_URBAN_RULES = {
         short: '空港急行',
         color: '#ea580c',
         tier: 'rapid',
-        stopIds: ['nk_00', 'nk_01', 'nk_02', 'nk_03', 'nk_04', 'nk_05', 'nk_06', 'nk_07'],
+        stopIds: 'ALL',
         terminiDown: ['nk_07'],
         terminiUp: ['nk_00'],
+      },
+      {
+        name: '普通 (南海空港線)',
+        short: '普通',
+        color: '#475569',
+        tier: 'local',
+        stopIds: ['nk_05', 'nk_06', 'nk_07'],
+        terminiDown: ['nk_07'],
+        terminiUp: ['nk_05'],
       },
     ],
   },
   KEIKYU_AIR: {
     autoMatch: true,
     displayName: '京急空港線 (エアポート快特・快特)',
+    resolveDisplayName: (activeSvcs) =>
+      activeSvcs.some((s) => s.short === '空快特')
+        ? '京急空港線 (エアポート快特・急行)'
+        : '京急空港線 (急行・普通)',
     operator: '京浜急行電鉄',
     categoryKey: 'private',
     color: '#e60012',
@@ -755,6 +805,11 @@ const CURATED_URBAN_RULES = {
   MEITETSU_AIR: {
     autoMatch: true,
     displayName: '名鉄ミュースカイ・空港線',
+    resolveDisplayName: (activeSvcs) => {
+      if (activeSvcs.some((s) => s.short === 'ミュースカイ')) return '名鉄ミュースカイ・空港線';
+      if (activeSvcs.some((s) => s.short === '特急')) return '名鉄空港線 (特急・準急)';
+      return '名鉄空港線 (準急・普通)';
+    },
     operator: '名古屋鉄道',
     categoryKey: 'private',
     color: '#005aaa',
@@ -1026,11 +1081,18 @@ const CURATED_URBAN_RULES = {
   },
 };
 
-const BYPASS_LINE_EXCLUSIONS = {
+const RAW_BYPASS_EXCLUSIONS = {
   有楽町: new Set(['東海道本線', '横須賀線']),
   浜松町: new Set(['東海道本線', '横須賀線']),
   田町: new Set(['東海道本線', '横須賀線']),
   高輪ゲートウェイ: new Set(['東海道本線', '横須賀線']),
+  西大井: new Set(['東海道本線']),
+  武蔵小杉: new Set(['東海道本線']),
+  新川崎: new Set(['東海道本線']),
+  保土ヶ谷: new Set(['東海道本線']),
+  東戸塚: new Set(['東海道本線']),
+  ハーバーランド: new Set(['東海道本線']),
+  中崎町: new Set(['大阪環状線']),
   神田: new Set(['東北本線', '宇都宮線', '高崎線', '常磐線']),
   秋葉原: new Set(['東北本線', '宇都宮線', '高崎線', '常磐線']),
   御徒町: new Set(['東北本線', '宇都宮線', '高崎線', '常磐線', 'つくばエクスプレス']),
@@ -1044,6 +1106,36 @@ const BYPASS_LINE_EXCLUSIONS = {
   王子: new Set(['東北本線', '宇都宮線', '高崎線']),
   東十条: new Set(['東北本線', '宇都宮線', '高崎線']),
 };
+
+const BYPASS_LINE_EXCLUSIONS = Object.fromEntries(
+  Object.entries(RAW_BYPASS_EXCLUSIONS).map(([k, v]) => [normStationCmp(k), v])
+);
+
+const SHARED_TRUNK_STATION_LINES = [
+  { name: 'なんば', lat: 34.6645, lng: 135.5005, maxKm: 0.75, lines: ['南海本線', '高野線'] },
+  { name: '新今宮', lat: 34.65, lng: 135.5012, maxKm: 0.65, lines: ['南海本線', '大和路線'] },
+  { name: '天下茶屋', lat: 34.6374, lng: 135.4969, maxKm: 0.65, lines: ['南海本線'] },
+  { name: '岸里玉出', lat: 34.6296, lng: 135.4948, maxKm: 0.65, lines: ['南海本線'] },
+  { name: '和歌山市', lat: 34.2368, lng: 135.1668, maxKm: 0.65, lines: ['南海本線'] },
+  { name: '東京', lat: 35.6806, lng: 139.7664, maxKm: 0.65, lines: ['総武本線'] },
+  { name: '錦糸町', lat: 35.6965, lng: 139.8145, maxKm: 0.65, lines: ['総武本線'] },
+  { name: '新小岩', lat: 35.7169, lng: 139.858, maxKm: 0.65, lines: ['総武本線'] },
+  { name: '市川', lat: 35.7289, lng: 139.9082, maxKm: 0.65, lines: ['総武本線'] },
+  { name: '船橋', lat: 35.7018, lng: 139.985, maxKm: 0.65, lines: ['総武本線'] },
+  { name: '津田沼', lat: 35.6914, lng: 140.0202, maxKm: 0.65, lines: ['総武本線'] },
+  { name: '稲毛', lat: 35.6371, lng: 140.0926, maxKm: 0.65, lines: ['総武本線'] },
+  { name: '我孫子', lat: 35.8727, lng: 140.0108, maxKm: 0.65, lines: ['成田線'] },
+];
+
+function normStopNameSet(arr) {
+  if (!Array.isArray(arr) && !(arr instanceof Set)) return null;
+  const out = new Set();
+  arr.forEach((n) => {
+    const nn = normStationCmp(n);
+    if (nn) out.add(nn);
+  });
+  return out;
+}
 
 function isBypassExcludedLine(stationName, lineName) {
   const ns = normStationCmp(stationName);
@@ -1617,13 +1709,83 @@ export function getRailLineProfile(line, explicitCategory = null) {
 
   const SPECIAL_LINE_SERVICES = [
     {
-      match: /東海道線|東海道本線|上野東京|湘南新宿/,
+      match: /湘南新宿/,
+      opMatch: /東日本/,
+      replaceServices: true,
+      services: [
+        {
+          name: '特別快速',
+          short: '特快',
+          color: '#dc2626',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '特快',
+          specialKind: 'special',
+          stopNames: ['大宮', '浦和', '赤羽', '池袋', '新宿', '渋谷', '大崎', '武蔵小杉', '横浜', '戸塚', '大船', '藤沢', '茅ケ崎', '平塚', '国府津', '小田原'],
+        },
+        {
+          name: '快速',
+          short: '快速',
+          color: '#ea580c',
+          tier: 'rapid',
+          stopNames: ['大宮', '浦和', '赤羽', '池袋', '新宿', '渋谷', '恵比寿', '大崎', '武蔵小杉', '横浜', '戸塚', '大船', '藤沢', '辻堂', '茅ケ崎', '平塚', '大磯', '二宮', '国府津', '鴨宮', '小田原', '逗子'],
+        },
+        {
+          name: '普通 Local',
+          short: '普通',
+          color: '#e21f26',
+          tier: 'local',
+        },
+      ],
+      throughTermini: [
+        { name: '宇都宮 / 高崎 (宇都宮線・高崎線直通)', dir: 'up', tag: '直通' },
+        { name: '小田原 / 逗子 (東海道線・横須賀線直通)', dir: 'down', tag: '直通' },
+      ],
+    },
+    {
+      match: /東海道線|東海道本線|上野東京/,
       opMatch: /東日本/,
       services: [
-        { name: '特急 踊り子', short: '踊り子', color: '#0284c7', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: 'サフィール踊り子', short: 'サフィール', color: '#1d4ed8', tier: 'express', isSpecial: true, specialTag: '観光', specialKind: 'tourist' },
-        { name: '特急 湘南', short: '湘南', color: '#ea580c', tier: 'express', isSpecial: true, specialTag: '特別', specialKind: 'special' },
-        { name: '臨時快速', short: '臨時快', color: '#dc2626', tier: 'rapid', isSpecial: true, specialTag: '臨時', specialKind: 'extra' },
+        {
+          name: '特急 踊り子',
+          short: '踊り子',
+          color: '#0284c7',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特急',
+          specialKind: 'special',
+          stopNames: ['東京', '品川', '川崎', '横浜', '大船', '藤沢', '茅ケ崎', '平塚', '二宮', '国府津', '小田原', '湯河原', '熱海'],
+        },
+        {
+          name: 'サフィール踊り子',
+          short: 'サフィール',
+          color: '#1d4ed8',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '観光',
+          specialKind: 'tourist',
+          stopNames: ['東京', '品川', '横浜', '熱海'],
+        },
+        {
+          name: '特急 湘南',
+          short: '湘南',
+          color: '#ea580c',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特別',
+          specialKind: 'special',
+          stopNames: ['東京', '品川', '大船', '藤沢', '辻堂', '茅ケ崎', '平塚', '二宮', '国府津', '小田原'],
+        },
+        {
+          name: '臨時快速',
+          short: '臨時快',
+          color: '#dc2626',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '臨時',
+          specialKind: 'extra',
+          stopNames: ['東京', '新橋', '品川', '川崎', '横浜', '戸塚', '大船', '藤沢', '茅ケ崎', '平塚', '国府津', '小田原', '熱海'],
+        },
       ],
       throughTermini: [
         { name: '宇都宮 (宇都宮線直通)', dir: 'up', tag: '直通' },
@@ -1646,26 +1808,100 @@ export function getRailLineProfile(line, explicitCategory = null) {
       ],
     },
     {
-      match: /^成田線$/,
+      match: /中央・総武緩行線|総武緩行線/,
       opMatch: /東日本|JR/,
+      replaceServices: true,
       services: [
-        { name: '快速 成田空港行 (横須賀・総武快速線直通)', short: '空港快', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+        { name: '各駅停車 Local', short: '各停', color: '#ffd400', tier: 'local' },
+      ],
+      throughTermini: [],
+    },
+    {
+      match: /^横須賀線$/,
+      opMatch: /東日本|JR/,
+      replaceServices: true,
+      services: [
+        { name: '普通 Local', short: '普通', color: '#0067c0', tier: 'local' },
       ],
       throughTermini: [
-        { name: '東京・久里浜 (横須賀・総武快速線直通)', dir: 'up', tag: '直通' },
+        { name: '千葉・津田沼・成田空港 (総武快速線直通)', dir: 'up', tag: '直通' },
       ],
     },
     {
-      match: /総武|横須賀/,
+      match: /^成田線$/,
       opMatch: /東日本|JR/,
+      replaceServices: true,
       services: [
-        { name: '成田エクスプレス (N\'EX)', short: 'N\'EX', color: '#dc2626', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '特急 しおさい / わかしお', short: '特急', color: '#0284c7', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '快速 成田空港行 (横須賀・総武快速線直通)', short: '空港快', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+        {
+          name: '快速 成田空港行 (横須賀・総武快速線直通)',
+          short: '快速',
+          color: '#0b5cab',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '直通',
+          specialKind: 'through',
+          stopNames: ['千葉', '都賀', '四街道', '物井', '佐倉', '酒々井', '成田', '空港第2ビル', '成田空港'],
+        },
+        { name: '普通 Local', short: '普通', color: '#16a34a', tier: 'local' },
       ],
       throughTermini: [
-        { name: '成田空港', dir: 'both', tag: '直通' },
-        { name: '久里浜 / 君津 (横須賀・内房直通)', dir: 'down', tag: '直通' },
+        {
+          name: '東京・品川・久里浜 (横須賀・総武快速線直通)',
+          dir: 'up',
+          tag: '直通',
+          tiers: ['rapid'],
+          stopNames: ['都賀', '四街道', '物井', '佐倉', '酒々井', '成田', '空港第2ビル', '成田空港'],
+        },
+      ],
+    },
+    {
+      match: /^総武本線$/,
+      opMatch: /東日本|JR/,
+      replaceServices: true,
+      services: [
+        {
+          name: '特急 しおさい',
+          short: 'しおさい',
+          color: '#0284c7',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特急',
+          specialKind: 'special',
+          stopNames: ['東京', '錦糸町', '千葉', '佐倉', '八街', '成東', '横芝', '八日市場', '旭', '飯岡', '銚子'],
+        },
+        {
+          name: '快速 (総武快速線)',
+          short: '快速',
+          color: '#0b5cab',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '直通',
+          specialKind: 'through',
+          stopNames: ['東京', '新日本橋', '馬喰町', '錦糸町', '新小岩', '市川', '船橋', '津田沼', '稲毛', '千葉', '都賀', '四街道', '物井', '佐倉'],
+        },
+        {
+          name: '普通 Local',
+          short: '普通',
+          color: '#ffd400',
+          tier: 'local',
+          stopNames: ['千葉', '東千葉', '都賀', '四街道', '物井', '佐倉', '南酒々井', '榎戸', '八街', '日向', '成東', '松尾', '横芝', '飯倉', '八日市場', '干潟', '旭', '飯岡', '倉橋', '猿田', '松岸', '銚子'],
+        },
+      ],
+      throughTermini: [
+        {
+          name: '成田空港 (成田線直通)',
+          dir: 'down',
+          tag: '直通',
+          tiers: ['rapid'],
+          stopNames: ['東京', '新日本橋', '馬喰町', '錦糸町', '新小岩', '市川', '船橋', '津田沼', '稲毛', '千葉', '都賀', '四街道', '物井'],
+        },
+        {
+          name: '品川・横浜・久里浜 (横須賀線直通)',
+          dir: 'up',
+          tag: '直通',
+          tiers: ['rapid'],
+          stopNames: ['新日本橋', '馬喰町', '錦糸町', '新小岩', '市川', '船橋', '津田沼', '稲毛', '千葉', '都賀', '四街道', '物井', '佐倉'],
+        },
       ],
     },
     {
@@ -1714,50 +1950,228 @@ export function getRailLineProfile(line, explicitCategory = null) {
     {
       match: /関西空港線/,
       opMatch: /西日本|JR/,
+      replaceServices: true,
       services: [
-        { name: '関空特急 はるか', short: 'はるか', color: '#0284c7', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '関空快速', short: '関空快速', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+        {
+          name: '関空特急 はるか',
+          short: 'はるか',
+          color: '#0284c7',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特急',
+          specialKind: 'special',
+          stopNames: ['日根野', '関西空港'],
+        },
+        {
+          name: '関空快速',
+          short: '関空快速',
+          color: '#0b5cab',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '直通',
+          specialKind: 'through',
+        },
+        { name: '普通 (シャトル)', short: '普通', color: '#15803d', tier: 'local' },
       ],
       throughTermini: [
         { name: '京橋 / 大阪 (大阪環状線直通)', dir: 'up', tag: '直通' },
       ],
     },
     {
-      match: /阪和/,
+      match: /阪和線東羽衣支線|羽衣線/,
       opMatch: /西日本|JR/,
+      replaceServices: true,
       services: [
-        { name: '関空特急 はるか', short: 'はるか', color: '#0284c7', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '特急 くろしお', short: 'くろしお', color: '#7c3aed', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '関空快速 / 紀州路快速', short: '関空快速', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+        { name: '普通 (羽衣線)', short: '普通', color: '#0072bc', tier: 'local' },
+      ],
+      throughTermini: [],
+    },
+    {
+      match: /^阪和線$/,
+      opMatch: /西日本|JR/,
+      replaceServices: true,
+      services: [
+        {
+          name: '特急 くろしお',
+          short: 'くろしお',
+          color: '#7c3aed',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特急',
+          specialKind: 'special',
+          stopNames: ['天王寺', '和泉府中', '日根野', '和泉砂川', '和歌山'],
+        },
+        {
+          name: '紀州路快速 / 快速',
+          short: '紀州路快速',
+          color: '#0b5cab',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '直通',
+          specialKind: 'through',
+          stopNames: ['天王寺', '堺市', '三国ケ丘', '鳳', '和泉府中', '東岸和田', '熊取', '日根野', '長滝', '新家', '和泉砂川', '和泉鳥取', '山中渓', '紀伊', '六十谷', '紀伊中ノ島', '和歌山'],
+        },
+        {
+          name: '区間快速',
+          short: '区間快速',
+          color: '#ea580c',
+          tier: 'rapid',
+          stopNames: ['天王寺', '堺市', '三国ケ丘', '鳳', '富木', '北信太', '信太山', '和泉府中', '久米田', '下松', '東岸和田', '東貝塚', '和泉橋本', '東佐野', '熊取', '日根野', '長滝', '新家', '和泉砂川', '和泉鳥取', '山中渓', '紀伊', '六十谷', '紀伊中ノ島', '和歌山'],
+        },
+        { name: '普通 Local', short: '普通', color: '#0072bc', tier: 'local' },
       ],
       throughTermini: [
-        { name: '関西空港 / 和歌山', dir: 'down', tag: '直通' },
-        { name: '京橋 / 大阪 (大阪環状線直通)', dir: 'up', tag: '直通' },
+        {
+          name: '白浜・新宮 (きのくに線直通)',
+          dir: 'down',
+          tag: '直通',
+          svcShorts: ['くろしお'],
+          stopNames: ['天王寺', '和泉府中', '日根野', '和泉砂川', '和歌山'],
+        },
+        {
+          name: '京橋・大阪 (大阪環状線直通)',
+          dir: 'up',
+          tag: '直通',
+          svcShorts: ['紀州路快速', '区間快速'],
+          stopNames: ['堺市', '三国ケ丘', '鳳', '和泉府中', '東岸和田', '熊取', '日根野', '長滝', '新家', '和泉砂川', '和泉鳥取', '山中渓', '紀伊', '六十谷', '紀伊中ノ島', '和歌山'],
+        },
       ],
     },
     {
       match: /大阪環状/,
       opMatch: /西日本|JR/,
+      replaceServices: true,
       services: [
-        { name: '関空快速 / 紀州路快速', short: '関空快速', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
-        { name: '大和路快速', short: '大和路', color: '#16a34a', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+        {
+          name: '関空快速 / 紀州路快速',
+          short: '関空快速',
+          color: '#0b5cab',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '直通',
+          specialKind: 'through',
+          stopNames: ['大阪', '天満', '桜ノ宮', '京橋', '大阪城公園', '森ノ宮', '玉造', '鶴橋', '桃谷', '寺田町', '天王寺', '新今宮', '大正', '弁天町', '西九条', '福島'],
+        },
+        {
+          name: '大和路快速',
+          short: '大和路',
+          color: '#16a34a',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '直通',
+          specialKind: 'through',
+          stopNames: ['大阪', '天満', '桜ノ宮', '京橋', '大阪城公園', '森ノ宮', '玉造', '鶴橋', '桃谷', '寺田町', '天王寺', '新今宮', '大正', '弁天町', '西九条', '福島'],
+        },
+        { name: '普通 Local', short: '普通', color: '#dc2626', tier: 'local' },
       ],
       throughTermini: [
-        { name: '関西空港 / 和歌山 (阪和線直通)', dir: 'down', tag: '直通' },
-        { name: '奈良 / 加茂 (大和路線直通)', dir: 'down', tag: '直通' },
+        {
+          name: '関西空港 / 和歌山 (阪和線直通)',
+          dir: 'down',
+          tag: '直通',
+          svcShorts: ['関空快速'],
+          stopNames: ['大阪', '天満', '桜ノ宮', '京橋', '大阪城公園', '森ノ宮', '玉造', '鶴橋', '桃谷', '寺田町', '天王寺', '新今宮', '大正', '弁天町', '西九条', '福島'],
+        },
+        {
+          name: '奈良 / 加茂 (大和路線直通)',
+          dir: 'down',
+          tag: '直通',
+          svcShorts: ['大和路'],
+          stopNames: ['大阪', '天満', '桜ノ宮', '京橋', '大阪城公園', '森ノ宮', '玉造', '鶴橋', '桃谷', '寺田町', '天王寺', '新今宮', '大正', '弁天町', '西九条', '福島'],
+        },
       ],
     },
     {
       match: /京都線|神戸線|東海道本線|北陸本線|湖西線/,
       opMatch: /西日本/,
+      replaceServices: true,
       services: [
-        { name: '特急 サンダーバード', short: 'サンダーバード', color: '#7c3aed', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '関空特急 はるか', short: 'はるか', color: '#0284c7', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: '新快速 Aシート', short: 'Aシート', color: '#0b5cab', tier: 'rapid', isSpecial: true, specialTag: '特別', specialKind: 'special' },
+        {
+          name: '特急 サンダーバード',
+          short: 'サンダーバード',
+          color: '#7c3aed',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特急',
+          specialKind: 'special',
+          stopNames: ['大阪', '新大阪', '高槻', '京都', '堅田', '近江今津', '敦賀'],
+        },
+        {
+          name: '新快速 Aシート',
+          short: 'Aシート',
+          color: '#0b5cab',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '特別',
+          specialKind: 'special',
+          stopNames: ['米原', '彦根', '能登川', '近江八幡', '野洲', '守山', '草津', '南草津', '石山', '大津', '山科', '京都', '高槻', '新大阪', '大阪', '尼崎', '芦屋', '三ノ宮', '神戸'],
+        },
+        {
+          name: '新快速 Special Rapid',
+          short: '新快速',
+          color: '#0072bc',
+          tier: 'rapid',
+          stopNames: ['米原', '彦根', '能登川', '近江八幡', '野洲', '守山', '草津', '南草津', '石山', '大津', '山科', '京都', '高槻', '新大阪', '大阪', '尼崎', '芦屋', '三ノ宮', '神戸'],
+        },
+        {
+          name: '快速 Rapid',
+          short: '快速',
+          color: '#ea580c',
+          tier: 'rapid',
+          stopNames: ['米原', '彦根', '南彦根', '河瀬', '稲枝', '能登川', '安土', '近江八幡', '篠原', '野洲', '守山', '栗東', '草津', '南草津', '瀬田', '石山', '膳所', '大津', '山科', '京都', '長岡京', '高槻', '茨木', '新大阪', '大阪', '尼崎', '西宮', '芦屋', '住吉', '六甲道', '三ノ宮', '元町', '神戸'],
+        },
+        { name: '普通 Local', short: '普通', color: '#15803d', tier: 'local' },
       ],
       throughTermini: [
-        { name: '敦賀 (北陸本線直通)', dir: 'up', tag: '直通' },
-        { name: '姫路 / 播州赤穂 (神戸線直通)', dir: 'down', tag: '直通' },
+        {
+          name: '敦賀 (北陸本線・湖西線直通)',
+          dir: 'up',
+          tag: '直通',
+          tiers: ['express', 'rapid'],
+          svcShorts: ['サンダーバード', '新快速', 'Aシート'],
+          stopNames: ['神戸', '三ノ宮', '芦屋', '尼崎', '大阪', '新大阪', '高槻', '京都', '山科', '大津', '石山', '南草津', '草津', '守山', '野洲', '近江八幡', '能登川', '彦根', '米原', '堅田', '近江今津'],
+        },
+        {
+          name: '明石・姫路・播州赤穂 (JR神戸線直通)',
+          dir: 'down',
+          tag: '直通',
+          tiers: ['rapid', 'local'],
+          stopNames: ['米原', '彦根', '能登川', '近江八幡', '野洲', '守山', '草津', '南草津', '石山', '大津', '山科', '京都', '長岡京', '高槻', '茨木', '新大阪', '大阪', '尼崎', '西宮', '芦屋', '住吉', '六甲道', '三ノ宮', '元町'],
+        },
+      ],
+    },
+    {
+      match: /^大和路線$/,
+      opMatch: /西日本|JR/,
+      replaceServices: true,
+      services: [
+        {
+          name: '大和路快速',
+          short: '大和路快速',
+          color: '#16a34a',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '直通',
+          specialKind: 'through',
+          stopNames: ['新今宮', '天王寺', '久宝寺', '王寺', '法隆寺', '大和小泉', '郡山', '奈良', '平城山', '木津', '加茂'],
+        },
+        {
+          name: '快速 Rapid',
+          short: '快速',
+          color: '#ea580c',
+          tier: 'rapid',
+          stopNames: ['JR難波', '新今宮', '天王寺', '久宝寺', '王寺', '法隆寺', '大和小泉', '郡山', '奈良', '平城山', '木津', '加茂'],
+        },
+        { name: '普通 Local', short: '普通', color: '#16a34a', tier: 'local' },
+      ],
+      throughTermini: [
+        {
+          name: '大阪・京橋 (大阪環状線直通)',
+          dir: 'up',
+          tag: '直通',
+          svcShorts: ['大和路快速'],
+          stopNames: ['新今宮', '天王寺', '久宝寺', '王寺', '法隆寺', '大和小泉', '郡山', '奈良', '平城山', '木津', '加茂'],
+        },
       ],
     },
     {
@@ -1819,23 +2233,124 @@ export function getRailLineProfile(line, explicitCategory = null) {
     {
       match: /京成成田空港線|成田スカイアクセス/,
       matchOp: true,
+      replaceServices: true,
       services: [
-        { name: 'スカイライナー (全車指定席)', short: 'スカイライナー', color: '#005aaa', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
-        { name: 'アクセス特急', short: 'アクセス特急', color: '#ea580c', tier: 'rapid', isSpecial: true, specialTag: '直通', specialKind: 'through' },
+        {
+          name: 'スカイライナー (全車指定席)',
+          short: 'スカイライナー',
+          color: '#005aaa',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特急',
+          specialKind: 'special',
+          stopNames: ['京成上野', '日暮里', '青砥', '新鎌ヶ谷', '空港第2ビル', '成田空港'],
+        },
+        {
+          name: 'アクセス特急',
+          short: 'アクセス特急',
+          color: '#ea580c',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '直通',
+          specialKind: 'through',
+          stopNames: ['京成上野', '日暮里', '青砥', '京成高砂', '東松戸', '新鎌ヶ谷', '千葉ニュータウン中央', '印旛日本医大', '成田湯川', '空港第2ビル', '成田空港'],
+        },
       ],
       throughTermini: [
-        { name: '羽田空港 (都営浅草線・京急直通)', dir: 'up', tag: '直通' },
+        { name: '押上・羽田空港 (都営浅草線・京急直通)', dir: 'up', tag: '直通' },
       ],
     },
     {
-      match: /京成本線|京成/,
-      matchOp: true,
+      match: /^押上線$/,
+      opMatch: /京成/,
+      replaceServices: true,
       services: [
-        { name: '快速特急', short: '快特', color: '#dc2626', tier: 'rapid', isSpecial: true, specialTag: '快特', specialKind: 'special' },
-        { name: 'モーニングライナー / イブニングライナー', short: 'ライナー', color: '#1d4ed8', tier: 'express', isSpecial: true, specialTag: '特別', specialKind: 'special' },
-        { name: '特急', short: '特急', color: '#ea580c', tier: 'rapid' },
+        {
+          name: 'アクセス特急 (成田空港行)',
+          short: 'アクセス特急',
+          color: '#ea580c',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '直通',
+          specialKind: 'through',
+          stopNames: ['押上', '青砥'],
+        },
+        {
+          name: '快速特急 / 特急',
+          short: '快特',
+          color: '#dc2626',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '快特',
+          specialKind: 'special',
+          stopNames: ['押上', '青砥'],
+        },
+        { name: '普通 Local', short: '普通', color: '#005aaa', tier: 'local' },
+      ],
+      throughTermini: [
+        { name: '成田空港 (成田スカイアクセス・京成本線直通)', dir: 'down', tag: '直通', tiers: ['rapid'], stopNames: ['押上', '青砥'] },
+        { name: '日本橋・品川・羽田空港 (都営浅草線・京急直通)', dir: 'up', tag: '直通' },
+      ],
+    },
+    {
+      match: /^京成本線$/,
+      replaceServices: true,
+      services: [
+        {
+          name: 'モーニングライナー / イブニングライナー',
+          short: 'ライナー',
+          color: '#1d4ed8',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特別',
+          specialKind: 'special',
+          stopNames: ['京成上野', '日暮里', '青砥', '京成船橋', '八千代台', '京成佐倉', '京成成田', '空港第2ビル', '成田空港'],
+        },
+        {
+          name: '快速特急',
+          short: '快特',
+          color: '#dc2626',
+          tier: 'rapid',
+          isSpecial: true,
+          specialTag: '快特',
+          specialKind: 'special',
+          stopNames: ['京成上野', '日暮里', '青砥', '京成高砂', '京成八幡', '京成船橋', '京成津田沼', '八千代台', '勝田台', '京成佐倉', '京成成田', '空港第2ビル', '成田空港'],
+        },
+        {
+          name: '特急',
+          short: '特急',
+          color: '#ea580c',
+          tier: 'rapid',
+          stopNames: ['京成上野', '日暮里', '青砥', '京成高砂', '京成八幡', '京成船橋', '京成津田沼', '八千代台', '勝田台', '京成佐倉', '大佐倉', '京成酒々井', '宗吾参道', '公津の杜', '京成成田', '空港第2ビル', '成田空港'],
+        },
+        {
+          name: '快速',
+          short: '快速',
+          color: '#ec4899',
+          tier: 'rapid',
+          stopNames: ['京成上野', '日暮里', '千住大橋', '青砥', '京成高砂', '京成小岩', '京成八幡', '東中山', '京成船橋', '船橋競馬場', '京成津田沼', '京成大久保', '実籾', '八千代台', '京成大和田', '勝田台', '志津', 'ユーカリが丘', '京成臼井', '京成佐倉', '大佐倉', '京成酒々井', '宗吾参道', '公津の杜', '京成成田', '空港第2ビル', '成田空港'],
+        },
+        { name: '普通 Local', short: '普通', color: '#005aaa', tier: 'local' },
       ],
       throughTermini: [],
+    },
+    {
+      match: /^京成(金町|千葉|千原|松戸|東成田)線$/,
+      replaceServices: true,
+      services: [
+        { name: '普通 Local', short: '普通', color: '#005aaa', tier: 'local' },
+      ],
+      throughTermini: [],
+    },
+    {
+      match: /^北総線$/,
+      replaceServices: true,
+      services: [
+        { name: '普通 Local', short: '普通', color: '#0284c7', tier: 'local' },
+      ],
+      throughTermini: [
+        { name: '押上・日本橋・羽田空港 (京成・都営浅草線直通)', dir: 'up', tag: '直通' },
+      ],
     },
     {
       match: /西武|東武/,
@@ -1874,25 +2389,100 @@ export function getRailLineProfile(line, explicitCategory = null) {
     },
     {
       match: /南海電気鉄道空港線/,
-      matchOp: true,
+      replaceServices: true,
       services: [
-        { name: '特急 ラピート', short: 'ラピート', color: '#4338ca', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        {
+          name: '特急 ラピート',
+          short: 'ラピート',
+          color: '#4338ca',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特急',
+          specialKind: 'special',
+          stopNames: ['泉佐野', 'りんくうタウン', '関西空港'],
+        },
         { name: '空港急行', short: '空港急行', color: '#ea580c', tier: 'rapid' },
+        { name: '普通 (南海空港線)', short: '普通', color: '#475569', tier: 'local' },
       ],
       throughTermini: [
-        { name: 'なんば', dir: 'up', tag: '直通' },
+        { name: 'なんば (南海本線直通)', dir: 'up', tag: '直通' },
       ],
     },
     {
-      match: /南海/,
-      matchOp: true,
+      match: /^南海本線$/,
+      replaceServices: true,
       services: [
-        { name: '特急 サザン / こうや', short: 'サザン', color: '#16a34a', tier: 'express', isSpecial: true, specialTag: '特急', specialKind: 'special' },
+        {
+          name: '特急 サザン',
+          short: 'サザン',
+          color: '#16a34a',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特急',
+          specialKind: 'special',
+          stopNames: ['なんば', '新今宮', '天下茶屋', '堺', '岸和田', '泉佐野', '尾崎', 'みさき公園', '和歌山大学前', '和歌山市'],
+        },
+        {
+          name: '急行',
+          short: '急行',
+          color: '#ea580c',
+          tier: 'rapid',
+          stopNames: ['なんば', '新今宮', '天下茶屋', '堺', '羽衣', '泉大津', '春木', '岸和田', '貝塚', '泉佐野', '尾崎', 'みさき公園', '和歌山大学前', '和歌山市'],
+        },
+        {
+          name: '区間急行',
+          short: '区急',
+          color: '#0284c7',
+          tier: 'rapid',
+          stopNames: ['なんば', '新今宮', '天下茶屋', '堺', '羽衣', '泉大津', '春木', '岸和田', '貝塚', '泉佐野', '羽倉崎', '吉見ノ里', '岡田浦', '樽井', '尾崎', '鳥取ノ荘', '箱作', '淡輪', 'みさき公園', '孝子', '和歌山大学前', '紀ノ川', '和歌山市'],
+        },
+        { name: '普通 Local', short: '普通', color: '#0072bc', tier: 'local' },
       ],
       throughTermini: [
-        { name: '和歌山市 / 極楽橋', dir: 'down', tag: '直通' },
-        { name: 'なんば', dir: 'up', tag: '直通' },
+        {
+          name: '和歌山港 (和歌山港線直通)',
+          dir: 'down',
+          tag: '直通',
+          svcShorts: ['サザン'],
+          stopNames: ['なんば', '新今宮', '天下茶屋', '堺', '岸和田', '泉佐野', '尾崎', 'みさき公園', '和歌山大学前', '和歌山市'],
+        },
       ],
+    },
+    {
+      match: /^高野線$/,
+      opMatch: /南海/,
+      replaceServices: true,
+      services: [
+        {
+          name: '特急 こうや / りんかん',
+          short: 'こうや',
+          color: '#dc2626',
+          tier: 'express',
+          isSpecial: true,
+          specialTag: '特急',
+          specialKind: 'special',
+          stopNames: ['なんば', '新今宮', '天下茶屋', '堺東', '金剛', '河内長野', '林間田園都市', '橋本', '極楽橋'],
+        },
+        {
+          name: '急行',
+          short: '急行',
+          color: '#ea580c',
+          tier: 'rapid',
+          stopNames: ['なんば', '新今宮', '天下茶屋', '堺東', '北野田', '金剛', '滝谷', '千代田', '河内長野', '三日市町', '美加の台', '千早口', '天見', '紀見峠', '林間田園都市', '御幸辻', '橋本', '紀伊清水', '学文路', '九度山', '高野下', '下古沢', '上古沢', '紀伊細川', '紀伊神谷', '極楽橋'],
+        },
+        { name: '各駅停車 Local', short: '各停', color: '#16a34a', tier: 'local' },
+      ],
+      throughTermini: [
+        { name: '極楽橋 / 橋本', dir: 'down', tag: '直通', tiers: ['express', 'rapid'], stopNames: ['なんば', '新今宮', '天下茶屋', '堺東', '金剛', '河内長野', '林間田園都市', '橋本'] },
+      ],
+    },
+    {
+      match: /^(高師浜線|多奈川線|加太線|汐見橋線|和歌山港線|南海泉北線|泉北高速鉄道線)$/,
+      replaceServices: true,
+      services: [
+        { name: '普通 Local', short: '普通', color: '#16a34a', tier: 'local' },
+      ],
+      throughTermini: [],
     },
     {
       match: /阪急/,
@@ -1948,6 +2538,13 @@ export function getRailLineProfile(line, explicitCategory = null) {
     (r) => (r.matchOp ? r.match.test(`${op} ${name}`) : r.match.test(name)) && (!r.opMatch || r.opMatch.test(op))
   );
   if (matchedRule) {
+    if (matchedRule.replaceServices) {
+      return {
+        ...baseProfile,
+        services: matchedRule.services,
+        throughTermini: matchedRule.throughTermini || [],
+      };
+    }
     const merged = [...(baseProfile.services || [])];
     matchedRule.services.forEach((sv) => {
       if (!merged.some((x) => x.short === sv.short)) {
@@ -1961,7 +2558,11 @@ export function getRailLineProfile(line, explicitCategory = null) {
     };
   }
 
-  if (['jr', 'private', 'third_sector'].includes(baseProfile.categoryKey) && !/山手線|大阪環状線|千歳線|空港線/.test(name) && stCount >= 6) {
+  if (
+    ['jr', 'private', 'third_sector'].includes(baseProfile.categoryKey) &&
+    !/山手線|大阪環状線|千歳線|空港線|北総線|高師浜線|東羽衣|緩行線|京成(金町|千葉|千原|松戸|東成田)線/.test(name) &&
+    stCount >= 6
+  ) {
     const merged = [...(baseProfile.services || [])];
     if (!merged.some((x) => x.isSpecial)) {
       merged.push({
@@ -2013,6 +2614,119 @@ function pointToSegmentsDistDeg(lat, lng, segs) {
   return best;
 }
 
+const CANONICAL_MODE_B_CORRIDORS = {
+  横須賀線: {
+    op: '東日本',
+    bb: [35.20, 139.48, 35.72, 139.80],
+    names: ['東京', '新橋', '品川', '西大井', '武蔵小杉', '新川崎', '横浜', '保土ヶ谷', '東戸塚', '戸塚', '大船', '北鎌倉', '鎌倉', '逗子', '東逗子', '田浦', '横須賀', '衣笠', '久里浜'],
+  },
+  総武本線: {
+    op: '東日本',
+    bb: [35.58, 139.74, 35.78, 140.88],
+    names: ['東京', '新日本橋', '馬喰町', '錦糸町', '新小岩', '市川', '船橋', '津田沼', '稲毛', '千葉', '東千葉', '都賀', '四街道', '物井', '佐倉', '南酒々井', '榎戸', '八街', '日向', '成東', '松尾', '横芝', '飯倉', '八日市場', '干潟', '旭', '飯岡', '倉橋', '猿田', '松岸', '銚子'],
+  },
+  '中央・総武緩行線': {
+    op: '東日本',
+    bb: [35.58, 139.54, 35.76, 140.16],
+    names: ['三鷹', '吉祥寺', '西荻窪', '荻窪', '阿佐ケ谷', '高円寺', '中野', '東中野', '大久保', '新宿', '代々木', '千駄ケ谷', '信濃町', '四ツ谷', '市ケ谷', '飯田橋', '水道橋', '御茶ノ水', '秋葉原', '浅草橋', '両国', '錦糸町', '亀戸', '平井', '新小岩', '小岩', '市川', '本八幡', '下総中山', '西船橋', '船橋', '東船橋', '津田沼', '幕張本郷', '幕張', '新検見川', '稲毛', '西千葉', '千葉'],
+  },
+  押上線: {
+    op: '京成',
+    bb: [35.70, 139.80, 35.76, 139.87],
+    names: ['押上', '京成曳舟', '八広', '四ツ木', '京成立石', '青砥'],
+  },
+  北総線: {
+    op: '北総',
+    bb: [35.74, 139.85, 35.82, 140.22],
+    names: ['京成高砂', '新柴又', '矢切', '北国分', '秋山', '東松戸', '松飛台', '大町', '新鎌ヶ谷', '西白井', '白井', '小室', '千葉ニュータウン中央', '印西牧の原', '印旛日本医大'],
+  },
+  阪和線: {
+    op: '西日本',
+    bb: [34.20, 135.16, 34.67, 135.55],
+    names: ['天王寺', '美章園', '南田辺', '鶴ヶ丘', '長居', '我孫子町', '杉本町', '浅香', '堺市', '三国ケ丘', '百舌鳥', '上野芝', '津久野', '鳳', '富木', '北信太', '信太山', '和泉府中', '久米田', '下松', '東岸和田', '東貝塚', '和泉橋本', '東佐野', '熊取', '日根野', '長滝', '新家', '和泉砂川', '和泉鳥取', '山中渓', '紀伊', '六十谷', '紀伊中ノ島', '和歌山'],
+  },
+  阪和線東羽衣支線: {
+    op: '西日本',
+    bb: [34.52, 135.43, 34.55, 135.47],
+    names: ['鳳', '東羽衣'],
+  },
+  東海道本線: {
+    op: '西日本',
+    bb: [34.66, 135.15, 35.35, 136.32],
+    names: ['米原', '彦根', '南彦根', '河瀬', '稲枝', '能登川', '安土', '近江八幡', '篠原', '野洲', '守山', '栗東', '草津', '南草津', '瀬田', '石山', '膳所', '大津', '山科', '京都', '西大路', '桂川', '向日町', '長岡京', '山崎', '島本', '高槻', '摂津富田', 'JR総持寺', '茨木', '千里丘', '岸辺', '吹田', '東淀川', '新大阪', '大阪', '塚本', '尼崎', '立花', '甲子園口', '西宮', 'さくら夙川', '芦屋', '甲南山手', '摂津本山', '住吉', '六甲道', '摩耶', '灘', '三ノ宮', '元町', '神戸'],
+  },
+  南海本線: {
+    op: '南海',
+    bb: [34.21, 135.13, 34.68, 135.52],
+    names: ['なんば', '新今宮', '天下茶屋', '岸里玉出', '粉浜', '住吉大社', '住ノ江', '七道', '堺', '湊', '石津川', '諏訪ノ森', '浜寺公園', '羽衣', '高石', '北助松', '松ノ浜', '泉大津', '忠岡', '春木', '和泉大宮', '岸和田', '蛸地蔵', '貝塚', '二色浜', '鶴原', '井原里', '泉佐野', '羽倉崎', '吉見ノ里', '岡田浦', '樽井', '尾崎', '鳥取ノ荘', '箱作', '淡輪', 'みさき公園', '孝子', '和歌山大学前', '紀ノ川', '和歌山市'],
+  },
+  高野線: {
+    op: '南海',
+    bb: [34.21, 135.45, 34.68, 135.65],
+    names: ['なんば', '今宮戎', '新今宮', '萩ノ茶屋', '天下茶屋', '岸里玉出', '帝塚山', '住吉東', '沢ノ町', '我孫子前', '浅香山', '堺東', '三国ケ丘', '百舌鳥八幡', '中百舌鳥', '白鷺', '初芝', '萩原天神', '北野田', '狭山', '大阪狭山市', '金剛', '滝谷', '千代田', '河内長野', '三日市町', '美加の台', '千早口', '天見', '紀見峠', '林間田園都市', '御幸辻', '橋本', '紀伊清水', '学文路', '九度山', '高野下', '下古沢', '上古沢', '紀伊細川', '紀伊神谷', '極楽橋'],
+  },
+  大和路線: {
+    op: '西日本',
+    bb: [34.55, 135.47, 34.78, 135.90],
+    names: ['JR難波', '今宮', '新今宮', '天王寺', '東部市場前', '平野', '加美', '久宝寺', '八尾', '志紀', '柏原', '高井田', '河内堅上', '三郷', '王寺', '法隆寺', '大和小泉', '郡山', '奈良', '平城山', '木津', '加茂'],
+  },
+};
+
+function resolveCanonicalStations(lineName, spec, allStationsData) {
+  if (!spec || !allStationsData?.s?.length) return [];
+  const { o: opsArr = [], l: linesArr = [], c: catsArr = [], s: stArr = [] } = allStationsData;
+  const [minLa, minLn, maxLa, maxLn] = spec.bb;
+  const candidatesByNorm = new Map();
+  for (let idx = 0; idx < stArr.length; idx++) {
+    const row = stArr[idx];
+    const lat = row[1];
+    const lng = row[2];
+    if (lat < minLa || lat > maxLa || lng < minLn || lng > maxLn) continue;
+    const nmNorm = normStationCmp(row[0]);
+    if (!nmNorm) continue;
+    if (!candidatesByNorm.has(nmNorm)) candidatesByNorm.set(nmNorm, []);
+    candidatesByNorm.get(nmNorm).push({ row, idx });
+  }
+  const out = [];
+  spec.names.forEach((targetName) => {
+    const nn = normStationCmp(targetName);
+    const list = candidatesByNorm.get(nn);
+    if (!list?.length) return;
+    let best = list[0];
+    let bestScore = -999;
+    list.forEach((item) => {
+      const { row } = item;
+      const stLines = (row[3] || []).map((li) => linesArr[li]).filter(Boolean);
+      const stOps = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
+      let sc = 0;
+      if (stLines.includes(lineName)) sc += 10;
+      if (spec.op && stOps.some((o) => o.includes(spec.op))) sc += 6;
+      if (row[0] === targetName) sc += 3;
+      sc -= stOps.length * 0.25;
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = item;
+      }
+    });
+    const { row, idx } = best;
+    const opNames = (row[4] || []).map((oi) => opsArr[oi]).filter(Boolean);
+    const lineList = (row[3] || []).map((li) => linesArr[li]).filter(Boolean);
+    if (!lineList.includes(lineName)) lineList.unshift(lineName);
+    out.push({
+      idx,
+      id: `allst_${idx}`,
+      name: targetName,
+      nameEn: row[6] || '',
+      lat: row[1],
+      lng: row[2],
+      lines: lineList,
+      ops: opNames,
+      cat: catsArr[row[5]] || 'private',
+    });
+  });
+  return out;
+}
+
 export function getOrderedStationsForLine(line, allStationsData) {
   if (!line) return [];
   const lineName = line.n || line.zh;
@@ -2022,6 +2736,17 @@ export function getOrderedStationsForLine(line, allStationsData) {
   }
   if (lineName === 'ポートライナー') {
     return URBAN_RAIL_STOPS.KOBE_PORTLINER.map((st, idx) => ({ ...st, idx, lines: ['ポートライナー'], ops: ['神戸新交通'], cat: 'mono_other' }));
+  }
+  const canonSpec = CANONICAL_MODE_B_CORRIDORS[lineName];
+  if (canonSpec && allStationsData?.s?.length) {
+    const lineOp = String(line.o || '');
+    const opMatches = lineName === '東海道本線' ? lineOp.includes(canonSpec.op) : !lineOp || lineOp.includes(canonSpec.op);
+    if (opMatches) {
+      const canonStations = resolveCanonicalStations(lineName, canonSpec, allStationsData);
+      if (canonStations.length >= Math.min(2, canonSpec.names.length)) {
+        return canonStations;
+      }
+    }
   }
   const isShkLine = line.c === 'shinkansen' || /新幹線/.test(lineName);
   if (isShkLine) {
@@ -2549,11 +3274,25 @@ export function buildTrainRouteStops({
   let spanStart = 0;
   let spanEnd = travelList.length - 1;
 
+  const hasStopNamesWhitelist = !Array.isArray(service?.stopIds) && Array.isArray(service?.stopNames) && service.stopNames.length > 0;
   if (Array.isArray(service?.stopIds)) {
     const allowed = new Set(service.stopIds);
     const idxs = [];
     travelList.forEach((st, i) => {
       if (allowed.has(st.id)) {
+        stopSet.add(i);
+        idxs.push(i);
+      }
+    });
+    if (!idxs.length || !stopSet.has(curPos)) return null;
+    spanStart = idxs[0];
+    spanEnd = idxs[idxs.length - 1];
+    if (curPos >= spanEnd) return null;
+  } else if (hasStopNamesWhitelist) {
+    const allowedNames = normStopNameSet(service.stopNames);
+    const idxs = [];
+    travelList.forEach((st, i) => {
+      if (allowedNames.has(normStationCmp(st.name))) {
         stopSet.add(i);
         idxs.push(i);
       }
@@ -2612,15 +3351,28 @@ export function buildTrainRouteStops({
             best = k;
           }
         }
+        if (hasStopNamesWhitelist && !stopSet.has(best)) {
+          let nearK = best;
+          let nearD = Infinity;
+          for (let k = lo; k <= hi; k++) {
+            if (!stopSet.has(k)) continue;
+            const d = Math.abs(k - target);
+            if (d < nearD) {
+              nearD = d;
+              nearK = k;
+            }
+          }
+          return nearK;
+        }
         return best;
       };
       if (newStart > spanStart) {
         newStart = snapHub(newStart, spanStart, curPos);
-        stopSet.add(newStart);
+        if (!hasStopNamesWhitelist) stopSet.add(newStart);
       }
       if (newEnd < spanEnd) {
         newEnd = snapHub(newEnd, curPos + 1, spanEnd);
-        stopSet.add(newEnd);
+        if (!hasStopNamesWhitelist) stopSet.add(newEnd);
       }
       spanStart = newStart;
       spanEnd = newEnd;
@@ -2629,7 +3381,17 @@ export function buildTrainRouteStops({
 
   if (customEndTravelIdx != null && customEndTravelIdx > curPos && customEndTravelIdx < travelList.length) {
     spanEnd = Math.min(spanEnd, customEndTravelIdx);
-    stopSet.add(spanEnd);
+    if (!hasStopNamesWhitelist) stopSet.add(spanEnd);
+    else if (!stopSet.has(spanEnd)) {
+      let fallbackEnd = spanEnd;
+      for (let k = spanEnd; k > curPos; k--) {
+        if (stopSet.has(k)) {
+          fallbackEnd = k;
+          break;
+        }
+      }
+      spanEnd = fallbackEnd;
+    }
   }
 
   if (curPos >= spanEnd) return null;
@@ -2933,6 +3695,19 @@ function generateDirectionDepartures({
       });
     }
 
+    const svcShortPool =
+      Array.isArray(svc.stopNames) && svc.stopNames.length
+        ? (() => {
+            const allowedShort = normStopNameSet(svc.stopNames);
+            return modeBShortTargets.filter((item) => allowedShort.has(normStationCmp(item.name)));
+          })()
+        : modeBShortTargets;
+    const svcThroughPool = throughOpts.filter(
+      (t) =>
+        (!Array.isArray(t.tiers) || t.tiers.includes(svc.tier)) &&
+        (!Array.isArray(t.svcShorts) || t.svcShorts.includes(svcShort))
+    );
+
     if (validRuleTargets.length > 0 && (svc.alwaysAlternate || (kIdx + seed) % 2 === 1)) {
       const picked = validRuleTargets[(kIdx + seed) % validRuleTargets.length];
       if (picked.kind === 'station') {
@@ -2953,8 +3728,8 @@ function generateDirectionDepartures({
           specialKind = picked.skind || 'through';
         }
       }
-    } else if (!Array.isArray(ruleTargetsRaw) && modeBShortTargets.length > 0 && (kIdx + seed) % 4 === 1) {
-      const picked = modeBShortTargets[(kIdx + seed) % modeBShortTargets.length];
+    } else if (!Array.isArray(ruleTargetsRaw) && svcShortPool.length > 0 && (kIdx + seed) % 4 === 1) {
+      const picked = svcShortPool[(kIdx + seed) % svcShortPool.length];
       customEndTravelIdx = picked.travelIdx;
       isShortTurn = true;
       isSpecial = true;
@@ -2962,8 +3737,8 @@ function generateDirectionDepartures({
         specialTag = '区間';
         specialKind = 'short';
       }
-    } else if (!Array.isArray(ruleTargetsRaw) && throughOpts.length > 0 && (kIdx + seed) % 5 === 2) {
-      const picked = throughOpts[(kIdx + seed) % throughOpts.length];
+    } else if (!Array.isArray(ruleTargetsRaw) && svcThroughPool.length > 0 && (kIdx + seed) % 5 === 2) {
+      const picked = svcThroughPool[(kIdx + seed) % svcThroughPool.length];
       throughDest = picked.name;
       isSpecial = true;
       if (!specialTag) {
@@ -3184,13 +3959,33 @@ export function discoverTransferHubLines({
     effShkCodes = [];
   }
 
+  const isOsakaKansaiArea = Number.isFinite(lat) && Number.isFinite(lng) && lat < 34.85 && lng < 136.0;
+  const rewriteHubLineName = (nm) =>
+    isOsakaKansaiArea && (nm === '関西本線' || nm === '関西線') ? '大和路線' : nm;
+
   const hubLines = new Set();
   const hubOps = new Set(baseOperators.filter(Boolean));
   const baseLineSet = new Set(
-    baseLineNames.filter((n) => !isGarbageTransferName(n) && !isBypassExcludedLine(stationName, n))
+    baseLineNames
+      .map(rewriteHubLineName)
+      .filter((n) => !isGarbageTransferName(n) && !isBypassExcludedLine(stationName, n))
   );
 
   baseLineSet.forEach((n) => hubLines.add(n));
+
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    SHARED_TRUNK_STATION_LINES.forEach((entry) => {
+      if (cleanReqSt && normStationCmp(entry.name) !== cleanReqSt) return;
+      if (haversineKm([lat, lng], [entry.lat, entry.lng]) <= entry.maxKm) {
+        entry.lines.forEach((ln) => {
+          if (!isBypassExcludedLine(stationName, ln)) {
+            hubLines.add(ln);
+            baseLineSet.add(ln);
+          }
+        });
+      }
+    });
+  }
 
   if (allStationsData?.s?.length && Number.isFinite(lat) && Number.isFinite(lng)) {
     const { o: opsArr = [], l: linesArr = [], s: stArr = [] } = allStationsData;
@@ -3205,6 +4000,7 @@ export function discoverTransferHubLines({
       if (dKm > (sameStation ? 0.25 : 0.12)) continue;
       const rowLines = (row[3] || [])
         .map((li) => linesArr[li])
+        .map((ln) => (row[1] < 34.85 && row[2] < 136.0 && (ln === '関西本線' || ln === '関西線') ? '大和路線' : ln))
         .filter((ln) => ln && !isGarbageTransferName(ln) && !isBypassExcludedLine(stationName, ln));
       const sharesLine = rowLines.some((ln) => baseLineSet.has(ln));
       if (cleanReqSt && !sameStation && !sharesLine && dKm > 0.12) continue;
@@ -3233,6 +4029,7 @@ export function discoverTransferHubLines({
       if (isBypassExcludedLine(stationName, ln.n) || (ln.rawName && isBypassExcludedLine(stationName, ln.rawName))) {
         continue;
       }
+      if (isOsakaKansaiArea && (ln.n === '関西本線' || ln.n === '関西線')) continue;
       const bb = ln.bb;
       if (bb && (lat < bb[0] - 0.006 || lat > bb[2] + 0.006 || lng < bb[1] - 0.006 || lng > bb[3] + 0.006)) {
         continue;
@@ -3269,16 +4066,18 @@ export function discoverTransferHubLines({
   }
 
   // Ensure explicit hubLines are preserved even if OSM geometry was distant
+  const osmLinesList = allRailwaysData?.lines || [];
   hubLines.forEach((nm) => {
     const resolvedName = rawToNorm.get(nm) || nm;
     if (resolvedName.includes('新幹線') || isGarbageTransferName(resolvedName) || isBypassExcludedLine(stationName, resolvedName)) {
       return;
     }
     if (!candidates.has(resolvedName)) {
+      const osmHit = osmLinesList.find((x) => x.n === resolvedName);
       candidates.set(resolvedName, {
         name: resolvedName,
-        op: '',
-        cat: 'jr',
+        op: osmHit?.o || '',
+        cat: osmHit?.c || 'jr',
         distM: baseLineSet.has(nm) || baseLineSet.has(resolvedName) ? 0 : 120,
         isBase: baseLineSet.has(nm) || baseLineSet.has(resolvedName),
       });
@@ -3317,7 +4116,7 @@ export function discoverTransferHubLines({
   return {
     shinkansenCodes: effShkCodes,
     shinkansenStationId,
-    osmLineNames: sorted.slice(0, 10).map((c) => c.name),
+    osmLineNames: sorted.slice(0, 12).map((c) => c.name),
     osmOperators: [...hubOps],
   };
 }
@@ -3792,102 +4591,133 @@ export function buildStationTimetable({
         });
       });
     } else {
-      if (curIdx < rawStops.length - 1) {
-        const downSvcs = filterCuratedServices(rule.services, rawStops, curIdx, 'down');
-        if (downSvcs.length) {
-          let maxReachIdx = curIdx + 1;
-          if (downSvcs.some((sv) => sv.stopIds === 'ALL' || !Array.isArray(sv.stopIds))) {
-            maxReachIdx = rawStops.length - 1;
-          } else {
-            const idSet = new Set(downSvcs.flatMap((sv) => sv.stopIds));
-            for (let i = rawStops.length - 1; i > curIdx; i--) {
-              if (idSet.has(rawStops[i].id)) {
-                maxReachIdx = i;
-                break;
-              }
+      const downSvcs = curIdx < rawStops.length - 1 ? filterCuratedServices(rule.services, rawStops, curIdx, 'down') : [];
+      const upSvcs = curIdx > 0 ? filterCuratedServices(rule.services, rawStops, curIdx, 'up') : [];
+      const activeMap = new Map();
+      [...downSvcs, ...upSvcs].forEach((sv) => {
+        if (sv?.name && !activeMap.has(sv.name)) activeMap.set(sv.name, sv);
+      });
+      const activeSvcs = [...activeMap.values()];
+      if (!activeSvcs.length) return;
+
+      const resolvedLineName =
+        typeof rule.resolveDisplayName === 'function'
+          ? rule.resolveDisplayName(activeSvcs, rawStops[curIdx])
+          : dispLineName;
+      const resolvedProfile = { ...profile, services: activeSvcs };
+      const resolvedAlerts =
+        resolvedLineName !== dispLineName
+          ? [...new Set([...alerts, ...matchRailAlertsForLine(resolvedLineName, railAlerts)])]
+          : alerts;
+
+      if (curIdx < rawStops.length - 1 && downSvcs.length) {
+        let maxReachIdx = curIdx + 1;
+        if (downSvcs.some((sv) => sv.stopIds === 'ALL' || !Array.isArray(sv.stopIds))) {
+          maxReachIdx = rawStops.length - 1;
+        } else {
+          const idSet = new Set(downSvcs.flatMap((sv) => sv.stopIds));
+          for (let i = rawStops.length - 1; i > curIdx; i--) {
+            if (idSet.has(rawStops[i].id)) {
+              maxReachIdx = i;
+              break;
             }
           }
-          const destSt = rawStops[maxReachIdx] || rawStops[rawStops.length - 1];
-          const dest = String(destSt.name || '').replace(/[（(][^（）()]*[）)]/g, '').trim();
-          const labelZh = `往 ${dest} 方面`;
-          directions.push({
-            dirId: 'dirA',
-            destination: dest,
-            labelZh,
-            labelEn: `For ${destSt.nameEn || dest}`,
-            platform: String(p1),
-            departures: generateDirectionDepartures({
-              seedKey: `${cleanSt}_${uCode}_down`,
-              totalMin: jst.totalMin,
-              isWeekend,
-              profile: { ...profile, services: downSvcs },
-              servicesOverride: downSvcs,
-              orderedStations: rawStops,
-              currentIdx: curIdx,
-              lineName: dispLineName,
-              category: profile.categoryKey,
-              lineColor,
-              lineTextColor,
-              direction: 'down',
-              directionLabelZh: labelZh,
-              directionLabelEn: `For ${destSt.nameEn || dest}`,
-              isCircle: false,
-              destination: dest,
-              platformNum: p1,
-              alertStatus,
-              limit: limitPerDir,
-            }),
-          });
         }
+        const destSt = rawStops[maxReachIdx] || rawStops[rawStops.length - 1];
+        const dest = String(destSt.name || '').replace(/[（(][^（）()]*[）)]/g, '').trim();
+        const labelZh = `往 ${dest} 方面`;
+        directions.push({
+          dirId: 'dirA',
+          destination: dest,
+          labelZh,
+          labelEn: `For ${destSt.nameEn || dest}`,
+          platform: String(p1),
+          departures: generateDirectionDepartures({
+            seedKey: `${cleanSt}_${uCode}_down`,
+            totalMin: jst.totalMin,
+            isWeekend,
+            profile: { ...resolvedProfile, services: downSvcs },
+            servicesOverride: downSvcs,
+            orderedStations: rawStops,
+            currentIdx: curIdx,
+            lineName: resolvedLineName,
+            category: profile.categoryKey,
+            lineColor,
+            lineTextColor,
+            direction: 'down',
+            directionLabelZh: labelZh,
+            directionLabelEn: `For ${destSt.nameEn || dest}`,
+            isCircle: false,
+            destination: dest,
+            platformNum: p1,
+            alertStatus,
+            limit: limitPerDir,
+          }),
+        });
       }
-      if (curIdx > 0) {
-        const upSvcs = filterCuratedServices(rule.services, rawStops, curIdx, 'up');
-        if (upSvcs.length) {
-          let minReachIdx = curIdx - 1;
-          if (upSvcs.some((sv) => sv.stopIds === 'ALL' || !Array.isArray(sv.stopIds))) {
-            minReachIdx = 0;
-          } else {
-            const idSet = new Set(upSvcs.flatMap((sv) => sv.stopIds));
-            for (let i = 0; i < curIdx; i++) {
-              if (idSet.has(rawStops[i].id)) {
-                minReachIdx = i;
-                break;
-              }
+      if (curIdx > 0 && upSvcs.length) {
+        let minReachIdx = curIdx - 1;
+        if (upSvcs.some((sv) => sv.stopIds === 'ALL' || !Array.isArray(sv.stopIds))) {
+          minReachIdx = 0;
+        } else {
+          const idSet = new Set(upSvcs.flatMap((sv) => sv.stopIds));
+          for (let i = 0; i < curIdx; i++) {
+            if (idSet.has(rawStops[i].id)) {
+              minReachIdx = i;
+              break;
             }
           }
-          const destSt = rawStops[minReachIdx] || rawStops[0];
-          const dest = String(destSt.name || '').replace(/[（(][^（）()]*[）)]/g, '').trim();
-          const labelZh = `往 ${dest} 方面`;
-          directions.push({
-            dirId: 'dirB',
-            destination: dest,
-            labelZh,
-            labelEn: `For ${destSt.nameEn || dest}`,
-            platform: String(p2),
-            departures: generateDirectionDepartures({
-              seedKey: `${cleanSt}_${uCode}_up`,
-              totalMin: jst.totalMin,
-              isWeekend,
-              profile: { ...profile, services: upSvcs },
-              servicesOverride: upSvcs,
-              orderedStations: rawStops,
-              currentIdx: curIdx,
-              lineName: dispLineName,
-              category: profile.categoryKey,
-              lineColor,
-              lineTextColor,
-              direction: 'up',
-              directionLabelZh: labelZh,
-              directionLabelEn: `For ${destSt.nameEn || dest}`,
-              isCircle: false,
-              destination: dest,
-              platformNum: p2,
-              alertStatus,
-              limit: limitPerDir,
-            }),
-          });
         }
+        const destSt = rawStops[minReachIdx] || rawStops[0];
+        const dest = String(destSt.name || '').replace(/[（(][^（）()]*[）)]/g, '').trim();
+        const labelZh = `往 ${dest} 方面`;
+        directions.push({
+          dirId: 'dirB',
+          destination: dest,
+          labelZh,
+          labelEn: `For ${destSt.nameEn || dest}`,
+          platform: String(p2),
+          departures: generateDirectionDepartures({
+            seedKey: `${cleanSt}_${uCode}_up`,
+            totalMin: jst.totalMin,
+            isWeekend,
+            profile: { ...resolvedProfile, services: upSvcs },
+            servicesOverride: upSvcs,
+            orderedStations: rawStops,
+            currentIdx: curIdx,
+            lineName: resolvedLineName,
+            category: profile.categoryKey,
+            lineColor,
+            lineTextColor,
+            direction: 'up',
+            directionLabelZh: labelZh,
+            directionLabelEn: `For ${destSt.nameEn || dest}`,
+            isCircle: false,
+            destination: dest,
+            platformNum: p2,
+            alertStatus,
+            limit: limitPerDir,
+          }),
+        });
       }
+
+      if (!directions.length) return;
+      linesOut.push({
+        lineName: resolvedLineName,
+        urbanCode: uCode,
+        color: lineColor,
+        textColor: lineTextColor,
+        category: profile.categoryKey,
+        operator: profile.operator,
+        profile: resolvedProfile,
+        terminiZh: `${rawStops[0].name} ↔ ${rawStops[rawStops.length - 1].name}`,
+        orderedStations: rawStops,
+        currentIdx: curIdx,
+        alerts: resolvedAlerts,
+        alertStatus,
+        directions,
+      });
+      return;
     }
 
     if (!directions.length) return;
@@ -4026,14 +4856,17 @@ export function buildStationTimetable({
   // Mode B: OSM / General railway & transfer lines
   const osmLines = allRailwaysData?.lines || [];
   const seenNames = new Set(linesOut.map((l) => l.lineName));
+  const isOsakaArea = Number.isFinite(lat) && Number.isFinite(lng) && lat < 34.85 && lng < 136.0;
 
   effLineNames.forEach((ln) => {
+    const lookupLn = isOsakaArea && (ln === '関西本線' || ln === '関西線') ? '大和路線' : ln;
     if (
-      !ln ||
-      ln.includes('新幹線') ||
-      isGarbageTransferName(ln) ||
-      isBypassExcludedLine(cleanSt, ln) ||
-      suppressedOsmNames.has(ln) ||
+      !lookupLn ||
+      lookupLn.includes('新幹線') ||
+      isGarbageTransferName(lookupLn) ||
+      isBypassExcludedLine(cleanSt, lookupLn) ||
+      suppressedOsmNames.has(lookupLn) ||
+      promotedInputNames.has(lookupLn) ||
       promotedInputNames.has(ln)
     ) {
       return;
@@ -4043,7 +4876,7 @@ export function buildStationTimetable({
       if (Number.isFinite(lat) && Number.isFinite(lng)) {
         const bbHit = osmLines.find(
           (x) =>
-            x[field] === ln &&
+            x[field] === lookupLn &&
             x.bb &&
             lat >= x.bb[0] - 0.05 &&
             lat <= x.bb[2] + 0.05 &&
@@ -4053,8 +4886,8 @@ export function buildStationTimetable({
         if (bbHit) return bbHit;
       }
       return (
-        osmLines.find((x) => x[field] === ln && (!effOperators.length || effOperators.includes(x.o))) ||
-        osmLines.find((x) => x[field] === ln) ||
+        osmLines.find((x) => x[field] === lookupLn && (!effOperators.length || effOperators.includes(x.o))) ||
+        osmLines.find((x) => x[field] === lookupLn) ||
         null
       );
     };
@@ -4062,20 +4895,21 @@ export function buildStationTimetable({
     const matchedLineObj =
       findOsmMatch('n') ||
       findOsmMatch('rawName') ||
-      { n: ln, o: effOperators[0] || '鐵道事業者', c: 'jr', st: 0, km: 0 };
+      { n: lookupLn, o: effOperators[0] || '鐵道事業者', c: 'jr', st: 0, km: 0 };
 
-    const dispLineName = matchedLineObj.n || ln;
+    const dispLineName = matchedLineObj.n || lookupLn;
     if (
       !dispLineName ||
       dispLineName.includes('新幹線') ||
       isBypassExcludedLine(cleanSt, dispLineName) ||
       suppressedOsmNames.has(dispLineName) ||
       seenNames.has(dispLineName) ||
-      seenNames.has(ln)
+      seenNames.has(lookupLn)
     ) {
       return;
     }
     seenNames.add(dispLineName);
+    seenNames.add(lookupLn);
     seenNames.add(ln);
 
     const profile = getRailLineProfile(matchedLineObj, 'all_railways');
@@ -4086,34 +4920,40 @@ export function buildStationTimetable({
 
     let ordered = allStationsData ? getOrderedStationsForLine(matchedLineObj, allStationsData) : [];
     const cleanNorm = normStationCmp(cleanSt);
-    if (dispLineName === '成田線' && (cleanSt === '成田空港' || cleanSt === '空港第2ビル')) {
-      const nrtCorridor = ['千葉', '東千葉', '都賀', '四街道', '物井', '佐倉', '酒々井', '成田', '空港第2ビル', '成田空港'];
-      const byNorm = new Map();
-      ordered.forEach((s) => {
-        const nm = normStationCmp(s.name);
-        if (!byNorm.has(nm)) byNorm.set(nm, s);
-      });
-      if (allStationsData?.s?.length && !byNorm.has('千葉')) {
-        const chbIdx = allStationsData.s.findIndex(
-          (r) => normStationCmp(r[0]) === '千葉' && Math.abs(r[1] - 35.613) < 0.05
-        );
-        if (chbIdx >= 0) {
-          const row = allStationsData.s[chbIdx];
-          byNorm.set('千葉', {
-            idx: -1,
-            id: `allst_${chbIdx}`,
-            name: row[0],
-            nameEn: row[6] || '',
-            lat: row[1],
-            lng: row[2],
-            lines: ['成田線'],
-            ops: ['東日本旅客鉄道'],
-            cat: 'jr',
-          });
-        }
+    let nrtBranchOverride = null;
+    if (dispLineName === '成田線' && allStationsData?.s?.length) {
+      const NRT_ABIKO_ONLY = new Set(['我孫子', '東我孫子', '湖北', '新木', '布佐', '木下', '小林', '安食', '下総松崎'].map(normStationCmp));
+      const NRT_CHOSHI_ONLY = new Set(['久住', '滑河', '下総神崎', '大戸', '佐原', '香取', '水郷', '小見川', '笹川', '下総橘', '下総豊里', '椎柴', '松岸', '銚子'].map(normStationCmp));
+      let nrtSpec;
+      if (NRT_ABIKO_ONLY.has(cleanNorm)) {
+        nrtSpec = {
+          op: '東日本',
+          bb: [35.75, 139.98, 35.90, 140.35],
+          names: ['我孫子', '東我孫子', '湖北', '新木', '布佐', '木下', '小林', '安食', '下総松崎', '成田'],
+        };
+        nrtBranchOverride = {
+          services: [{ name: '普通 Local', short: '普通', color: lineColor || '#16a34a', tier: 'local' }],
+          throughTermini: [{ name: '上野・品川 (常磐線直通)', dir: 'up', tag: '直通' }],
+        };
+      } else if (NRT_CHOSHI_ONLY.has(cleanNorm)) {
+        nrtSpec = {
+          op: '東日本',
+          bb: [35.70, 140.28, 35.93, 140.88],
+          names: ['成田', '久住', '滑河', '下総神崎', '大戸', '佐原', '香取', '水郷', '小見川', '笹川', '下総橘', '下総豊里', '椎柴', '松岸', '銚子'],
+        };
+        nrtBranchOverride = {
+          services: [{ name: '普通 Local', short: '普通', color: lineColor || '#16a34a', tier: 'local' }],
+          throughTermini: [],
+        };
+      } else {
+        nrtSpec = {
+          op: '東日本',
+          bb: [35.59, 140.08, 35.81, 140.42],
+          names: ['千葉', '東千葉', '都賀', '四街道', '物井', '佐倉', '酒々井', '成田', '空港第2ビル', '成田空港'],
+        };
       }
-      const filteredNrt = nrtCorridor.map((nm) => byNorm.get(nm)).filter(Boolean);
-      if (filteredNrt.length >= 4) ordered = filteredNrt;
+      const branchOrdered = resolveCanonicalStations('成田線', nrtSpec, allStationsData);
+      if (branchOrdered.length >= 4) ordered = branchOrdered;
     }
     if (ordered.length >= 2 && !/海峡線|石勝線|石北本線/.test(dispLineName)) {
       const components = [];
@@ -4185,10 +5025,11 @@ export function buildStationTimetable({
         idxInOrdered = bestSnapIdx;
       } else if (minAnyKm > 0.45 && !origBaseSet.has(ln) && !origBaseSet.has(dispLineName)) {
         seenNames.delete(dispLineName);
+        seenNames.delete(lookupLn);
         seenNames.delete(ln);
         return;
       } else {
-        const isLoop = /山手線|環状/.test(ln);
+        const isLoop = /山手線|環状/.test(lookupLn);
         let bestPos = ordered.length;
         let bestScore = Infinity;
         if (!isLoop) {
@@ -4230,9 +5071,40 @@ export function buildStationTimetable({
       }
     }
 
+    const curStNameNorm = normStationCmp(ordered[idxInOrdered]?.name || cleanSt);
+    const baseBranchProfile = nrtBranchOverride ? { ...profile, ...nrtBranchOverride } : { ...profile };
+    const filteredThrough = (baseBranchProfile.throughTermini || []).filter((t) => {
+      if (!Array.isArray(t?.stopNames) || !t.stopNames.length) return true;
+      return normStopNameSet(t.stopNames).has(curStNameNorm);
+    });
+    const effProfile = { ...baseBranchProfile, throughTermini: filteredThrough };
+
+    const filterModeBServices = (rawSvcs, directionKey, isCircleLine) => {
+      const list = Array.isArray(rawSvcs) ? rawSvcs : [];
+      const isRev = directionKey === 'dirB' || directionKey === 'up';
+      const filtered = list.filter((sv) => {
+        if (!Array.isArray(sv?.stopNames) || !sv.stopNames.length) return true;
+        const allowed = normStopNameSet(sv.stopNames);
+        if (!allowed.has(curStNameNorm)) return false;
+        if (isCircleLine || idxInOrdered < 0) return true;
+        if (isRev) {
+          for (let i = 0; i < idxInOrdered; i++) {
+            if (allowed.has(normStationCmp(ordered[i]?.name))) return true;
+          }
+          return false;
+        }
+        for (let i = idxInOrdered + 1; i < ordered.length; i++) {
+          if (allowed.has(normStationCmp(ordered[i]?.name))) return true;
+        }
+        return false;
+      });
+      if (filtered.length > 0) return filtered;
+      return [{ name: '普通 Local', short: '普通', color: lineColor || '#0b5cab', tier: 'local' }];
+    };
+
     const labels = buildLineDirectionLabels({
       lineName: dispLineName,
-      routeZh: profile.routeZh,
+      routeZh: effProfile.routeZh,
       orderedStations: ordered,
     });
     const alerts = matchRailAlertsForLine(dispLineName, railAlerts);
@@ -4252,6 +5124,17 @@ export function buildStationTimetable({
     const isAtStart = !isCircle && idxInOrdered === 0;
     const isAtEnd = !isCircle && ordered.length >= 2 && idxInOrdered === ordered.length - 1;
 
+    const dirASvcs = !isAtEnd ? filterModeBServices(effProfile.services, 'dirA', isCircle) : [];
+    const dirBSvcs = !isAtStart ? filterModeBServices(effProfile.services, 'dirB', isCircle) : [];
+    const activeSvcsMap = new Map();
+    [...dirASvcs, ...dirBSvcs].forEach((sv) => {
+      if (sv?.name && !activeSvcsMap.has(sv.name)) activeSvcsMap.set(sv.name, sv);
+    });
+    const resolvedModeBProfile = {
+      ...effProfile,
+      services: activeSvcsMap.size > 0 ? [...activeSvcsMap.values()] : effProfile.services,
+    };
+
     const directions = [];
     if (!isAtEnd) {
       const labelZh = isCircle ? labels.dirA : labels.dirA.endsWith('方面') ? `往 ${labels.dirA}` : `往 ${labels.dirA} 方面`;
@@ -4266,7 +5149,8 @@ export function buildStationTimetable({
           seedKey: `${cleanSt}_${dispLineName}_A`,
           totalMin: jst.totalMin,
           isWeekend,
-          profile,
+          profile: { ...resolvedModeBProfile, services: dirASvcs },
+          servicesOverride: dirASvcs,
           orderedStations: ordered,
           currentIdx: idxInOrdered,
           lineName: dispLineName,
@@ -4297,7 +5181,8 @@ export function buildStationTimetable({
           seedKey: `${cleanSt}_${dispLineName}_B`,
           totalMin: jst.totalMin,
           isWeekend,
-          profile,
+          profile: { ...resolvedModeBProfile, services: dirBSvcs },
+          servicesOverride: dirBSvcs,
           orderedStations: ordered,
           currentIdx: idxInOrdered,
           lineName: dispLineName,
@@ -4323,7 +5208,7 @@ export function buildStationTimetable({
       textColor: lineTextColor,
       category: lineCategory,
       operator: lineOp,
-      profile,
+      profile: resolvedModeBProfile,
       terminiZh: labels.terminiZh,
       orderedStations: ordered,
       currentIdx: idxInOrdered,

@@ -1,9 +1,36 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.6.2';
+export const APP_VERSION = 'v2.6.3';
 export const APP_RELEASE_DATE = '2026-12-09';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.6.3',
+    date: '2026-12-09',
+    titleZh: 'JP InfoMap Pro v2.6.3 — 關西空港／成田空港各站精準停靠過濾、通過站去誤與支線時刻修正',
+    titleJa: 'JP InfoMap Pro v2.6.3 — 関西空港・成田空港の通過駅誤表示修正、支線別時刻・種別フィルタ刷新',
+    titleEn: 'JP InfoMap Pro v2.6.3 — Station-Level Express Stop Filtering & Bypass Fixes Across Kansai & Narita Corridors',
+    items: [
+      {
+        type: 'fix',
+        zh: '【關西・成田空港通過站與誤植特快徹底修正】補全「過站不停」站級過濾：Skyliner 不再出現於成田湯川・印旛日本医大・千葉ニュータウン中央・東松戸・京成高砂（動態顯示「成田スカイアクセス線 (アクセス特急)」）；Haruka 標題不再出現於臨空城及阪和線各站（補上臨空城／日根野 JR 普通接駁車及堺市・三国ケ丘・鳳・東岸和田・熊取関空快速）；南海機場急行補回羽衣・泉大津・春木・貝塚並標示為「南海空港線直通 (空港急行)」，同時補上泉佐野–関空区間普通車；四街道加入 N\'EX 部分停靠。',
+        ja: '【関西・成田空港の通過駅誤表示・標題修正】スカイライナー通過駅（京成高砂・東松戸・千葉ニュータウン中央・印旛日本医大・成田湯川）の路線表示を「成田スカイアクセス線 (アクセス特急)」へ動的切替。はるか通過駅のりんくうタウン等から「はるか」表記を除去し、JRシャトル普通（日根野・りんくうタウン・関西空港）や阪和線快速停車駅（堺市・三国ケ丘・鳳・東岸和田・熊取）を追加。南海空港急行に羽衣・泉大津・春木・貝塚と空港線普通を追加し、四街道を N\'EX 一部停車駅に対応しました。',
+        en: 'Eliminated false express labels at bypass stations: Sky Access stations skipped by Skyliner now dynamically display "Narita Sky Access (Access Express)", Rinku Town and Hanwa stations skipped by Haruka drop "Haruka" and gain the Hineno–KIX JR shuttle + Kanku Rapid intermediate stops, and Nankai Hagoromo/Izumiotsu/Haruki/Kaizuka gain Airport Express without false Rapi:t stops.',
+      },
+      {
+        type: 'fix',
+        zh: '【一般路線逐站停靠種別與支線精分】修正中央・総武緩行線、横須賀線（西大井・新川崎・鎌倉等）、北総線、京成金町／松戸／千葉線、阪和線東羽衣支線、南海高師浜線，以及各線純普通車站不再錯誤顯示 N\'EX、しおさい、サザン、サンダーバード、はるか、ライナー與臨時快；成田線動態拆分為千葉・佐倉–成田機場、成田–松岸・銚子、我孫子–成田三支線，後兩支線嚴格僅顯示普通列車。',
+        ja: '【在来線の駅別停車種別・支線分岐の精密化】中央・総武緩行線、横須賀線（西大井・新川崎・鎌倉など）、北総線、京成各支線、羽衣線、高師浜線および各駅停車のみの駅で特急・快速・臨時快速の誤表示を解消。成田線を千葉〜成田空港、成田〜銚子、我孫子〜成田の3系統へ動的に分離し、ローカル支線は普通列車のみを表示します。',
+        en: 'Applied station-by-station stopping whitelists across Sobu Main, Chuo-Sobu Local, Yokosuka, Keisei Main/Oshiage/branches, Hokuso, Hanwa, Tokaido (JR West Kyoto-Kobe), Osaka Loop, Yamatoji, Nankai Main, and Koya lines; split Narita Line cleanly into Airport, Choshi, and Abiko branches.',
+      },
+      {
+        type: 'fix',
+        zh: '【共用路廊車站歸屬修復】修正天王寺・新今宮・JR難波不再誤配 JR東海「関西本線 → 名古屋」而改顯 JR西日本「大和路線」，並為なんば・新今宮・天下茶屋・岸里玉出・和歌山市補回完整「南海本線（なんば ↔ 和歌山市）」，為東京・錦糸町～稲毛補回「総武本線（総武快速線）」歸屬與全線秩序。',
+        ja: '【共用区間の路線帰属修正】天王寺・新今宮・JR難波での JR東海「関西本線」誤一致を修正し JR西日本「大和路線」として表示。なんば・新今宮・天下茶屋・岸里玉出・和歌山市に「南海本線（なんば ↔ 和歌山市）」、東京・錦糸町〜稲毛に「総武本線」の帰属と駅順を補完しました。',
+        en: 'Fixed shared-corridor station matching so Tennoji/Shin-Imamiya/JR-Namba resolve to JR West Yamatoji Line instead of JR Central Kansai Line, restored Nankai Main Line (Namba–Wakayamashi) trunk links, and added Sobu Rapid trunk links for Kinshicho–Inage and Tokyo.',
+      },
+    ],
+  },
   {
     version: 'v2.6.2',
     date: '2026-12-09',
