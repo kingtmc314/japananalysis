@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, Map, MapPin, Plane, TrainFront, X } from 'lucide-react';
 import { PREF_BY_ID } from '../data/jpData';
 import { ALL_JP_AIRPORTS } from '../data/jpPoisData';
-import { SHINKANSEN_STATIONS, SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
+import { SHINKANSEN_STATIONS, SHINKANSEN_STATION_LIST, URBAN_RAIL_LINES } from '../data/shinkansenData';
 import {
   buildLineDirectionLabels,
   buildStationTimetable,
@@ -16,6 +16,8 @@ import {
 } from '../utils/jpRailTimetable';
 import {
   LIMITED_EXPRESS_STOPS,
+  URBAN_RAIL_BRANCHES,
+  URBAN_RAIL_META,
   URBAN_RAIL_STOPS,
   computeVehicleTelemetry,
 } from '../utils/jpLiveTransit';
@@ -100,6 +102,7 @@ export default function PoiDetailDrawer({
   onFocusRailLine,
   onSelectRailStation,
   onSelectShinkansenStation,
+  onSelectUrbanLine,
   onHighlightTrainRoute,
   onHighlightLiveVehicle,
   onStartJourneyToPoi,
@@ -195,8 +198,15 @@ export default function PoiDetailDrawer({
           isShk: true,
         }));
     } else if (poi.category === 'urban_rail' && URBAN_RAIL_STOPS[poi.code]?.length >= 2) {
-      // Curated service stops (express stopping pattern), not every OSM station on the shared track
-      orderedStations = URBAN_RAIL_STOPS[poi.code].map((st, idx) => ({ ...st, idx }));
+      let chosenStops = URBAN_RAIL_STOPS[poi.code];
+      if (poi.code === 'NARITA_EXP' && URBAN_RAIL_BRANCHES.NARITA_EXP_SHINJUKU?.length >= 2 && Number.isFinite(poi.lat) && Number.isFinite(poi.lng)) {
+        const yokNear = findNearestStationOnLine(chosenStops, poi.lat, poi.lng);
+        const shjNear = findNearestStationOnLine(URBAN_RAIL_BRANCHES.NARITA_EXP_SHINJUKU, poi.lat, poi.lng);
+        if (shjNear?.distKm != null && (yokNear?.distKm == null || shjNear.distKm < yokNear.distKm)) {
+          chosenStops = URBAN_RAIL_BRANCHES.NARITA_EXP_SHINJUKU;
+        }
+      }
+      orderedStations = chosenStops.map((st, idx) => ({ ...st, idx }));
     } else if (allStationsData && matchedOsmLine) {
       orderedStations = getOrderedStationsForLine(matchedOsmLine, allStationsData);
     }
@@ -227,6 +237,8 @@ export default function PoiDetailDrawer({
       orderedStations[Math.floor(orderedStations.length / 2)] ||
       orderedStations[0] ||
       null;
+    const isCuratedUrban = poi.category === 'urban_rail' && Boolean(poi.code);
+    const isCuratedLex = poi.category === 'limited_express' && Boolean(poi.id);
     const repTt =
       poi.category === 'shinkansen_line'
         ? buildStationTimetable({
@@ -243,7 +255,9 @@ export default function PoiDetailDrawer({
             stationName: repStation?.name || dirLabels.dirB || lineName,
             lat: repStation?.lat ?? poi.lat,
             lng: repStation?.lng ?? poi.lng,
-            lineNames: [matchedOsmLine?.n || lineName],
+            curatedUrbanCodes: isCuratedUrban ? [poi.code] : [],
+            curatedLexIds: isCuratedLex ? [poi.id] : [],
+            lineNames: isCuratedUrban || isCuratedLex ? [] : [matchedOsmLine?.n || lineName],
             operators: [matchedOsmLine?.o || profile.operator],
             allRailwaysData,
             allStationsData,
@@ -685,21 +699,58 @@ export default function PoiDetailDrawer({
           </div>
         )}
 
-        {poi.category === 'airports' && (
-          <div className="stat-card" style={{ marginBottom: 10 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-              {poi.iata} / {poi.icao} · {poi.runways} {tr(L, '跑道', '滑走路', 'Runways')} · {poi.paxM}M {tr(L, '年旅客', '年間旅客', 'Pax/yr')}
-            </div>
-            <div style={{ fontSize: 11.5, color: '#0369a1', marginTop: 4 }}>
-              🚆 {L === 'en' ? poi.railEn : L === 'ja' ? zhToJaText(poi.railZh) : poi.railZh}
-            </div>
-            {poi.metar?.rawOb && (
-              <div className="num" style={{ fontSize: 10.5, background: '#f8fafc', padding: 6, borderRadius: 6, marginTop: 6 }}>
-                METAR: {poi.metar.rawOb}
+        {poi.category === 'airports' && (() => {
+          const linkedLines = URBAN_RAIL_LINES.filter((u) => u.iata && u.iata === poi.iata);
+          return (
+            <div className="stat-card" style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+                {poi.iata} / {poi.icao} · {poi.runways} {tr(L, '跑道', '滑走路', 'Runways')} · {poi.paxM}M {tr(L, '年旅客', '年間旅客', 'Pax/yr')}
               </div>
-            )}
-          </div>
-        )}
+              <div style={{ fontSize: 11.5, color: '#0369a1', marginTop: 4 }}>
+                🚆 {L === 'en' ? poi.railEn : L === 'ja' ? zhToJaText(poi.railZh) : poi.railZh}
+              </div>
+              {linkedLines.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                  {linkedLines.map((u) => (
+                    <button
+                      key={u.code}
+                      type="button"
+                      className="btn-soft"
+                      onClick={() => onSelectUrbanLine?.(u)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '4px 8px',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        borderColor: `${u.color}55`,
+                        color: '#0f172a',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: 99,
+                          background: u.color || '#0284c7',
+                          display: 'inline-block',
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span>{pickName(u, L)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {poi.metar?.rawOb && (
+                <div className="num" style={{ fontSize: 10.5, background: '#f8fafc', padding: 6, borderRadius: 6, marginTop: 6 }}>
+                  METAR: {poi.metar.rawOb}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {railInfo?.mode === 'line' && (() => {
           const { profile, matchedOsmLine, orderedStations, dirLabels, lineAlerts, repStation, repTt } = railInfo;
@@ -709,7 +760,7 @@ export default function PoiDetailDrawer({
             activeLine?.directions?.[0] ||
             null;
           const stCount = poi.st || orderedStations.length || poi.stationIds?.length || 0;
-          const kmLen = poi.km || poi.lengthKm || matchedOsmLine?.km || 0;
+          const kmLen = poi.km || poi.lengthKm || matchedOsmLine?.km || URBAN_RAIL_META[poi.code]?.km || 0;
           return (
             <>
               <div className="stat-card" style={{ marginBottom: 10 }}>

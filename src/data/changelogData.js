@@ -1,9 +1,36 @@
 // JP InfoMap Pro Version & Bilingual Manual Data
 
-export const APP_VERSION = 'v2.6.1';
+export const APP_VERSION = 'v2.6.2';
 export const APP_RELEASE_DATE = '2026-12-09';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.6.2',
+    date: '2026-12-09',
+    titleZh: 'JP InfoMap Pro v2.6.2 — 成田・關西空港鐵路獨立時刻表、N\'EX 新宿＋橫濱雙支線與空港直達強化',
+    titleJa: 'JP InfoMap Pro v2.6.2 — 成田・関西空港鉄道の独立時刻表、N\'EX 新宿・横浜2系統化＆空港アクセス強化',
+    titleEn: 'JP InfoMap Pro v2.6.2 — Independent Narita & Kansai Airport Timetables, Dual N\'EX Shinjuku/Yokohama Wings & Mode C Scheduling',
+    items: [
+      {
+        type: 'feat',
+        zh: '【成田特快 N\'EX 新宿＋橫濱雙支線與實時雙列車】補全 N\'EX 兩條真實運行支線與 OSM 軌道：大船・戶塚・橫濱・武藏小杉 ↔ 品川 ↔ 東京 ↔ 成田機場（含千葉/佐倉/成田停靠班次），以及新宿・澀谷 ↔ 品川 ↔ 東京 ↔ 成田機場；車站與路線時刻表於東京・品川・成田機場分列「新宿方面」與「橫濱・大船方面」，點擊地圖路線與實時列車雙向顯示。',
+        ja: '【成田エクスプレス 新宿・横浜2系統化＆リアルタイム2列車運行】大船・戸塚・横浜・武蔵小杉 ↔ 品川 ↔ 東京 ↔ 成田空港と、新宿・渋谷 ↔ 品川 ↔ 東京 ↔ 成田空港の2系統を OSM 実線路で再現し、東京・品川・成田空港の時刻表で方面別に独立表示します。',
+        en: 'Added full dual-wing N\'EX routing (Ofuna·Yokohama & Shinjuku·Shibuya converging via Shinagawa & Tokyo to Narita Airport) on real OSM track with dedicated per-branch departure boards and two live vehicles.',
+      },
+      {
+        type: 'fix',
+        zh: '【成田空港／關西空港獨立路線修復】拆分 OSM 關西空港聯絡橋複合路線標籤（JR関西空港線；南海電気鉄道空港線）與京成成田空港隧道段（京成成田空港線／京成本線），並補齊關西機場・臨空城・成田機場 T1/T2 的車站營運商歸屬；JR Haruka、南海 Rapi:t、京成 Skyliner、N\'EX 與普通在來線現各自獨立顯示（Haruka 正確跳過臨空城，成田線不再繞往松岸，千歲線修正 12 分鐘間隔）。',
+        ja: '【成田空港・関西空港の独立路線修正】関西空港連絡橋の複合タグ（JR関西空港線;南海電気鉄道空港線）および成田空港トンネル区間（京成成田空港線／京成本線）を分離し、関西空港・りんくうタウン・成田空港の各駅へ路線帰属を反映。はるか（りんくうタウン通過）・南海ラピート・スカイライナー・N\'EX・在来線が独立時刻表で正しく表示されます。',
+        en: 'Split semicolon-joined Sky Gate Bridge tags (JR Kansai Airport Line & Nankai Airport Line) and Narita terminal tunnel tags (Keisei Sky Access & Keisei Main), fixing station line enrichment and separating Haruka (skipping Rinku Town), Rapi:t, Skyliner, N\'EX, Narita Line (terminating cleanly via Chiba), and Chitose Rapid headways.',
+      },
+      {
+        type: 'feat',
+        zh: '【機場詳細抽屜一鍵跳轉軌道】新增 Mode C 精編空港・特快時刻表引擎，點擊全國 16 條都心／空港線與 8 條 JR 特急不再顯示空白時刻或偽方向；機場卡片內新增直達軌道快捷按鈕，一點即啟用軌道圖層並展開該線時刻表。',
+        ja: '【空港ドロワー鉄道ワンタッチ連携＆Mode C 精密時刻表】空港・都市路線16本とJR特急8本の時刻表を Mode C 精編エンジンへ刷新し、空港詳細パネルから対応アクセス路線へワンクリックで切り替え可能になりました。',
+        en: 'Upgraded all 16 curated airport/urban lines and 8 JR Limited Express routes to Mode C scheduling with accurate stopping patterns and added one-click rail access pills inside every Airport detail drawer.',
+      },
+    ],
+  },
   {
     version: 'v2.6.1',
     date: '2026-12-09',

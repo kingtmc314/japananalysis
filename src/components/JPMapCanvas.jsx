@@ -97,6 +97,7 @@ import {
 } from '../data/jpTransitModesData';
 import {
   LIMITED_EXPRESS_STOPS,
+  URBAN_RAIL_BRANCHES,
   URBAN_RAIL_META,
   URBAN_RAIL_STOPS,
   buildLiveTransitSpecs,
@@ -1540,12 +1541,30 @@ export default function JPMapCanvas({
     if (overlays.limited_express) {
       LIMEXP_OSM_LINES.forEach((ln) => visibleLineNames.add(ln));
     }
+    const urbanCuratedByName = new Map();
+    if (overlays.urban_rail) {
+      [...Object.values(URBAN_RAIL_STOPS), ...Object.values(URBAN_RAIL_BRANCHES)].forEach((list) => {
+        (list || []).forEach((st) => {
+          const cleanNm = String(st.name || '').replace(/[（(][^（）()]*[）)]/g, '').replace(/^モノレール/, '').trim();
+          if (!cleanNm) return;
+          if (!urbanCuratedByName.has(cleanNm)) urbanCuratedByName.set(cleanNm, []);
+          urbanCuratedByName.get(cleanNm).push([st.lat, st.lng]);
+        });
+      });
+    }
+    const isCuratedUrbanStopRow = (row) => {
+      if (!overlays.urban_rail || urbanCuratedByName.size === 0) return false;
+      const cleanNm = String(row[0] || '').replace(/[（(][^（）()]*[）)]/g, '').replace(/^モノレール/, '').replace(/駅$/, '').trim();
+      const coords = urbanCuratedByName.get(cleanNm);
+      if (!coords) return false;
+      return coords.some(([slat, slng]) => haversineKm([row[1], row[2]], [slat, slng]) <= 0.65);
+    };
     const focusedLineName = activeTrailOverlay?.lineObj?.n || activeTrailOverlay?.lineName || null;
     const focusedRawName = activeTrailOverlay?.lineObj?.rawName || null;
     if (focusedLineName) visibleLineNames.add(focusedLineName);
     if (focusedRawName) visibleLineNames.add(focusedRawName);
 
-    if (visibleLineNames.size === 0 || !allStationsData?.s) {
+    if ((visibleLineNames.size === 0 && urbanCuratedByName.size === 0) || !allStationsData?.s) {
       return undefined;
     }
 
@@ -1570,7 +1589,7 @@ export default function JPMapCanvas({
       focusedLineIdx = linesArr.indexOf(focusedRawName);
     }
 
-    if (visibleLineIdxSet.size === 0) {
+    if (visibleLineIdxSet.size === 0 && urbanCuratedByName.size === 0) {
       return undefined;
     }
 
@@ -1594,17 +1613,18 @@ export default function JPMapCanvas({
         const lineIdxArr = row[3];
         const isFocusedSt = focusedLineIdx >= 0 && lineIdxArr.includes(focusedLineIdx);
         const visibleMatchCount = lineIdxArr.reduce((acc, li) => (visibleLineIdxSet.has(li) ? acc + 1 : acc), 0);
-        if (visibleMatchCount === 0) continue;
+        const isUrbanStop = isCuratedUrbanStopRow(row);
+        if (visibleMatchCount === 0 && !isUrbanStop) continue;
         const stCat = catsArr[row[5]] || 'private';
         if (onlySpecialActive && allowedSpecialCats.size > 0 && !allowedSpecialCats.has(stCat)) {
           continue;
         }
         if (isSpecialDense && z < 8 && idx % 2 === 1) continue;
-        if (!isFocusedSt && visibleMatchCount < minLines && !(anySpecialOverlayOn && z >= 9 && SPECIAL_CATS.has(stCat))) {
+        if (!isFocusedSt && !isUrbanStop && visibleMatchCount < minLines && !(anySpecialOverlayOn && z >= 9 && SPECIAL_CATS.has(stCat))) {
           continue;
         }
         if (!bounds.contains([lat, lng])) continue;
-        cands.push([idx, row, isFocusedSt, visibleMatchCount]);
+        cands.push([idx, row, isFocusedSt, visibleMatchCount + (isUrbanStop ? 2 : 0)]);
       }
       cands.sort((a, b) => Number(b[2]) - Number(a[2]) || b[3] - a[3]);
       const chosen = cands.slice(0, cap);
@@ -1639,7 +1659,7 @@ export default function JPMapCanvas({
           en: nameEn ? `${nameEn} Station` : `${sname} Station`,
           lat,
           lng,
-          lines: visibleLineNamesForSt,
+          lines: visibleLineNamesForSt.length ? visibleLineNamesForSt : allLineNamesForSt,
           allLines: allLineNamesForSt,
           ops: opNames,
           category: 'all_rail_stations',
@@ -1729,9 +1749,13 @@ export default function JPMapCanvas({
     const urbanItems =
       grpU && overlays.urban_rail
         ? URBAN_RAIL_LINES.map((line, idx) => {
-            const cont = railGeo?.urban?.[line.code]?.continuous;
+            const urbG = railGeo?.urban?.[line.code];
             const rawSegs =
-              cont?.length >= 2 ? [cont] : railGeo?.urban?.[line.code]?.segments || [line.coords];
+              urbG?.segments?.length > 1
+                ? urbG.segments
+                : urbG?.continuous?.length >= 2
+                ? [urbG.continuous]
+                : urbG?.segments || [line.coords];
             const segs = rawSegs.filter((s) => Array.isArray(s) && s.length >= 2);
             return segs.length ? { id: `urb_${line.code}`, line, segs, priority: idx } : null;
           }).filter(Boolean)
@@ -1784,12 +1808,20 @@ export default function JPMapCanvas({
           ordSt = getOrderedStationsForLine(matchedOsm, allStationsData);
         }
         const pt = layer?.getPopup?.()?.getLatLng?.();
-        const near = findNearestStationOnLine(ordSt, pt?.lat, pt?.lng);
+        let near = findNearestStationOnLine(ordSt, pt?.lat, pt?.lng);
+        if (line.code === 'NARITA_EXP' && URBAN_RAIL_BRANCHES.NARITA_EXP_SHINJUKU?.length >= 2) {
+          const shjNear = findNearestStationOnLine(URBAN_RAIL_BRANCHES.NARITA_EXP_SHINJUKU, pt?.lat, pt?.lng);
+          if (shjNear?.distKm != null && (near?.distKm == null || shjNear.distKm < near.distKm)) {
+            ordSt = URBAN_RAIL_BRANCHES.NARITA_EXP_SHINJUKU;
+            near = shjNear;
+          }
+        }
         const timetable = buildStationTimetable({
           stationName: near?.station?.name || line.zh,
           lat: near?.station?.lat ?? pt?.lat,
           lng: near?.station?.lng ?? pt?.lng,
-          lineNames: [matchedOsm?.n || line.zh],
+          curatedUrbanCodes: [line.code],
+          lineNames: [],
           operators: [matchedOsm?.o || profile.operator],
           allRailwaysData,
           allStationsData,
@@ -1862,7 +1894,8 @@ export default function JPMapCanvas({
           stationName: near?.station?.name || ordSt[0]?.name || line.zh,
           lat: near?.station?.lat ?? pt?.lat,
           lng: near?.station?.lng ?? pt?.lng,
-          lineNames: [line.zh],
+          curatedLexIds: [line.id],
+          lineNames: [],
           operators: [profile.operator],
           railAlerts: cityLive?.railAlerts || [],
           nowDate: new Date(),

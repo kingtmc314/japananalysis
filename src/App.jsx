@@ -266,11 +266,11 @@ export default function App() {
     allRailLoadedRef.current = true;
     setLoadingAllRail(true);
     Promise.all([
-      fetch('./data/jp-all-railways.json?v=5').then((r) => {
+      fetch('./data/jp-all-railways.json?v=6').then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       }),
-      fetch('./data/jp-all-stations.json?v=5').then((r) => {
+      fetch('./data/jp-all-stations.json?v=6').then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       }),
@@ -320,7 +320,7 @@ export default function App() {
       .then((r) => r.json())
       .then((gj) => setPrefGeoJson(gj))
       .catch((err) => console.error('Failed to load 47-pref GeoJSON:', err));
-    fetch('./data/jp-rail-geo.json?v=5')
+    fetch('./data/jp-rail-geo.json?v=6')
       .then((r) => r.json())
       .then((rg) => setRailGeo(decodeRailGeo(rg)))
       .catch((err) => console.error('Failed to load JP curved rail JSON:', err));
@@ -591,6 +591,61 @@ export default function App() {
         dep?.route?.stops?.filter((s) => s.relPos !== 'before') ||
         lineInfo.orderedStations ||
         [];
+
+      if (lineInfo.urbanCode || lineInfo.lexId) {
+        const firstSt = stopsToPlot[0];
+        const lastSt = stopsToPlot[stopsToPlot.length - 1];
+        const geoEntry = lineInfo.urbanCode
+          ? railGeo?.urban?.[lineInfo.urbanCode]
+          : railGeo?.limited_express?.[lineInfo.lexId];
+        let slicedLegs = [];
+        if (lineInfo.urbanCode === 'NARITA_EXP' && geoEntry?.segments?.length >= 2) {
+          const isShjPt = (st) => st && (/新宿|渋谷/.test(st.name || '') || st.id === 'nx_shj' || st.id === 'nx_shb');
+          const isSpurEnd = (st) => isShjPt(st) || st?.name === '品川' || st?.id === 'nx_shg';
+          if (dep && firstSt && lastSt && (isShjPt(firstSt) || isShjPt(lastSt))) {
+            if (isSpurEnd(firstSt) && isSpurEnd(lastSt)) {
+              const sSpur = sliceTrackBetween(geoEntry.segments[1], [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
+              if (sSpur?.length >= 2) slicedLegs.push(sSpur);
+            } else {
+              const westEnd = isShjPt(firstSt) ? firstSt : lastSt;
+              const eastEnd = isShjPt(firstSt) ? lastSt : firstSt;
+              const sSpur = sliceTrackBetween(geoEntry.segments[1], [westEnd.lat, westEnd.lng], [35.62846, 139.73908]);
+              const sMain =
+                geoEntry.continuous?.length >= 2
+                  ? sliceTrackBetween(geoEntry.continuous, [35.62846, 139.73908], [eastEnd.lat, eastEnd.lng])
+                  : null;
+              if (sSpur?.length >= 2) slicedLegs.push(sSpur);
+              if (sMain?.length >= 2) slicedLegs.push(sMain);
+            }
+          } else if (dep && firstSt && lastSt && geoEntry.continuous?.length >= 2) {
+            const sMain = sliceTrackBetween(geoEntry.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
+            if (sMain?.length >= 2) slicedLegs.push(sMain);
+          } else {
+            slicedLegs = geoEntry.segments;
+          }
+        } else if (dep && firstSt && lastSt && geoEntry?.continuous?.length >= 2) {
+          const s0 = sliceTrackBetween(geoEntry.continuous, [firstSt.lat, firstSt.lng], [lastSt.lat, lastSt.lng]);
+          if (s0?.length >= 2) slicedLegs.push(s0);
+        }
+        if (!slicedLegs.length && geoEntry?.segments?.length) {
+          slicedLegs = geoEntry.segments;
+        }
+        if (!slicedLegs.length && stopsToPlot.length >= 2) {
+          slicedLegs = [stopsToPlot.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng)).map((s) => [s.lat, s.lng])];
+        }
+        const trainTitle = dep
+          ? `${dep.service} · ${firstSt?.name || ''}→${dep.destination}`
+          : lineInfo.lineName;
+        setActiveTrailOverlay({
+          segments: slicedLegs,
+          color: dep?.serviceColor || lineInfo.color,
+          lineName: lineInfo.lineName,
+          trainTitle,
+          stops: stopsToPlot,
+          preserveZoom: true,
+        });
+        return;
+      }
 
       if (lineInfo.code) {
         const code = lineInfo.code;
@@ -1054,6 +1109,34 @@ export default function App() {
                 handleSelectShinkansenStation(id, true);
                 const st = SHINKANSEN_STATIONS[id];
                 if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
+              }}
+              onSelectUrbanLine={(u) => {
+                if (!u) return;
+                setOverlays((p) => ({ ...p, urban_rail: true }));
+                const segs = railGeo?.urban?.[u.code]?.segments?.length
+                  ? railGeo.urban[u.code].segments
+                  : u.coords?.length >= 2
+                  ? [u.coords]
+                  : [];
+                const nearPt = u.coords?.[0];
+                handleSelectPoi(
+                  {
+                    ...u,
+                    category: 'urban_rail',
+                    lat: nearPt?.[0],
+                    lng: nearPt?.[1],
+                  },
+                  true
+                );
+                if (segs.length) {
+                  setActiveTrailOverlay({
+                    segments: segs,
+                    color: u.color || '#0284c7',
+                    lineName: u.zh,
+                    trainTitle: u.zh,
+                    preserveZoom: true,
+                  });
+                }
               }}
               onHighlightTrainRoute={handleHighlightTrainRoute}
               onHighlightLiveVehicle={(veh) => {

@@ -197,6 +197,8 @@ def normalize_op(op):
         '岡山電気軌道': '岡山電気軌道',
         '阪堺電気軌道': '阪堺電気軌道',
         '万葉線': '万葉線',
+        'Nagoya Railroad': '名古屋鉄道',
+        'モノレール浜松町': '東京モノレール',
     }
     for k, v in aliases.items():
         if op == k:
@@ -1264,7 +1266,7 @@ def load_shinkansen_station_index():
 
 
 def load_curated_stop_dict(export_name):
-    path = os.path.join(ROOT_DIR, 'src', 'utils', 'jpLiveTransit.js')
+    path = os.path.join(ROOT_DIR, 'src', 'data', 'curatedRailStops.js')
     with open(path, encoding='utf-8') as f:
         txt = f.read()
     m_block = re.search(rf"export const {export_name}\s*=\s*\{{([\s\S]*?)^\}};", txt, re.M)
@@ -1447,6 +1449,11 @@ def main():
 
                     if not sname:
                         continue
+                    raw_op_str = props.get('operator') or ''
+                    node_op_parts = [o for o in (normalize_op(p) for p in raw_op_str.split(';')) if o]
+                    for o in node_op_parts:
+                        if o not in rel_ops:
+                            rel_ops.append(o)
                     raw_stations.append({
                         'id': fid,
                         'name': sname,
@@ -1455,7 +1462,7 @@ def main():
                         'lng': lng,
                         'rtype': rtype,
                         'is_shk': is_shk_node,
-                        'op': normalize_op(props.get('operator') or ''),
+                        'op': node_op_parts[0] if node_op_parts else '',
                         'lines': rel_lines,
                         'ops': rel_ops,
                         'props': props,
@@ -1566,6 +1573,17 @@ def main():
                         'props': props,
                         'segs': segs_latlng,
                     })
+                    if ';' in raw_wname and 'JR関西空港線' in raw_wname and '南海電気鉄道空港線' in raw_wname:
+                        rail_ways.append({
+                            'id': f'{fid}_nk',
+                            'name': '南海電気鉄道空港線',
+                            'relNames': all_rel_names,
+                            'op': '南海電気鉄道',
+                            'rtype': rtype,
+                            'col': wcol,
+                            'props': props,
+                            'segs': segs_latlng,
+                        })
 
     print(f'  Unique OSM passenger/cable ways: {len(rail_ways):,}')
     print(f'  Unique OSM rail/ropeway stns  : {len(raw_stations):,} (Shinkansen stop nodes: {len(shk_stop_nodes):,})')
@@ -1612,6 +1630,13 @@ def main():
         hx = valid_hex_color(w['col'])
         if hx and hx not in ('#000000', '#ffffff'):
             line_cols[key2][hx] += 1
+
+    # Duplicate Keisei airport terminal tunnel (空港第2ビル <-> 成田空港) onto 京成成田空港線
+    sky_key = ('京成電鉄', '京成成田空港線')
+    for seg in list(by_line_segs.get(('京成電鉄', '京成本線'), [])):
+        if any(35.764 <= p[0] <= 35.780 and 140.382 <= p[1] <= 140.391 for p in seg):
+            by_line_segs[sky_key].append(seg)
+            by_line_rtype_w[sky_key]['rail'] += len(seg)
 
     def base_line_key(n):
         rest = n[2:].strip() if (n.startswith('JR') and n not in KEEP_JR_PREFIX_LINES) else n
@@ -2017,6 +2042,34 @@ def main():
 
         print(f'  Restored station-line links via true segment proximity: +{spatial_attached:,}')
 
+        # Ensure major shared airport & junction stations carry all serving lines/operators
+        SHARED_AIRPORT_STATION_LINES = {
+            '関西空港': (34.4359, 135.2435, [('西日本旅客鉄道', '関西空港線', 'jr'), ('南海電気鉄道', '南海電気鉄道空港線', 'private')]),
+            'りんくうタウン': (34.4108, 135.2997, [('西日本旅客鉄道', '関西空港線', 'jr'), ('南海電気鉄道', '南海電気鉄道空港線', 'private')]),
+            '泉佐野': (34.4112, 135.3170, [('南海電気鉄道', '南海電気鉄道空港線', 'private')]),
+            '成田空港': (35.7653, 140.3860, [('京成電鉄', '京成成田空港線', 'private'), ('京成電鉄', '京成本線', 'private'), ('東日本旅客鉄道', '成田線', 'jr')]),
+            '空港第2ビル': (35.7732, 140.3873, [('京成電鉄', '京成成田空港線', 'private'), ('京成電鉄', '京成本線', 'private'), ('東日本旅客鉄道', '成田線', 'jr')]),
+            '印旛日本医大': (35.7877, 140.2031, [('京成電鉄', '京成成田空港線', 'private'), ('北総鉄道', '北総線', 'third_sector')]),
+            '京急蒲田': (35.5613, 139.7242, [('京浜急行電鉄', '京浜急行電鉄空港線', 'private')]),
+            '名取': (38.1733, 140.8828, [('仙台空港鉄道', '仙台空港線', 'third_sector')]),
+            'モノレール浜松町': (35.6554, 139.7567, [('東京モノレール', '東京モノレール', 'mono_other')]),
+        }
+        for gs in grouped_stations:
+            spec = SHARED_AIRPORT_STATION_LINES.get(gs['n'])
+            if not spec:
+                continue
+            tlat, tlng, entries = spec
+            if haversine_km([gs['lat'], gs['lng']], [tlat, tlng]) > 1.0:
+                continue
+            for op, ln, cat in entries:
+                if ln in valid_line_names:
+                    if ln not in gs['lines']:
+                        gs['lines'].append(ln)
+                    if op and op not in gs['ops']:
+                        gs['ops'].append(op)
+                    gs['_cats'].add(cat)
+            gs['cat'] = next((c for c in CAT_PRIORITY if c in gs['_cats']), gs['cat'])
+
         # Count unique grouped stations per (op, line_name) accurately
         st_count_by_op_line = collections.Counter()
         for gs in grouped_stations:
@@ -2186,8 +2239,7 @@ def main():
         'YAMANOTE': [(['山手線'], ['山手線'], '東日本', None)],
         'OSAKA_LOOP': [(['大阪環状線'], ['大阪環状線'], '西日本', None)],
         'NARITA_EXP': [
-            (['総武快速線', '総武本線', '総武線', '成田線', '成田空港線'], ['成田エクスプレス'], '東日本', (35.58, 35.82, 139.74, 140.43)),
-            (['横須賀線', '総武快速線'], ['横須賀線', '総武快速線', '成田エクスプレス'], '東日本', (35.674, 35.690, 139.760, 139.775)),
+            (['横須賀線', '東海道本線（横須賀線）', '東海道本線（品鶴線）', '東海道本線', '総武快速線', '総武本線', '総武線', '成田線', '成田空港線'], ['成田エクスプレス', '横須賀線', '総武快速線'], '東日本', (35.34, 35.82, 139.52, 140.43)),
         ],
         'KEISEI_SKYLINER': [
             (['京成本線', '京成成田空港線', '北総線', '成田スカイアクセス'], ['スカイライナー', '成田スカイアクセス', '京成本線', '北総線'], None, (35.70, 35.83, 139.76, 140.40)),
@@ -2226,15 +2278,33 @@ def main():
     # OSM graph router cannot take a parallel / shorter alternative corridor between two stops.
     URBAN_ROUTE_PTS = {
         'NARITA_EXP': [
-            [35.68061, 139.76644], [35.69653, 139.8145], [35.70183, 139.98496], [35.61292, 140.11335],
-            [35.66303, 140.1656], [35.70965, 140.2261], [35.77792, 140.31405], [35.77323, 140.38728],
-            [35.76525, 140.38597],
+            [35.35333, 139.5314],   # 大船
+            [35.40084, 139.53468],  # 戸塚
+            [35.46579, 139.62173],  # 横浜
+            [35.57549, 139.66134],  # 武蔵小杉
+            [35.62846, 139.73908],  # 品川
+            [35.68061, 139.76644],  # 東京
+            [35.69653, 139.8145],   # 錦糸町
+            [35.70183, 139.98496],  # 船橋
+            [35.61292, 140.11335],  # 千葉
+            [35.66303, 140.1656],   # 四街道
+            [35.70965, 140.2261],   # 佐倉
+            [35.77792, 140.31405],  # 成田
+            [35.77323, 140.38728],  # 空港第2ビル
+            [35.76525, 140.38597],  # 成田空港
         ],
-        'KEISEI_SKYLINER': [
-            [35.71094, 139.7735], [35.72848, 139.771], [35.74557, 139.85605], [35.75094, 139.86712],
-            [35.7797, 139.99878], [35.80014, 140.11621], [35.78766, 140.20312], [35.79955, 140.29133],
-            [35.77323, 140.38728], [35.76525, 140.38597],
-        ],
+    }
+
+    URBAN_BRANCH_SPURS = {
+        'NARITA_EXP': (
+            [(['湘南新宿ライン', '山手線', '埼京線', '山手貨物線'], ['成田エクスプレス', '湘南新宿ライン', '山手線'], '東日本', (35.615, 35.700, 139.695, 139.745))],
+            [
+                [35.69033, 139.69978],  # 新宿
+                [35.65871, 139.70164],  # 渋谷
+                [35.61939, 139.72849],  # 大崎
+                [35.62846, 139.73908],  # 品川
+            ],
+        ),
     }
 
     LEX_SPECS = {
@@ -2309,7 +2379,16 @@ def main():
             cont = extend_terminals(cont, urban_stops.get(code, []))
         if len(cont) >= 2:
             enc = encode_polyline(cont, 1e5)
-            rail_geo['urban'][code] = {'p': [enc], 'cp': enc}
+            p_encs = [enc]
+            if code in URBAN_BRANCH_SPURS:
+                b_specs, b_pts = URBAN_BRANCH_SPURS[code]
+                b_raw = match_rail_ways(b_specs)
+                b_cont, b_fb = route_corridor_via_osm_graph(b_raw, b_pts, rdp_eps=0.00003, include_terminals=False, bridge_km=0.45, snap_km=2.0)
+                b_cont = extend_terminals(b_cont, b_pts)
+                if len(b_cont) >= 2:
+                    p_encs.append(encode_polyline(b_cont, 1e5))
+                print(f'  UrbanSpur  {code:13s}: cont={len(b_cont):4d} pts (fbLegs={b_fb}/{max(1, len(b_pts) - 1)})')
+            rail_geo['urban'][code] = {'p': p_encs, 'cp': enc}
             print(f'  Urban      {code:13s}: cont={len(cont):4d} pts (fbLegs={fb_legs}/{max(1, len(spts) - 1)})')
         else:
             stitched = fast_stitch(raw, prec=6)
