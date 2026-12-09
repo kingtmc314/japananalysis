@@ -183,16 +183,25 @@ function escHtml(s) {
     .replace(/"/g, '&quot;');
 }
 
-async function fetchJsonAbort(url, timeoutMs = 8000) {
-  const ctrl = new AbortController();
-  const tid = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } finally {
-    clearTimeout(tid);
+async function fetchJsonAbort(url, timeoutMs = 7000, retries = 1) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    } finally {
+      clearTimeout(tid);
+    }
   }
+  throw lastErr;
 }
 
 const PROBE_CACHE = new Map();

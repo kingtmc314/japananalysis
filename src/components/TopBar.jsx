@@ -310,7 +310,7 @@ export default function TopBar({
                   <span>🌐 {tr(lang, '全交通實時動態 (鐵路/巴士/船/機)', '全交通ライブ (鉄道・バス・フェリー・空路)', 'All-System Live Transit')}</span>
                   <span className={`nav-dropdown-badge ${overlays?.live_trains ? 'on' : ''}`}>{overlays?.live_trains ? 'ON' : 'OFF'}</span>
                 </button>
-                <button type="button" className={`nav-dropdown-item ${activeDrawer === 'expressways' ? 'active' : ''}`} onClick={() => runNavAction(onOpenExpresswaysDrawer)}>
+                <button type="button" className={`nav-dropdown-item ${activeDrawer === 'expressways' ? 'active' : ''}`} onClick={() => runNavAction(() => onOpenExpresswaysDrawer('expressways'))}>
                   <span>🛣️ {tr(lang, '高速公路・跨海大橋・隧道 (55段)', '高速道路・海峡大橋・トンネル (55区間)', 'Expressways, Bridges & Tunnels (55)')}</span>
                   <span className="nav-dropdown-badge on">LIVE</span>
                 </button>
@@ -557,7 +557,12 @@ export default function TopBar({
         </button>
 
         {/* 4. Core: Rail / Expressway */}
-        <button type="button" className="kpi-chip" onClick={() => runNavAction(onOpenExpresswaysDrawer)}>
+        <button
+          type="button"
+          className="kpi-chip"
+          onClick={() => runNavAction(() => onOpenExpresswaysDrawer(railAlertsCount > 0 ? 'rail' : 'expressways'))}
+          style={activeDrawer === 'expressways' ? { borderColor: '#0b5cab', background: '#eff6ff' } : undefined}
+        >
           <TrainFront size={12} color="#0b5cab" />
           <span className="kpi-label">{tr(lang, '鐵路/高速', '鉄道/高速', 'Transit')}</span>
           <span className="kpi-value num" style={{ color: railAlertsCount > 0 ? '#ea580c' : '#0f766e' }}>

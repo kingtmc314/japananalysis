@@ -3,18 +3,18 @@
 // incident (#dc2626), congested (#ea580c), moderate (#f59e0b), smooth (#16a34a)
 
 export const EXPRESSWAY_CATS = [
-  { id: 'all', zh: '全部走廊', en: 'All Corridors' },
-  { id: 'expressway', zh: '高速自動車道', en: 'National Expressways' },
-  { id: 'urban_exp', zh: '都市高速', en: 'Urban Expressways' },
-  { id: 'bridge', zh: '跨海大橋', en: 'Cross-Sea Bridges' },
-  { id: 'tunnel', zh: '長大隧道', en: 'Mega Tunnels' },
+  { id: 'all', zh: '全部走廊', ja: 'すべて', en: 'All Corridors' },
+  { id: 'expressway', zh: '高速自動車道', ja: '高速自動車国道', en: 'National Expressways' },
+  { id: 'urban_exp', zh: '都市高速', ja: '都市高速', en: 'Urban Expressways' },
+  { id: 'bridge', zh: '跨海大橋', ja: '海峡大橋', en: 'Cross-Sea Bridges' },
+  { id: 'tunnel', zh: '長大隧道', ja: '長大トンネル', en: 'Mega Tunnels' },
 ];
 
 export const FLOW_STYLE_MAP = {
-  incident: { color: '#dc2626', zh: '氣象/事故警戒', en: 'Alert / Incident', bg: '#fef2f2' },
-  congested: { color: '#ea580c', zh: '車多擠塞', en: 'Congested', bg: '#fff7ed' },
-  moderate: { color: '#f59e0b', zh: '車流偏忙', en: 'Moderate', bg: '#fefce8' },
-  smooth: { color: '#16a34a', zh: '行車暢順', en: 'Smooth', bg: '#f0fdf4' },
+  incident: { color: '#dc2626', zh: '氣象/事故警戒', ja: '気象・事故警戒', en: 'Alert / Incident', bg: '#fef2f2' },
+  congested: { color: '#ea580c', zh: '車多擠塞', ja: '渋滞・混雑', en: 'Congested', bg: '#fff7ed' },
+  moderate: { color: '#f59e0b', zh: '車流偏忙', ja: 'やや混雑', en: 'Moderate', bg: '#fefce8' },
+  smooth: { color: '#16a34a', zh: '行車暢順', ja: '順調', en: 'Smooth', bg: '#f0fdf4' },
 };
 
 const E = (

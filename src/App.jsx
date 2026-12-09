@@ -196,6 +196,7 @@ export default function App() {
   const [journeyInitDest, setJourneyInitDest] = useState(null);
   const [showRouteSearchDrawer, setShowRouteSearchDrawer] = useState(false);
   const [showExpresswaysDrawer, setShowExpresswaysDrawer] = useState(false);
+  const [expresswaysTab, setExpresswaysTab] = useState('expressways');
   const [showAirportDrawer, setShowAirportDrawer] = useState(false);
   const [showNearbyDrawer, setShowNearbyDrawer] = useState(false);
   const [showEventsDrawer, setShowEventsDrawer] = useState(false);
@@ -883,8 +884,9 @@ export default function App() {
           closeAllDrawers();
           setShowRouteSearchDrawer(true);
         }}
-        onOpenExpresswaysDrawer={() => {
+        onOpenExpresswaysDrawer={(tab = 'expressways') => {
           closeAllDrawers();
+          setExpresswaysTab(tab);
           setShowExpresswaysDrawer(true);
         }}
         onOpenAirportDrawer={() => {
@@ -1225,10 +1227,13 @@ export default function App() {
 
           {showExpresswaysDrawer && (
             <ExpresswaysDrawer
+              key={`exp_${expresswaysTab}`}
               lang={lang}
+              initialTab={expresswaysTab}
               liveData={liveData}
               cityLive={cityLive}
               onFocusCorridor={(c) => handleFocusPoi({ ...c, category: 'expressways' }, 'expressways')}
+              onFocusPoi={handleFocusPoi}
               onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
               onClose={() => setShowExpresswaysDrawer(false)}
             />

@@ -605,53 +605,84 @@ export default function JPMapCanvas({
       }
     };
 
+    const JP_TILE_BOUNDS = [
+      [20.0, 122.0],
+      [46.5, 149.5],
+    ];
+    const attachTileRetry = (layer, maxRetries = 2) => {
+      layer.on('tileerror', (ev) => {
+        const tile = ev?.tile;
+        if (!tile) return;
+        const attempt = Number(tile.dataset.retry || 0);
+        if (attempt >= maxRetries) return;
+        tile.dataset.retry = String(attempt + 1);
+        const origSrc = tile.dataset.origSrc || tile.src;
+        tile.dataset.origSrc = origSrc;
+        const delay = attempt === 0 ? 600 : 1400;
+        setTimeout(() => {
+          if (tile.isConnected) {
+            tile.src = `${origSrc}${origSrc.includes('?') ? '&' : '?'}_r=${attempt + 1}`;
+          }
+        }, delay);
+      });
+      return layer;
+    };
+
     removeRef(geologyTileRef);
     if (overlays.geology_map) {
-      geologyTileRef.current = L.tileLayer(GSJ_TILE_URL(geologyMode), {
-        pane: 'geologyPane',
-        opacity: 0.72,
-        minZoom: 4,
-        maxNativeZoom: 13,
-        maxZoom: 18,
-        crossOrigin: 'anonymous',
-        attribution: '© AIST Geological Survey of Japan (GSJ V2)',
-      }).addTo(map);
+      geologyTileRef.current = attachTileRetry(
+        L.tileLayer(GSJ_TILE_URL(geologyMode), {
+          pane: 'geologyPane',
+          opacity: 0.72,
+          minZoom: 4,
+          maxNativeZoom: 13,
+          maxZoom: 18,
+          bounds: JP_TILE_BOUNDS,
+          attribution: '© AIST Geological Survey of Japan (GSJ V2)',
+        })
+      ).addTo(map);
     }
 
     removeRef(groundAmpTileRef);
     if (overlays.ground_amplification) {
       const gMode = JSHIS_GROUND_MODES[groundMode] || JSHIS_GROUND_MODES.arv;
-      groundAmpTileRef.current = L.tileLayer.wms('https://www.j-shis.bosai.go.jp/map/wms/sstrct/V4', {
-        pane: 'geologyPane',
-        layers: gMode.layer,
-        format: 'image/png',
-        transparent: true,
-        version: '1.3.0',
-        crs: L.CRS.EPSG3857,
-        uppercase: true,
-        opacity: 0.68,
-        maxZoom: 18,
-        crossOrigin: 'anonymous',
-        attribution: '© NIED J-SHIS V4 Surface Ground',
-      }).addTo(map);
+      groundAmpTileRef.current = attachTileRetry(
+        L.tileLayer.wms('https://www.j-shis.bosai.go.jp/map/wms/sstrct/V4', {
+          pane: 'geologyPane',
+          layers: gMode.layer,
+          format: 'image/png',
+          transparent: true,
+          version: '1.3.0',
+          crs: L.CRS.EPSG3857,
+          uppercase: true,
+          tileSize: 512,
+          opacity: 0.68,
+          maxZoom: 18,
+          bounds: JP_TILE_BOUNDS,
+          attribution: '© NIED J-SHIS V4 Surface Ground',
+        })
+      ).addTo(map);
     }
 
     removeRef(seismicProbTileRef);
     if (overlays.seismic_prob) {
       const pMode = JSHIS_PROB_MODES[seismicProbMode] || JSHIS_PROB_MODES.t30_6l;
-      seismicProbTileRef.current = L.tileLayer.wms('https://www.j-shis.bosai.go.jp/map/wms/pshm/Y2024', {
-        pane: 'hazardPane',
-        layers: pMode.layer,
-        format: 'image/png',
-        transparent: true,
-        version: '1.3.0',
-        crs: L.CRS.EPSG3857,
-        uppercase: true,
-        opacity: 0.72,
-        maxZoom: 18,
-        crossOrigin: 'anonymous',
-        attribution: '© NIED J-SHIS Y2024 Probabilistic Seismic Hazard',
-      }).addTo(map);
+      seismicProbTileRef.current = attachTileRetry(
+        L.tileLayer.wms('https://www.j-shis.bosai.go.jp/map/wms/pshm/Y2024', {
+          pane: 'hazardPane',
+          layers: pMode.layer,
+          format: 'image/png',
+          transparent: true,
+          version: '1.3.0',
+          crs: L.CRS.EPSG3857,
+          uppercase: true,
+          tileSize: 512,
+          opacity: 0.72,
+          maxZoom: 18,
+          bounds: JP_TILE_BOUNDS,
+          attribution: '© NIED J-SHIS Y2024 Probabilistic Seismic Hazard',
+        })
+      ).addTo(map);
     }
 
     removeRef(gsiAfmTileRef);
@@ -662,7 +693,7 @@ export default function JPMapCanvas({
         minZoom: 10,
         maxNativeZoom: 16,
         maxZoom: 18,
-        crossOrigin: 'anonymous',
+        bounds: JP_TILE_BOUNDS,
         attribution: '© GSI Japan Active Fault Map (afm)',
       }).addTo(map);
     }
