@@ -55,7 +55,7 @@ export default function ChangelogModal({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-primary)' }}>
-                  JP InfoMap Pro
+                  {tr(L, '日脈通 JP Pulse', '日脈通 JP Pulse', 'JP Pulse')}
                 </span>
                 <span
                   className="num"
@@ -77,9 +77,9 @@ export default function ChangelogModal({
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
                 {tr(
                   L,
-                  '日本全能實時地理數據、防災地震與交通監察平台 — 版本更新歷程及操作手冊',
-                  '日本全国リアルタイムGIS・防災・交通モニター — 更新履歴＆操作ガイド',
-                  'Japan Real-Time GIS, Disaster & Transit Monitor — Release Notes & User Guide'
+                  '日本實時地理、防災地震與鐵道圖譜 — 版本更新歷程及操作手冊',
+                  '日本全国リアルタイムGIS・鉄道・防災アトラス — 更新履歴・操作ガイド',
+                  'Japan Live GIS, Rail & Disaster Atlas — Release Notes & User Guide'
                 )}
               </div>
             </div>

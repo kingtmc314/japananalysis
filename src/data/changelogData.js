@@ -1,9 +1,36 @@
-// JP InfoMap Pro Version & Bilingual Manual Data
+// 日脈通 JP Pulse Version & Trilingual Manual Data
 
-export const APP_VERSION = 'v2.6.3';
-export const APP_RELEASE_DATE = '2026-12-09';
+export const APP_VERSION = 'v3.0.0';
+export const APP_RELEASE_DATE = '2026-12-12';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v3.0.0',
+    date: '2026-12-12',
+    titleZh: '日脈通 JP Pulse v3.0.0 — 全新響應式介面重構、6大分類59圖層整理與跨裝置體驗升級',
+    titleJa: '日脈通 JP Pulse v3.0.0 — レスポンシブUI全面刷新・6分野59レイヤー再整理・マルチデバイス対応強化',
+    titleEn: 'JP Pulse v3.0.0 — Complete Responsive Redesign, 6-Domain 59-Layer Hub & Cross-Device Navigation Overhaul',
+    items: [
+      {
+        type: 'feat',
+        zh: '【全新品牌「日脈通 JP Pulse」與頂部導航精簡】品牌升級為「日脈通 JP Pulse」，頂欄收斂為 4 個無重複核心分頁（互動地圖 / 交通工具 / 防災・生活 / 戰情分析），整合實時狀態刷新膠囊與三語切換，全面移除舊版重複的圖層切換選單，視覺層次更清晰。',
+        ja: '【新ブランド「日脈通 JP Pulse」・トップバー整理】ブランドを「日脈通 JP Pulse」へ刷新し、上部ナビを4項目（地図・交通ツール・防災/生活・分析）へ統合。重複していたレイヤー切替メニューを整理し、ライブ更新ピルと多言語切替をスマートに配置しました。',
+        en: 'Rebranded to JP Pulse with a streamlined 4-tab TopBar (Map, Transit Tools, Hazard & Life, Analytics), deduplicating repeated layer toggles and unifying the live status + refresh pill.',
+      },
+      {
+        type: 'feat',
+        zh: '【3分頁左側控制工作台＋6大領域59圖層重組】保留全部 59 個地圖圖層並重組為六大清晰領域（鐵道軌道 9・陸海空自駕 12・防災地質 14・氣象海象 5・食住買日常 10・觀光實況 9），採 3×2 圖示格顯示免擠壓；工作台拆分為「圖層 / 場景 / 地圖」三大頁籤，電腦版支援側欄收合與寬版詳情抽屜切換。',
+        ja: '【3タブ操作パネル・6分野59レイヤー再編】全59レイヤーを6分野（鉄道軌道9・陸海空ドライブ12・防災地質14・気象海象5・買物生活10・観光実況9）の3×2グリッドへ再分類し、サイドバーを「レイヤー・シナリオ・地図」の3タブに整理。PCではパネル折りたたみと詳細ドロワー幅切替に対応。',
+        en: 'Reorganized all 59 layers into 6 clean domains in a 3x2 grid inside a focused 3-tab Explorer sidebar (Layers, Scenarios, Map), with desktop sidebar collapse and wide/standard drawer sizing.',
+      },
+      {
+        type: 'feat',
+        zh: '【網頁・平板・手機三端暢通響應式互動】手機與平板配備 5 項底部導航（地圖 / 探索 / 交通 / 資訊 / 戰情）、浮動交通／生活工具彙整抽屜、地圖頂部快捷搜尋膠囊與右側垂直工具塢，所有詳情抽屜全面支援觸控拖曳／一鍵「展開・半屏・收合看地圖」，戰情分析頁面配備頂部子頁切換列與橫向滑動表格。',
+        ja: '【PC・タブレット・スマホ全画面シームレス対応】モバイル・タブレット向けに5タブ下部バー（地図・探索・交通・情報・分析）、交通・生活ツールハブシート、地図内クイック検索と右縦ツールバーを導入。全詳細ドロワーで「全画面・標準・地図優先ピーク」切替とスワイプ操作に対応しました。',
+        en: 'Full responsive polish for Desktop, Tablet, and Phone: 5-tab mobile/tablet navigation bar, interactive Transit & Life hub sheets, floating map search trigger & right utility dock, interactive peek/half/full bottom sheets, and unified Analytics sub-navigation.',
+      },
+    ],
+  },
   {
     version: 'v2.6.3',
     date: '2026-12-09',
@@ -391,27 +418,35 @@ export const CHANGELOG_RELEASES = [
 
 export const QUICK_GUIDE_SECTIONS = [
   {
-    titleZh: '1. 乾淨啟動與 44 圖層線站連動',
-    titleEn: '1. Clean-Start Map & 44 Line-Bound Layers',
-    bodyZh: '啟動時保持國土地理院乾淨底圖，左側「圖層中心」分頁提供 44 個實時、交通與生活設施圖層（開啟新幹線、全日本鐵路或纜車輕軌時自動同步顯示沿線車站、基本營運卡與即時發車時刻表），支援 6 種場景與一鍵清除。',
-    bodyEn: 'Starts on a clean GSI Pale map with 44 layers across 5 tabs. Toggling railway, ropeway, or LRT lines automatically reveals their stations, basic info cards, and live JST timetables.',
+    titleZh: '1. 乾淨啟動・3分頁工作台與 6 大分類 59 圖層',
+    titleJa: '1. クリーンスタート・3タブパネル＆6分野59レイヤー',
+    titleEn: '1. Clean-Start Map, 3-Tab Sidebar & 6-Domain 59 Layers',
+    bodyZh: '啟動時維持國土地理院乾淨底圖，右側／左側控制工作台清晰分為「圖層（6大領域 59 層）」、「場景（8種一鍵監察組合＋8地區跳轉）」、「地圖（24項分色指標＋6底圖＋測距工具）」三大分頁；電腦版支援頂欄收合側欄與寬版抽屜切換。',
+    bodyJa: '起動時は国土地理院のシンプルな淡色地図を表示。サイドバーは「レイヤー（6分野59種）」「シナリオ（8種プリセット＋8地方ジャンプ）」「地図（24指標色分け＋6背景地図＋距離測定）」の3タブで構成され、PCではサイドバー折りたたみとワイドドロワー切替に対応します。',
+    bodyEn: 'Starts on a clean GSI Pale map. The sidebar is structured into 3 tabs: Layers (6 domains, 59 toggles), Scenarios (8 one-click presets + 8 regions), and Map (24 choropleths + 6 basemaps + ruler), with desktop sidebar collapse.',
   },
   {
-    titleZh: '2. 通用二段式地圖資訊卡 & 測距尺',
-    titleEn: '2. Universal 2-Stage Map Info Card & Measure Tool',
-    bodyZh: '點擊地圖上任何向量圖示都會先顯示氣泡卡片，點「詳情 ›」才開啟完整側邊抽屜；右上角工具列新增「測距」模式，點擊地圖可連續測量城市距離與覆蓋半徑。',
-    bodyEn: 'Every map marker opens a summary popup first with a pinned "Details ›" button; use the top-right Measure tool to calculate geodesic distances & radius circles.',
+    titleZh: '2. 桌機・平板・手機三端暢通導航體驗',
+    titleJa: '2. PC・タブレット・スマホ全画面レスポンシブ',
+    titleEn: '2. Seamless Navigation Across Web, Tablet & Phone',
+    bodyZh: '桌面頂欄聚焦 4 大無重複入口（互動地圖 / 交通工具 / 防災・生活 / 戰情分析）；平板採浮動側邊／右側資訊卡設計；手機配備 5 項底部導航（地圖 / 探索 / 交通 / 資訊 / 戰情）、地圖快捷搜尋膠囊與右側垂直工具塢，任何詳情面板皆支援觸控拖曳或一鍵「展開・半屏・收合看地圖」。',
+    bodyJa: 'PC上部バーは重複なしの4項目（地図・交通ツール・防災/生活・分析）へ統合。タブレットはフローティング表示、スマホは5タブ下部バー・地図内クイック検索・右ツールバー・スワイプ対応のボトムシート（全画面・標準・ピーク表示）を備えています。',
+    bodyEn: 'Desktop TopBar has 4 focused tabs; Tablets use floating side panels; Phones provide a 5-tab bottom bar, map quick-search pill, vertical utility dock, and swipe/tap peek-half-full bottom sheets.',
   },
   {
-    titleZh: '3. 防災戰情中心 & 動態預報雷達',
-    titleEn: '3. Disaster Command Center & +60m Forecast Radar',
-    bodyZh: '點擊導航列「防災戰情」可一覽 47 都道府縣實時戰情格點、核電廠狀態與東電需給率；開啟「降水雷達」圖層可使用地圖底部時間軸播放未來 60 分鐘降雨預測。',
-    bodyEn: 'Open Disaster Command view for the 47-prefecture live tile matrix, TEPCO grid load & 17 nuclear sites; scrub the radar playback bar from Now to +60m.',
+    titleZh: '3. 全日本鐵道精準時刻表與乘換案內 Pro',
+    titleJa: '3. 日本全国精密鉄道時刻表＆乗換案内 Pro',
+    titleEn: '3. Accurate Japan Rail Timetables & Norikae Annai Pro',
+    bodyZh: '覆蓋 10 條新幹線、16 條都心／空港線、8 條觀光特急及 900+ OSM 在來線與輕軌纜車，採逐站真實停靠過濾（通過站不誤標特急）與全程 JST 時間軸，並可於「乘換案內 Pro」對比早・安・楽轉乘方案及實時載具追蹤。',
+    bodyJa: '新幹線10路線・空港/都市線16路線・JR特急8路線・全国900以上のOSM路線に対応。駅別の実停車フィルタにより通過駅への誤表示を防ぎ、JST標準時ベースで「乗換案内 Pro」とリアルタイム車両追跡が利用できます。',
+    bodyEn: 'Covers 10 Shinkansen, 16 urban/airport links, 8 Ltd Express routes & 900+ OSM railways with station-level bypass filtering, JST schedules, Norikae Annai Pro & live vehicle lock-on tracking.',
   },
   {
-    titleZh: '4. 新幹線 / 匯率免稅 / JR Pass / 粉雪海象',
-    titleEn: '4. Shinkansen, JPY FX, JR Pass & Ski/Marine',
-    bodyZh: '在「交通出行」與「觀光工具」內整合全國 140+ 路線搜尋、新幹線/航空/高速車程車資對比、即時匯率 10% 免稅試算、JR Pass 划算度分析及 72 小時滑雪新雪/沿岸浪高監測。',
-    bodyEn: 'Compare Shinkansen vs Flights vs Driving, calculate 10% Tax-Free shopping & JR Pass break-even ROI, and check 72h ski powder & coastal waves.',
+    titleZh: '4. 防災戰情・地質地震機率・觀光實用工具',
+    titleJa: '4. 防災戦況・地質地震確率・観光ツールハブ',
+    titleEn: '4. Disaster Command, Faults/Geology & Travel Toolkit',
+    bodyZh: '整合 P2P 地震、JMA 117 活火山、60 分鐘降水雷達、J-SHIS 30年地震機率與活斷層、匯率 10% 免稅及 JR Pass 試算；點選頂部「戰情分析」或手機底部「戰情」，透過上方子頁列即可流暢切換戰情中心、47縣比較、移居選區與全國排名。',
+    bodyJa: 'P2P地震・JMA 117活火山・+60分降水レーダー・J-SHIS 30年地震確率・活断層・免税/JRパス計算を統合。分析ビュー上部のサブナビから「防災本部」「47都道府県比較」「最適地域」「統計ランキング」をワンタップで切替できます。',
+    bodyEn: 'Combines P2PQuake, 117 Volcanoes, +60m rain radar, J-SHIS 30-year quake probability, faults, JPY tax-free & JR Pass calculators, plus a unified 4-tab Analytics bar.',
   },
 ];

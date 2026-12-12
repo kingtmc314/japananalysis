@@ -2,14 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   ChevronDown,
+  ChevronUp,
   Compass,
   Crosshair,
   Layers,
   Maximize2,
+  PanelLeftOpen,
   Pause,
   Play,
   RotateCcw,
   Ruler,
+  Search,
 } from 'lucide-react';
 import { ALL_JP_EXPRESSWAYS, evaluateExpresswayLive } from '../data/expresswaysData';
 import { JP_POWER_GRIDS, JP_PREFECTURES, PREF_BY_ID, REGION_BY_ID } from '../data/jpData';
@@ -200,6 +203,9 @@ export default function JPMapCanvas({
   onTrackVehicle,
   onToggleFollowVehicle,
   onStopTrackingVehicle,
+  desktopSidebarCollapsed = false,
+  onExpandSidebar,
+  onOpenMobileSearch,
 }) {
   const langCode = normalizeLang(lang);
   const mapElRef = useRef(null);
@@ -255,6 +261,7 @@ export default function JPMapCanvas({
   const [measurePts, setMeasurePts] = useState([]);
   const [fallbackBasemap, setFallbackBasemap] = useState(null);
   const [basemapMenuOpen, setBasemapMenuOpen] = useState(false);
+  const [legendCollapsed, setLegendCollapsed] = useState(false);
   const [trackedHudSnap, setTrackedHudSnap] = useState(null);
   const [geologyMode, setGeologyMode] = useState('glf');
   const [groundMode, setGroundMode] = useState('arv');
@@ -3111,43 +3118,36 @@ export default function JPMapCanvas({
     <div className={`map-stage${trackedVehicleId ? ' is-tracking-live' : ''}`} style={{ cursor: measureMode ? 'crosshair' : undefined }}>
       <div ref={mapElRef} style={{ width: '100%', height: '100%' }} />
 
-      {/* Top-Left Floating Map Utility Toolbar */}
+      {/* Top-Left Contextual Pills, Collapsed Sidebar Expand & Mobile Search Pill */}
       <div className="map-toolbar-top">
-        <button type="button" className="btn btn-sm hud-card" onClick={onLocateMe} title={tr(langCode, '定位 / 模擬日本位置', '現在地 / 日本座標シミュレート', 'Locate Me')}>
-          <Crosshair size={14} color="#2563eb" />
-          <span>{tr(langCode, '定位', '現在地', 'Locate')}</span>
-        </button>
+        {desktopSidebarCollapsed && onExpandSidebar && (
+          <button
+            type="button"
+            className="btn btn-sm hud-card map-expand-sidebar-btn"
+            onClick={onExpandSidebar}
+            title={tr(langCode, '展開左側搜尋與圖層工作台', 'サイドバーを展開', 'Expand Explorer Panel')}
+          >
+            <PanelLeftOpen size={14} color="#1d4ed8" />
+            <span>{tr(langCode, '圖層・搜尋', 'レイヤー・検索', 'Layers & Search')}</span>
+          </button>
+        )}
 
-        <button type="button" className="btn btn-sm hud-card" onClick={onOpenJourneyPlanner} title={tr(langCode, '日本乘換案內 Pro', '日本乗換案内 Pro', 'Japan Norikae Annai Pro')}>
-          <Compass size={14} color="#059669" />
-          <span>{tr(langCode, '乘換案內', '乗換案内', 'Norikae')}</span>
-        </button>
-
-        <button type="button" className="btn btn-sm hud-card" onClick={handleResetJapan} title={tr(langCode, '縮放至全日本視角', '日本全体を表示', 'Reset Japan View')}>
-          <Maximize2 size={14} color="#0f172a" />
-          <span>{tr(langCode, '全日本', '日本全体', 'Japan')}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`btn btn-sm hud-card desktop-only-tool ${measureMode ? 'btn-active' : ''}`}
-          onClick={() => {
-            if (measureMode) {
-              setMeasureMode(false);
-              setMeasurePts([]);
-            } else {
-              setMeasureMode(true);
-            }
-          }}
-        >
-          <Ruler size={14} color="#7c3aed" />
-          <span>{tr(langCode, '測距', '距離測定', 'Measure')}</span>
-        </button>
+        {onOpenMobileSearch && (
+          <button
+            type="button"
+            className="btn btn-sm hud-card map-mobile-search-pill"
+            onClick={onOpenMobileSearch}
+            title={tr(langCode, '搜尋日本車站・縣市・商場・酒店', '駅・都道府県・商業施設を検索', 'Search stations, cities & POIs')}
+          >
+            <Search size={13} color="#1d4ed8" />
+            <span>{tr(langCode, '搜尋地點・車站・圖層…', '駅・場所・レイヤー検索…', 'Search stations, places…')}</span>
+          </button>
+        )}
 
         {activeMetric !== 'none' && (
-          <button type="button" className="btn btn-sm hud-card desktop-only-tool" onClick={onResetMetric}>
+          <button type="button" className="btn btn-sm hud-card" onClick={onResetMetric}>
             <RotateCcw size={13} color="#475569" />
-            <span>{tr(langCode, '熱圖清零', '色分け解除', 'Clean Map')}</span>
+            <span>{tr(langCode, '熱圖清零', '色分け解除', 'Clear Fill')}</span>
           </button>
         )}
 
@@ -3161,7 +3161,7 @@ export default function JPMapCanvas({
           <button
             type="button"
             className="btn btn-sm hud-card btn-active"
-            style={{ maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
             onClick={onClearTrailOverlay}
             title={activeTrailOverlay.trainTitle || ''}
           >
@@ -3177,7 +3177,7 @@ export default function JPMapCanvas({
             overlays.urban_rail ||
             overlays.limited_express ||
             Boolean(activeTrailOverlay?.lineName)) && (
-            <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.5, color: '#059669', fontWeight: 700, whiteSpace: 'nowrap' }}>
+            <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.2, color: '#059669', fontWeight: 700, whiteSpace: 'nowrap' }}>
               ⏳ {tr(langCode, '載入全日本鐵路／輕軌／纜車圖層…', '全国鉄道・軌道データ読込中…', 'Loading All Japan Rail…')}
             </div>
           )}
@@ -3186,7 +3186,7 @@ export default function JPMapCanvas({
           'michi_no_eki', 'fuel_stations', 'ev_chargers', 'public_toilets', 'water_stations',
           'shopping_malls', 'hotels_stays', 'convenience_stores', 'restaurants_dining', 'cafes_sweets', 'supermarkets_drugs',
         ].some((k) => overlays[k] && loadingAmenities?.[k]) && (
-          <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.5, color: '#d97706', fontWeight: 700, whiteSpace: 'nowrap' }}>
+          <div className="hud-card" style={{ padding: '4px 10px', fontSize: 11.2, color: '#d97706', fontWeight: 700, whiteSpace: 'nowrap' }}>
             ⏳ {tr(langCode, '載入全國商場・生活設施資料…', '全国の商業施設・生活データ読込中…', 'Loading OSM Commerce & Amenities…')}
           </div>
         )}
@@ -3204,7 +3204,7 @@ export default function JPMapCanvas({
           <button
             type="button"
             className="hud-card btn btn-sm"
-            style={{ padding: '4px 10px', fontSize: 11, color: '#0b5cab', fontWeight: 700, whiteSpace: 'nowrap' }}
+            style={{ padding: '4px 10px', fontSize: 11, color: '#1d4ed8', fontWeight: 700, whiteSpace: 'nowrap' }}
             onClick={() => {
               const targetZ =
                 (overlays.restaurants_dining || overlays.cafes_sweets) && mapZoom < 14
@@ -3231,45 +3231,95 @@ export default function JPMapCanvas({
         )}
       </div>
 
-      {/* Top-Right Compact Basemap Quick-Switcher */}
-      {setBasemap && (
-        <div className="map-basemap-switcher" ref={basemapRef}>
+      {/* Top-Right Compact Basemap Switcher + Vertical Map Utility Dock */}
+      <div className="map-right-controls">
+        {setBasemap && (
+          <div className="map-basemap-switcher" ref={basemapRef}>
+            <button
+              type="button"
+              id="btn-map-basemap-toggle"
+              className="btn btn-sm hud-card map-basemap-btn"
+              onClick={() => setBasemapMenuOpen((v) => !v)}
+              title={
+                tileFallbackActive
+                  ? tr(langCode, '底圖切換 (目前自動使用 OSM 備援圖磚)', '背景地図切替 (現在 OSM 自動フォールバック)', 'Switch Basemap (Auto OSM Fallback Active)')
+                  : tr(langCode, '切換地圖底圖 (地理院 / OSM / 衛星)', '背景地図を切替 (地理院 / OSM / 航空写真)', 'Switch Map Basemap')
+              }
+            >
+              <Layers size={13} color="#1d4ed8" />
+              <span className="map-basemap-label">{tr(langCode, currentBasemapObj.zh, currentBasemapObj.ja, currentBasemapObj.en)}</span>
+              <ChevronDown size={12} />
+            </button>
+            {basemapMenuOpen && (
+              <div className="hud-card map-basemap-menu" role="menu">
+                {BASEMAP_QUICK_OPTIONS.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`nav-dropdown-item ${basemap === b.id ? 'active' : ''}`}
+                    style={{ fontSize: 11.5, padding: '6px 9px' }}
+                    onClick={() => {
+                      setBasemap(b.id);
+                      setBasemapMenuOpen(false);
+                    }}
+                  >
+                    <span>{tr(langCode, b.zh, b.ja, b.en)}</span>
+                    {basemap === b.id && <span className="nav-dropdown-badge on">ON</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="map-fab-stack" aria-label={tr(langCode, '地圖快捷工具列', '地図ツールバー', 'Map Quick Tools')}>
           <button
             type="button"
-            id="btn-map-basemap-toggle"
-            className="btn btn-sm hud-card map-basemap-btn"
-            onClick={() => setBasemapMenuOpen((v) => !v)}
-            title={
-              tileFallbackActive
-                ? tr(langCode, '底圖切換 (目前自動使用 OSM 備援圖磚)', '背景地図切替 (現在 OSM 自動フォールバック)', 'Switch Basemap (Auto OSM Fallback Active)')
-                : tr(langCode, '切換地圖底圖 (地理院 / OSM / 衛星)', '背景地図を切替 (地理院 / OSM / 航空写真)', 'Switch Map Basemap')
-            }
+            className="map-fab-btn"
+            onClick={onLocateMe}
+            title={tr(langCode, '定位 / 模擬日本位置', '現在地 / 日本座標シミュレート', 'Locate Me')}
           >
-            <Layers size={13} color="#0b5cab" />
-            <span>{tr(langCode, currentBasemapObj.zh, currentBasemapObj.ja, currentBasemapObj.en)}</span>
-            <ChevronDown size={12} />
+            <Crosshair size={15} color="#1d4ed8" />
+            <span className="map-fab-label">{tr(langCode, '定位', '現在地', 'Locate')}</span>
           </button>
-          {basemapMenuOpen && (
-            <div className="hud-card map-basemap-menu" role="menu">
-              {BASEMAP_QUICK_OPTIONS.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  className={`nav-dropdown-item ${basemap === b.id ? 'active' : ''}`}
-                  style={{ fontSize: 11.5, padding: '6px 9px' }}
-                  onClick={() => {
-                    setBasemap(b.id);
-                    setBasemapMenuOpen(false);
-                  }}
-                >
-                  <span>{tr(langCode, b.zh, b.ja, b.en)}</span>
-                  {basemap === b.id && <span className="nav-dropdown-badge on">ON</span>}
-                </button>
-              ))}
-            </div>
+          <button
+            type="button"
+            className="map-fab-btn"
+            onClick={onOpenJourneyPlanner}
+            title={tr(langCode, '日本乘換案內 Pro', '日本乗換案内 Pro', 'Norikae Annai Pro')}
+          >
+            <Compass size={15} color="#059669" />
+            <span className="map-fab-label">{tr(langCode, '乘換', '乗換', 'Route')}</span>
+          </button>
+          <button
+            type="button"
+            className="map-fab-btn"
+            onClick={handleResetJapan}
+            title={tr(langCode, '縮放至全日本視角', '日本全体を表示', 'Reset Japan View')}
+          >
+            <Maximize2 size={15} color="#0f172a" />
+            <span className="map-fab-label">{tr(langCode, '全圖', '全体', 'Japan')}</span>
+          </button>
+          {setMeasureMode && (
+            <button
+              type="button"
+              className={`map-fab-btn ${measureMode ? 'active' : ''}`}
+              onClick={() => {
+                if (measureMode) {
+                  setMeasureMode(false);
+                  setMeasurePts([]);
+                } else {
+                  setMeasureMode(true);
+                }
+              }}
+              title={tr(langCode, '地圖距離測量工具', '地図距離測定', 'Measure Distance')}
+            >
+              <Ruler size={15} color={measureMode ? '#ffffff' : '#7c3aed'} />
+              <span className="map-fab-label">{tr(langCode, '測距', '測距', 'Ruler')}</span>
+            </button>
           )}
         </div>
-      )}
+      </div>
 
       {/* Measure Tool Banner */}
       {measureMode && (
@@ -3374,8 +3424,8 @@ export default function JPMapCanvas({
 
       {/* Bottom-Left Legend & Radar Controls — hidden completely when no metric/radar/hazard is active */}
       {showLegendCard && (
-        <div className="hud-card map-legend">
-          <div className="legend-title" style={{ alignItems: 'center', gap: 6, marginBottom: activeMetric === 'none' ? 0 : 6 }}>
+        <div className={`hud-card map-legend ${legendCollapsed ? 'collapsed' : ''}`}>
+          <div className="legend-title" style={{ alignItems: 'center', gap: 6, marginBottom: !legendCollapsed && activeMetric !== 'none' ? 6 : 0 }}>
             {setActiveMetric ? (
               <select
                 aria-label={tr(langCode, '選擇顏色圖層', '色分けレイヤー選択', 'Select Color Layer')}
@@ -3389,7 +3439,7 @@ export default function JPMapCanvas({
                   border: '1px solid var(--border-med)',
                   borderRadius: 6,
                   padding: '2px 5px',
-                  maxWidth: 175,
+                  maxWidth: 162,
                   cursor: 'pointer',
                 }}
               >
@@ -3407,14 +3457,25 @@ export default function JPMapCanvas({
                   : tr(langCode, metricDef.label_zh, metricDef.label_ja || metricDef.label_zh, metricDef.label_en)}
               </span>
             )}
-            {metricDef && (
+            {metricDef && !legendCollapsed && (
               <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 10 }}>
                 {tr(langCode, metricDef.unit_zh, metricDef.unit_ja || metricDef.unit_zh, metricDef.unit_en)}
               </span>
             )}
+            <button
+              type="button"
+              className="legend-collapse-btn"
+              onClick={() => setLegendCollapsed((v) => !v)}
+              title={legendCollapsed ? tr(langCode, '展開圖例', '凡例を開く', 'Expand Legend') : tr(langCode, '收合圖例', '凡例を閉じる', 'Collapse Legend')}
+              aria-label={legendCollapsed ? 'Expand legend' : 'Collapse legend'}
+            >
+              {legendCollapsed ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+            </button>
           </div>
 
-          {metricDef && (
+          {!legendCollapsed && (
+            <>
+              {metricDef && (
             <>
               <div className="legend-ramp">
                 {metricDef.palette.map((c) => (
@@ -3610,13 +3671,15 @@ export default function JPMapCanvas({
               )}
             </div>
           )}
-          {(overlays.hazard_flood || overlays.hazard_tsunami || overlays.hazard_landslide) && (
-            <div style={{ marginTop: 4, fontSize: 10.5, color: '#dc2626', fontWeight: 700 }}>
-              ⚠️ {tr(langCode, '國土地理院官方災防圖：', '国土地理院ハザードマップ：', 'GSI Hazard: ')}
-              {overlays.hazard_tsunami ? tr(langCode, '海嘯 ', '津波 ', 'Tsunami ') : ''}
-              {overlays.hazard_flood ? tr(langCode, '洪水 ', '洪水 ', 'Flood ') : ''}
-              {overlays.hazard_landslide ? tr(langCode, '土石流', '土砂災害', 'Landslide') : ''}
-            </div>
+              {(overlays.hazard_flood || overlays.hazard_tsunami || overlays.hazard_landslide) && (
+                <div style={{ marginTop: 4, fontSize: 10.5, color: '#dc2626', fontWeight: 700 }}>
+                  ⚠️ {tr(langCode, '國土地理院官方災防圖：', '国土地理院ハザードマップ：', 'GSI Hazard: ')}
+                  {overlays.hazard_tsunami ? tr(langCode, '海嘯 ', '津波 ', 'Tsunami ') : ''}
+                  {overlays.hazard_flood ? tr(langCode, '洪水 ', '洪水 ', 'Flood ') : ''}
+                  {overlays.hazard_landslide ? tr(langCode, '土石流', '土砂災害', 'Landslide') : ''}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

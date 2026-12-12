@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Layers, Map as MapIcon, Newspaper, TrainFront } from 'lucide-react';
+import { BarChart3, Layers, Map as MapIcon, Sparkles, TrainFront } from 'lucide-react';
 import AirportDrawer from './components/AirportDrawer';
+import AnalyticsNavBar from './components/AnalyticsNavBar';
 import AnalyticsView from './components/AnalyticsView';
 import ChangelogModal from './components/ChangelogModal';
 import CityAlertsDrawer from './components/CityAlertsDrawer';
 import ComparisonView from './components/ComparisonView';
 import DisasterCommandView from './components/DisasterCommandView';
+import DrawerStage from './components/DrawerStage';
 import EventsDrawer from './components/EventsDrawer';
 import ExpresswaysDrawer from './components/ExpresswaysDrawer';
 import InspectorDrawer from './components/InspectorDrawer';
@@ -20,6 +22,7 @@ import ShinkansenDrawer from './components/ShinkansenDrawer';
 import SkiSnowMarineDrawer from './components/SkiSnowMarineDrawer';
 import SmartFinderView from './components/SmartFinderView';
 import SmartOutdoorDrawer from './components/SmartOutdoorDrawer';
+import ToolsHubSheet from './components/ToolsHubSheet';
 import TopBar from './components/TopBar';
 import TravelToolkitDrawer from './components/TravelToolkitDrawer';
 import WeatherForecastDrawer from './components/WeatherForecastDrawer';
@@ -144,15 +147,20 @@ export default function App() {
       document.documentElement.lang = lang === 'ja' ? 'ja' : lang === 'zh' ? 'zh-Hant' : 'en';
       document.title = tr(
         lang,
-        'JP InfoMap Pro — 日本全能地理與實時監察平台',
-        'JP InfoMap Pro — 日本全国リアルタイムGIS・防災・交通モニター',
-        'JP InfoMap Pro — Japan Real-Time GIS, Disaster & Transit Monitor'
+        '日脈通 JP Pulse — 日本實時地理・鐵道與防災圖譜',
+        '日脈通 JP Pulse — 日本全国リアルタイムGIS・鉄道・防災アトラス',
+        'JP Pulse — Japan Live GIS, Rail & Disaster Atlas'
       );
     }
   }, [lang]);
 
   const [activeView, setActiveView] = useState('map'); // 'map' | 'command' | 'compare' | 'finder' | 'analytics'
+  const [lastAnalyticsView, setLastAnalyticsView] = useState('command');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
+  const [sidebarSearchSignal, setSidebarSearchSignal] = useState(0);
+  const [toolsHubMode, setToolsHubMode] = useState(null); // null | 'transit' | 'life'
+  const [drawerSheetMode, setDrawerSheetMode] = useState('normal'); // 'normal' | 'expanded' | 'peek'
 
   const [activeMetric, setActiveMetric] = useState('none');
   const [basemap, setBasemap] = useState('gsi_pale');
@@ -236,7 +244,36 @@ export default function App() {
     setShowToolkitDrawer(false);
     setShowOutdoorDrawer(false);
     setShowSkiMarineDrawer(false);
+    setToolsHubMode(null);
+    setDrawerSheetMode('normal');
   }, []);
+
+  const switchView = useCallback((nextView) => {
+    if (nextView === 'command' || nextView === 'compare' || nextView === 'finder' || nextView === 'analytics') {
+      setLastAnalyticsView(nextView);
+    }
+    setToolsHubMode(null);
+    setSidebarOpen(false);
+    setActiveView(nextView);
+  }, []);
+
+  const handleToggleSidebar = useCallback(() => {
+    setToolsHubMode(null);
+    if (activeView !== 'map') {
+      setActiveView('map');
+      if (typeof window !== 'undefined' && window.innerWidth >= 1100) {
+        setDesktopSidebarCollapsed(false);
+      } else {
+        setSidebarOpen(true);
+      }
+      return;
+    }
+    if (typeof window !== 'undefined' && window.innerWidth >= 1100) {
+      setDesktopSidebarCollapsed((v) => !v);
+    } else {
+      setSidebarOpen((v) => !v);
+    }
+  }, [activeView]);
 
   const loadAllLive = useCallback(async () => {
     setLoadingLive(true);
@@ -503,6 +540,8 @@ export default function App() {
     setShowToolkitDrawer(false);
     setShowOutdoorDrawer(false);
     setShowSkiMarineDrawer(false);
+    setToolsHubMode(null);
+    setDrawerSheetMode('normal');
     setSelectedPoi(poi);
     setPoiExpanded(Boolean(expandNow));
   }, []);
@@ -522,6 +561,8 @@ export default function App() {
     setShowToolkitDrawer(false);
     setShowOutdoorDrawer(false);
     setShowSkiMarineDrawer(false);
+    setToolsHubMode(null);
+    setDrawerSheetMode('normal');
     setSelectedStationId(stId);
     setPoiExpanded(Boolean(expandNow));
   }, []);
@@ -543,6 +584,8 @@ export default function App() {
     setShowToolkitDrawer(false);
     setShowOutdoorDrawer(false);
     setShowSkiMarineDrawer(false);
+    setToolsHubMode(null);
+    setDrawerSheetMode('normal');
     setSelectedPoi({
       ...stObj,
       zh: stObj.zh || `${stObj.name}駅`,
@@ -898,6 +941,373 @@ export default function App() {
 
   const liveNewsCount = cityLive?.liveNews?.length || 0;
   const activeLayerCount = Object.values(overlays).filter(Boolean).length;
+  const effTrackedVehicleId = overlays.live_trains ? trackedVehicleId : null;
+  const activeDrawerKey =
+    selectedPoi && poiExpanded
+      ? 'poi'
+      : !selectedPoi && selectedStationId && poiExpanded
+      ? 'shinkansen'
+      : activeDrawerName || (selectedPrefEntity && !selectedPoi && !selectedStationId ? 'pref' : null);
+
+  let rightDrawerNode = null;
+  if (selectedPoi && poiExpanded) {
+    rightDrawerNode = (
+      <PoiDetailDrawer
+        lang={lang}
+        poi={selectedPoi}
+        cityLive={cityLive}
+        allRailwaysData={allRailwaysData}
+        allStationsData={allStationsData}
+        loadingAllRail={loadingAllRail}
+        trackedVehicleId={effTrackedVehicleId}
+        followVehicle={followVehicle}
+        onToggleTrackVehicle={(id) => {
+          if (effTrackedVehicleId === id) {
+            setTrackedVehicleId(null);
+            setFollowVehicle(false);
+          } else {
+            setTrackedVehicleId(id);
+            setFollowVehicle(true);
+          }
+        }}
+        onFocusRailLine={handleFocusRailLine}
+        onSelectRailStation={handleSelectRailStation}
+        onSelectShinkansenStation={(id) => {
+          setOverlays((p) => ({ ...p, shinkansen: true }));
+          handleSelectShinkansenStation(id, true);
+          const st = SHINKANSEN_STATIONS[id];
+          if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
+        }}
+        onSelectUrbanLine={(u) => {
+          if (!u) return;
+          setOverlays((p) => ({ ...p, urban_rail: true }));
+          const segs = railGeo?.urban?.[u.code]?.segments?.length
+            ? railGeo.urban[u.code].segments
+            : u.coords?.length >= 2
+            ? [u.coords]
+            : [];
+          const nearPt = u.coords?.[0];
+          handleSelectPoi(
+            {
+              ...u,
+              category: 'urban_rail',
+              lat: nearPt?.[0],
+              lng: nearPt?.[1],
+            },
+            true
+          );
+          if (segs.length) {
+            setActiveTrailOverlay({
+              segments: segs,
+              color: u.color || '#0284c7',
+              lineName: u.zh,
+              trainTitle: u.zh,
+              preserveZoom: true,
+            });
+          }
+        }}
+        onHighlightTrainRoute={handleHighlightTrainRoute}
+        onHighlightLiveVehicle={(veh) => {
+          if (!veh?.track?.length) return;
+          setActiveTrailOverlay({
+            segments: [veh.track],
+            color: veh.color || '#0284c7',
+            lineName: veh.routeName || veh.zh,
+            trainTitle: `${veh.serviceName || veh.zh}${veh.originName && veh.destName ? ` · ${veh.originName}→${veh.destName}` : ''}`,
+            preserveZoom: true,
+          });
+        }}
+        onStartJourneyToPoi={(targetPoi, role = 'dest') => {
+          const placeSeed =
+            targetPoi && Number.isFinite(targetPoi.lat) && Number.isFinite(targetPoi.lng)
+              ? {
+                  id: `poi_${targetPoi.id || targetPoi.zh}`,
+                  type: 'city',
+                  zh: targetPoi.zh || targetPoi.name || '',
+                  ja: targetPoi.ja || targetPoi.name || targetPoi.zh || '',
+                  en: targetPoi.en || targetPoi.zh || '',
+                  sub: targetPoi.routeName || targetPoi.category || '',
+                  lat: targetPoi.lat,
+                  lng: targetPoi.lng,
+                }
+              : null;
+          closeAllDrawers();
+          if (role === 'origin') {
+            setJourneyInitOrigin(placeSeed);
+            setJourneyInitDest(null);
+          } else {
+            setJourneyInitOrigin(null);
+            setJourneyInitDest(placeSeed);
+          }
+          setShowJourneyDrawer(true);
+        }}
+        onCollapseToMap={() => setPoiExpanded(false)}
+        onClose={() => {
+          setSelectedPoi(null);
+          setPoiExpanded(false);
+        }}
+      />
+    );
+  } else if (!selectedPoi && selectedStationId && poiExpanded) {
+    rightDrawerNode = (
+      <ShinkansenDrawer
+        lang={lang}
+        stationId={selectedStationId}
+        cityLive={cityLive}
+        allRailwaysData={allRailwaysData}
+        allStationsData={allStationsData}
+        loadingAllRail={loadingAllRail}
+        onSelectStation={(id) => {
+          setSelectedStationId(id);
+          const st = SHINKANSEN_STATIONS[id];
+          if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
+        }}
+        onSelectRailStation={handleSelectRailStation}
+        onFocusRailLine={handleFocusRailLine}
+        onStartJourneyFromStation={(st) => {
+          closeAllDrawers();
+          setJourneyInitDest(null);
+          setJourneyInitOrigin({ id: `st_${st.id}` });
+          setShowJourneyDrawer(true);
+        }}
+        onFocusPoi={handleFocusPoi}
+        onHighlightTrainRoute={handleHighlightTrainRoute}
+        onCollapseToMap={() => setPoiExpanded(false)}
+        onClose={() => {
+          setSelectedStationId(null);
+          setPoiExpanded(false);
+        }}
+      />
+    );
+  } else if (showAlertsDrawer) {
+    rightDrawerNode = (
+      <CityAlertsDrawer
+        lang={lang}
+        initialTab={alertsTab}
+        cityLive={cityLive}
+        liveData={liveData}
+        onFocusPoi={handleFocusPoi}
+        onRefreshAll={loadAllLive}
+        onClose={() => setShowAlertsDrawer(false)}
+      />
+    );
+  } else if (showQuakeDrawer) {
+    rightDrawerNode = (
+      <QuakeVolcanoDrawer
+        lang={lang}
+        liveData={liveData}
+        geoSeismicData={geoSeismicData}
+        overlays={overlays}
+        onToggleOverlay={(k) => handleSetOverlays((p) => ({ ...p, [k]: !p[k] }))}
+        onFocusPoi={handleFocusPoi}
+        onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
+        onClose={() => setShowQuakeDrawer(false)}
+      />
+    );
+  } else if (showWeatherDrawer) {
+    rightDrawerNode = (
+      <WeatherForecastDrawer
+        lang={lang}
+        liveData={liveData}
+        overlays={overlays}
+        onToggleRainRadar={() => setOverlays((p) => ({ ...p, rain_radar: !p.rain_radar }))}
+        onRefreshWeather={loadAllLive}
+        onFocusPoi={handleFocusPoi}
+        onClose={() => setShowWeatherDrawer(false)}
+      />
+    );
+  } else if (showJourneyDrawer) {
+    rightDrawerNode = (
+      <JourneyPlannerDrawer
+        isOpen={showJourneyDrawer}
+        lang={lang}
+        initialOrigin={journeyInitOrigin}
+        initialDest={journeyInitDest}
+        activeRoute={activeRouteOverlay}
+        onSelectRoute={(opt) => setActiveRouteOverlay(opt)}
+        onSelectRouteOverlay={(opt) => setActiveRouteOverlay(opt)}
+        allStationsData={allStationsData}
+        allRailwaysData={allRailwaysData}
+        cityLive={cityLive}
+        userLocation={userLocation}
+        railAlerts={cityLive?.railAlerts || []}
+        onSelectRailStation={(st) => handleSelectRailStation(st, true)}
+        onSelectShinkansenStation={(id) => {
+          setOverlays((p) => ({ ...p, shinkansen: true }));
+          handleSelectShinkansenStation(id, true);
+          const st = SHINKANSEN_STATIONS[id];
+          if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
+        }}
+        onClose={() => setShowJourneyDrawer(false)}
+      />
+    );
+  } else if (showRouteSearchDrawer) {
+    rightDrawerNode = (
+      <RouteSearchDrawer
+        lang={lang}
+        cityLive={cityLive}
+        allRailwaysData={allRailwaysData}
+        railGeo={railGeo}
+        onSelectShinkansenLine={(code) => {
+          setOverlays((p) => ({ ...p, shinkansen: true }));
+          setSelectedShinkansen((prev) => (prev.includes(code) ? prev : [...prev, code]));
+        }}
+        onFocusPoi={handleFocusPoi}
+        onFocusRouteLine={(trObj) => {
+          if (trObj.layerKey && trObj.layerKey !== 'all_railways') setOverlays((p) => ({ ...p, [trObj.layerKey]: true }));
+          if (trObj.segments || trObj.coords) {
+            setActiveTrailOverlay({
+              segments: trObj.segments,
+              coords: trObj.coords,
+              color: trObj.color,
+              lineName: trObj.lineName || trObj.zh,
+              lineObj: trObj.lineObj || null,
+            });
+          }
+        }}
+        onOpenJourneyPlanner={() => {
+          closeAllDrawers();
+          setShowJourneyDrawer(true);
+        }}
+        onClose={() => setShowRouteSearchDrawer(false)}
+      />
+    );
+  } else if (showExpresswaysDrawer) {
+    rightDrawerNode = (
+      <ExpresswaysDrawer
+        key={`exp_${expresswaysTab}`}
+        lang={lang}
+        initialTab={expresswaysTab}
+        liveData={liveData}
+        cityLive={cityLive}
+        onFocusCorridor={(c) => handleFocusPoi({ ...c, category: 'expressways' }, 'expressways')}
+        onFocusPoi={handleFocusPoi}
+        onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
+        onClose={() => setShowExpresswaysDrawer(false)}
+      />
+    );
+  } else if (showAirportDrawer) {
+    rightDrawerNode = (
+      <AirportDrawer
+        lang={lang}
+        cityLive={cityLive}
+        onFocusPoi={handleFocusPoi}
+        onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
+        onClose={() => setShowAirportDrawer(false)}
+      />
+    );
+  } else if (showEventsDrawer) {
+    rightDrawerNode = (
+      <EventsDrawer
+        lang={lang}
+        onFocusPoi={handleFocusPoi}
+        onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
+        onSelectPrefecture={handleSelectPrefecture}
+        onClose={() => setShowEventsDrawer(false)}
+      />
+    );
+  } else if (showToolkitDrawer) {
+    rightDrawerNode = (
+      <TravelToolkitDrawer
+        lang={lang}
+        jpyRates={jpyRates}
+        cityLive={cityLive}
+        onFocusPoi={handleFocusPoi}
+        onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
+        onClose={() => setShowToolkitDrawer(false)}
+      />
+    );
+  } else if (showOutdoorDrawer) {
+    rightDrawerNode = (
+      <SmartOutdoorDrawer
+        lang={lang}
+        onSelectTrailOverlay={(trObj) => setActiveTrailOverlay(trObj)}
+        onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
+        onClose={() => setShowOutdoorDrawer(false)}
+      />
+    );
+  } else if (showSkiMarineDrawer) {
+    rightDrawerNode = (
+      <SkiSnowMarineDrawer
+        lang={lang}
+        skiSnowLive={skiSnowLive}
+        marineLive={marineLive}
+        onFocusPoi={handleFocusPoi}
+        onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
+        onClose={() => setShowSkiMarineDrawer(false)}
+      />
+    );
+  } else if (showNearbyDrawer) {
+    rightDrawerNode = (
+      <NearbyLocationDrawer
+        lang={lang}
+        userLocation={userLocation}
+        liveData={liveData}
+        onSimulateLocation={handleSimulateLocation}
+        onSelectShinkansenStation={(id) => {
+          setOverlays((p) => ({ ...p, shinkansen: true }));
+          handleSelectShinkansenStation(id, true);
+          const st = SHINKANSEN_STATIONS[id];
+          if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
+        }}
+        onFocusPoi={handleFocusPoi}
+        onClose={() => setShowNearbyDrawer(false)}
+      />
+    );
+  } else if (selectedPrefEntity && !activeDrawerName && !selectedPoi && !selectedStationId) {
+    rightDrawerNode = (
+      <InspectorDrawer
+        lang={lang}
+        entity={selectedPrefEntity}
+        prefectures={enrichedPrefectures}
+        compareIds={compareIds}
+        onToggleCompare={(id) =>
+          setCompareIds((prev) =>
+            prev.includes(id)
+              ? prev.length > 2
+                ? prev.filter((x) => x !== id)
+                : prev
+              : prev.length >= 4
+              ? [...prev.slice(1), id]
+              : [...prev, id]
+          )
+        }
+        onSelectPrefecture={(pid) => {
+          setSelectedPrefId(pid);
+          const target = enrichedPrefectures.find((p) => p.id === pid);
+          if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
+        }}
+        onSelectShinkansenStation={(id) => {
+          setOverlays((p) => ({ ...p, shinkansen: true }));
+          handleSelectShinkansenStation(id, true);
+        }}
+        onSimulateLocation={(loc) => {
+          handleSimulateLocation(loc);
+          closeAllDrawers();
+          setShowNearbyDrawer(true);
+        }}
+        onOpenWeatherForPref={() => {
+          closeAllDrawers();
+          setShowWeatherDrawer(true);
+        }}
+        onOpenCompareView={() => switchView('compare')}
+        onClose={() => setSelectedPrefId(null)}
+        liveData={liveData}
+        geoSeismicData={geoSeismicData}
+        onEnableLayer={(k) => handleSetOverlays((p) => ({ ...p, [k]: true }))}
+      />
+    );
+  }
+
+  const isAnalyticsActive = ['command', 'compare', 'finder', 'analytics'].includes(activeView);
+  const transitTabActive =
+    activeView === 'map' &&
+    (toolsHubMode === 'transit' ||
+      ['journey', 'route_search', 'expressways', 'airport', 'nearby', 'shinkansen'].includes(activeDrawerName));
+  const lifeTabActive =
+    activeView === 'map' &&
+    (toolsHubMode === 'life' ||
+      ['alerts', 'quake', 'weather', 'events', 'toolkit', 'outdoor', 'ski_marine'].includes(activeDrawerName));
 
   return (
     <div className="app-shell">
@@ -906,11 +1316,12 @@ export default function App() {
         onSetLang={setLang}
         onToggleLang={() => setLang((l) => (l === 'zh' ? 'ja' : l === 'ja' ? 'en' : 'zh'))}
         activeView={activeView}
-        setActiveView={setActiveView}
+        setActiveView={switchView}
         compareCount={compareIds.length}
         activeDrawer={activeDrawerName}
         sidebarOpen={sidebarOpen}
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        desktopSidebarCollapsed={desktopSidebarCollapsed}
+        onToggleSidebar={handleToggleSidebar}
         liveData={liveData}
         cityLive={cityLive}
         jpyRates={jpyRates}
@@ -965,8 +1376,6 @@ export default function App() {
           setShowSkiMarineDrawer(true);
         }}
         onLocateMe={handleLocateMe}
-        overlays={overlays}
-        setOverlays={handleSetOverlays}
       />
 
       {activeView === 'map' && (
@@ -976,6 +1385,8 @@ export default function App() {
           <LeftControlPanel
             lang={lang}
             isOpen={sidebarOpen}
+            isDesktopCollapsed={desktopSidebarCollapsed}
+            focusSearchSignal={sidebarSearchSignal}
             activeMetric={activeMetric}
             setActiveMetric={setActiveMetric}
             basemap={basemap}
@@ -1000,10 +1411,6 @@ export default function App() {
               ensureAllRailLoaded();
               setActiveTrailOverlay({ segments: line.s, color: line.col, lineName: line.n, lineObj: line });
             }}
-            onOpenJourneyPlanner={() => {
-              closeAllDrawers();
-              setShowJourneyDrawer(true);
-            }}
             onOpenRouteSearch={() => {
               closeAllDrawers();
               setShowRouteSearchDrawer(true);
@@ -1023,493 +1430,232 @@ export default function App() {
             totalLayerCount={Object.keys(DEFAULT_OVERLAYS).length}
           />
 
-          {(() => {
-            const effTrackedVehicleId = overlays.live_trains ? trackedVehicleId : null;
-            return (
-              <>
-                <JPMapCanvas
-                  lang={lang}
-                  basemap={basemap}
-                  setBasemap={setBasemap}
-                  activeMetric={activeMetric}
-                  setActiveMetric={setActiveMetric}
-                  prefectures={enrichedPrefectures}
-                  prefGeoJson={prefGeoJson}
-                  railGeo={railGeo}
-                  expresswaysGeo={expresswaysGeo}
-                  allRailwaysData={allRailwaysData}
-                  allStationsData={allStationsData}
-                  loadingAllRail={loadingAllRail}
-                  amenityData={amenityData}
-                  loadingAmenities={loadingAmenities}
-                  selectedRailCats={selectedRailCats}
-                  selectedPrefId={selectedPrefId}
-                  onSelectPrefecture={handleSelectPrefecture}
-                  overlays={overlays}
-                  setOverlays={handleSetOverlays}
-                  selectedShinkansen={selectedShinkansen}
-                  geoSeismicData={geoSeismicData}
-                  liveData={liveData}
-                  cityLive={cityLive}
-                  marineLive={marineLive}
-                  skiSnowLive={skiSnowLive}
-                  flyTarget={flyTarget}
-                  activeRouteOverlay={activeRouteOverlay}
-                  activeTrailOverlay={activeTrailOverlay}
-                  onClearRouteOverlay={() => setActiveRouteOverlay(null)}
-                  onClearTrailOverlay={() => setActiveTrailOverlay(null)}
-                  onSelectPoi={handleSelectPoi}
-                  onSelectShinkansenStation={handleSelectShinkansenStation}
-                  onExpandPoi={handleExpandPoi}
-                  userLocation={userLocation}
-                  onLocateMe={handleLocateMe}
-                  onOpenJourneyPlanner={() => {
-                    closeAllDrawers();
-                    setShowJourneyDrawer(true);
-                  }}
-                  onResetMetric={() => setActiveMetric('none')}
-                  measureMode={measureMode}
-                  setMeasureMode={setMeasureMode}
-                  trackedVehicleId={effTrackedVehicleId}
-                  followVehicle={followVehicle}
-                  onTrackVehicle={(id, follow = true) => {
-                    setTrackedVehicleId(id);
-                    setFollowVehicle(Boolean(follow));
-                  }}
-                  onToggleFollowVehicle={() => setFollowVehicle((p) => !p)}
-                  onStopTrackingVehicle={() => {
-                    setTrackedVehicleId(null);
-                    setFollowVehicle(false);
-                  }}
-                />
+          <JPMapCanvas
+            lang={lang}
+            basemap={basemap}
+            setBasemap={setBasemap}
+            activeMetric={activeMetric}
+            setActiveMetric={setActiveMetric}
+            prefectures={enrichedPrefectures}
+            prefGeoJson={prefGeoJson}
+            railGeo={railGeo}
+            expresswaysGeo={expresswaysGeo}
+            allRailwaysData={allRailwaysData}
+            allStationsData={allStationsData}
+            loadingAllRail={loadingAllRail}
+            amenityData={amenityData}
+            loadingAmenities={loadingAmenities}
+            selectedRailCats={selectedRailCats}
+            selectedPrefId={selectedPrefId}
+            onSelectPrefecture={handleSelectPrefecture}
+            overlays={overlays}
+            setOverlays={handleSetOverlays}
+            selectedShinkansen={selectedShinkansen}
+            geoSeismicData={geoSeismicData}
+            liveData={liveData}
+            cityLive={cityLive}
+            marineLive={marineLive}
+            skiSnowLive={skiSnowLive}
+            flyTarget={flyTarget}
+            activeRouteOverlay={activeRouteOverlay}
+            activeTrailOverlay={activeTrailOverlay}
+            onClearRouteOverlay={() => setActiveRouteOverlay(null)}
+            onClearTrailOverlay={() => setActiveTrailOverlay(null)}
+            onSelectPoi={handleSelectPoi}
+            onSelectShinkansenStation={handleSelectShinkansenStation}
+            onExpandPoi={handleExpandPoi}
+            userLocation={userLocation}
+            onLocateMe={handleLocateMe}
+            onOpenJourneyPlanner={() => {
+              closeAllDrawers();
+              setShowJourneyDrawer(true);
+            }}
+            onResetMetric={() => setActiveMetric('none')}
+            measureMode={measureMode}
+            setMeasureMode={setMeasureMode}
+            trackedVehicleId={effTrackedVehicleId}
+            followVehicle={followVehicle}
+            onTrackVehicle={(id, follow = true) => {
+              setTrackedVehicleId(id);
+              setFollowVehicle(Boolean(follow));
+            }}
+            onToggleFollowVehicle={() => setFollowVehicle((p) => !p)}
+            onStopTrackingVehicle={() => {
+              setTrackedVehicleId(null);
+              setFollowVehicle(false);
+            }}
+            desktopSidebarCollapsed={desktopSidebarCollapsed}
+            onExpandSidebar={() => {
+              setDesktopSidebarCollapsed(false);
+              setSidebarOpen(true);
+            }}
+            onOpenMobileSearch={() => {
+              setToolsHubMode(null);
+              setSidebarOpen(true);
+              setSidebarSearchSignal((n) => n + 1);
+            }}
+          />
 
-                {selectedPoi && poiExpanded && (
-                  <PoiDetailDrawer
-                    lang={lang}
-                    poi={selectedPoi}
-                    cityLive={cityLive}
-                    allRailwaysData={allRailwaysData}
-                    allStationsData={allStationsData}
-                    loadingAllRail={loadingAllRail}
-                    trackedVehicleId={effTrackedVehicleId}
-                    followVehicle={followVehicle}
-                    onToggleTrackVehicle={(id) => {
-                      if (effTrackedVehicleId === id) {
-                        setTrackedVehicleId(null);
-                        setFollowVehicle(false);
-                      } else {
-                        setTrackedVehicleId(id);
-                        setFollowVehicle(true);
-                      }
-                    }}
-              onFocusRailLine={handleFocusRailLine}
-              onSelectRailStation={handleSelectRailStation}
-              onSelectShinkansenStation={(id) => {
-                setOverlays((p) => ({ ...p, shinkansen: true }));
-                handleSelectShinkansenStation(id, true);
-                const st = SHINKANSEN_STATIONS[id];
-                if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
-              }}
-              onSelectUrbanLine={(u) => {
-                if (!u) return;
-                setOverlays((p) => ({ ...p, urban_rail: true }));
-                const segs = railGeo?.urban?.[u.code]?.segments?.length
-                  ? railGeo.urban[u.code].segments
-                  : u.coords?.length >= 2
-                  ? [u.coords]
-                  : [];
-                const nearPt = u.coords?.[0];
-                handleSelectPoi(
-                  {
-                    ...u,
-                    category: 'urban_rail',
-                    lat: nearPt?.[0],
-                    lng: nearPt?.[1],
-                  },
-                  true
-                );
-                if (segs.length) {
-                  setActiveTrailOverlay({
-                    segments: segs,
-                    color: u.color || '#0284c7',
-                    lineName: u.zh,
-                    trainTitle: u.zh,
-                    preserveZoom: true,
-                  });
-                }
-              }}
-              onHighlightTrainRoute={handleHighlightTrainRoute}
-              onHighlightLiveVehicle={(veh) => {
-                if (!veh?.track?.length) return;
-                setActiveTrailOverlay({
-                  segments: [veh.track],
-                  color: veh.color || '#0284c7',
-                  lineName: veh.routeName || veh.zh,
-                  trainTitle: `${veh.serviceName || veh.zh}${veh.originName && veh.destName ? ` · ${veh.originName}→${veh.destName}` : ''}`,
-                  preserveZoom: true,
-                });
-              }}
-                  onStartJourneyToPoi={(targetPoi, role = 'dest') => {
-                    const placeSeed =
-                      targetPoi && Number.isFinite(targetPoi.lat) && Number.isFinite(targetPoi.lng)
-                        ? {
-                            id: `poi_${targetPoi.id || targetPoi.zh}`,
-                            type: 'city',
-                            zh: targetPoi.zh || targetPoi.name || '',
-                            ja: targetPoi.ja || targetPoi.name || targetPoi.zh || '',
-                            en: targetPoi.en || targetPoi.zh || '',
-                            sub: targetPoi.routeName || targetPoi.category || '',
-                            lat: targetPoi.lat,
-                            lng: targetPoi.lng,
-                          }
-                        : null;
-                    closeAllDrawers();
-                    if (role === 'origin') {
-                      setJourneyInitOrigin(placeSeed);
-                      setJourneyInitDest(null);
-                    } else {
-                      setJourneyInitOrigin(null);
-                      setJourneyInitDest(placeSeed);
-                    }
-                    setShowJourneyDrawer(true);
-                  }}
-                  onCollapseToMap={() => setPoiExpanded(false)}
-                  onClose={() => {
-                    setSelectedPoi(null);
-                    setPoiExpanded(false);
-                  }}
-                />
-              )}
-              </>
-            );
-          })()}
-
-          {!selectedPoi && selectedStationId && poiExpanded && (
-            <ShinkansenDrawer
+          {rightDrawerNode && (
+            <DrawerStage
               lang={lang}
-              stationId={selectedStationId}
-              cityLive={cityLive}
-              allRailwaysData={allRailwaysData}
-              allStationsData={allStationsData}
-              loadingAllRail={loadingAllRail}
-              onSelectStation={(id) => {
-                setSelectedStationId(id);
-                const st = SHINKANSEN_STATIONS[id];
-                if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
-              }}
-              onSelectRailStation={handleSelectRailStation}
-              onFocusRailLine={handleFocusRailLine}
-              onStartJourneyFromStation={(st) => {
-                closeAllDrawers();
-                setJourneyInitDest(null);
-                setJourneyInitOrigin({ id: `st_${st.id}` });
-                setShowJourneyDrawer(true);
-              }}
-              onFocusPoi={handleFocusPoi}
-              onHighlightTrainRoute={handleHighlightTrainRoute}
-              onCollapseToMap={() => setPoiExpanded(false)}
-              onClose={() => {
-                setSelectedStationId(null);
-                setPoiExpanded(false);
-              }}
-            />
-          )}
-
-          {showAlertsDrawer && (
-            <CityAlertsDrawer
-              lang={lang}
-              initialTab={alertsTab}
-              cityLive={cityLive}
-              liveData={liveData}
-              onFocusPoi={handleFocusPoi}
-              onRefreshAll={loadAllLive}
-              onClose={() => setShowAlertsDrawer(false)}
-            />
-          )}
-
-          {showQuakeDrawer && (
-            <QuakeVolcanoDrawer
-              lang={lang}
-              liveData={liveData}
-              geoSeismicData={geoSeismicData}
-              overlays={overlays}
-              onToggleOverlay={(k) => handleSetOverlays((p) => ({ ...p, [k]: !p[k] }))}
-              onFocusPoi={handleFocusPoi}
-              onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
-              onClose={() => setShowQuakeDrawer(false)}
-            />
-          )}
-
-          {showWeatherDrawer && (
-            <WeatherForecastDrawer
-              lang={lang}
-              liveData={liveData}
-              overlays={overlays}
-              onToggleRainRadar={() => setOverlays((p) => ({ ...p, rain_radar: !p.rain_radar }))}
-              onRefreshWeather={loadAllLive}
-              onFocusPoi={handleFocusPoi}
-              onClose={() => setShowWeatherDrawer(false)}
-            />
-          )}
-
-          {showJourneyDrawer && (
-            <JourneyPlannerDrawer
-              isOpen={showJourneyDrawer}
-              lang={lang}
-              initialOrigin={journeyInitOrigin}
-              initialDest={journeyInitDest}
-              activeRoute={activeRouteOverlay}
-              onSelectRoute={(opt) => setActiveRouteOverlay(opt)}
-              onSelectRouteOverlay={(opt) => setActiveRouteOverlay(opt)}
-              allStationsData={allStationsData}
-              allRailwaysData={allRailwaysData}
-              cityLive={cityLive}
-              userLocation={userLocation}
-              railAlerts={cityLive?.railAlerts || []}
-              onSelectRailStation={(st) => handleSelectRailStation(st, true)}
-              onSelectShinkansenStation={(id) => {
-                setOverlays((p) => ({ ...p, shinkansen: true }));
-                handleSelectShinkansenStation(id, true);
-                const st = SHINKANSEN_STATIONS[id];
-                if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
-              }}
-              onClose={() => setShowJourneyDrawer(false)}
-            />
-          )}
-
-          {showRouteSearchDrawer && (
-            <RouteSearchDrawer
-              lang={lang}
-              cityLive={cityLive}
-              allRailwaysData={allRailwaysData}
-              railGeo={railGeo}
-              onSelectShinkansenLine={(code) => {
-                setOverlays((p) => ({ ...p, shinkansen: true }));
-                setSelectedShinkansen((prev) => (prev.includes(code) ? prev : [...prev, code]));
-              }}
-              onFocusPoi={handleFocusPoi}
-              onFocusRouteLine={(tr) => {
-                if (tr.layerKey && tr.layerKey !== 'all_railways') setOverlays((p) => ({ ...p, [tr.layerKey]: true }));
-                if (tr.segments || tr.coords) {
-                  setActiveTrailOverlay({
-                    segments: tr.segments,
-                    coords: tr.coords,
-                    color: tr.color,
-                    lineName: tr.lineName || tr.zh,
-                    lineObj: tr.lineObj || null,
-                  });
-                }
-              }}
-              onOpenJourneyPlanner={() => {
-                closeAllDrawers();
-                setShowJourneyDrawer(true);
-              }}
-              onClose={() => setShowRouteSearchDrawer(false)}
-            />
-          )}
-
-          {showExpresswaysDrawer && (
-            <ExpresswaysDrawer
-              key={`exp_${expresswaysTab}`}
-              lang={lang}
-              initialTab={expresswaysTab}
-              liveData={liveData}
-              cityLive={cityLive}
-              onFocusCorridor={(c) => handleFocusPoi({ ...c, category: 'expressways' }, 'expressways')}
-              onFocusPoi={handleFocusPoi}
-              onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
-              onClose={() => setShowExpresswaysDrawer(false)}
-            />
-          )}
-
-          {showAirportDrawer && (
-            <AirportDrawer
-              lang={lang}
-              cityLive={cityLive}
-              onFocusPoi={handleFocusPoi}
-              onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
-              onClose={() => setShowAirportDrawer(false)}
-            />
-          )}
-
-          {showEventsDrawer && (
-            <EventsDrawer
-              lang={lang}
-              onFocusPoi={handleFocusPoi}
-              onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
-              onSelectPrefecture={handleSelectPrefecture}
-              onClose={() => setShowEventsDrawer(false)}
-            />
-          )}
-
-          {showToolkitDrawer && (
-            <TravelToolkitDrawer
-              lang={lang}
-              jpyRates={jpyRates}
-              cityLive={cityLive}
-              onFocusPoi={handleFocusPoi}
-              onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
-              onClose={() => setShowToolkitDrawer(false)}
-            />
-          )}
-
-          {showOutdoorDrawer && (
-            <SmartOutdoorDrawer
-              lang={lang}
-              onSelectTrailOverlay={(tr) => setActiveTrailOverlay(tr)}
-              onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
-              onClose={() => setShowOutdoorDrawer(false)}
-            />
-          )}
-
-          {showSkiMarineDrawer && (
-            <SkiSnowMarineDrawer
-              lang={lang}
-              skiSnowLive={skiSnowLive}
-              marineLive={marineLive}
-              onFocusPoi={handleFocusPoi}
-              onEnableLayer={(k) => setOverlays((p) => ({ ...p, [k]: true }))}
-              onClose={() => setShowSkiMarineDrawer(false)}
-            />
-          )}
-
-          {showNearbyDrawer && (
-            <NearbyLocationDrawer
-              lang={lang}
-              userLocation={userLocation}
-              liveData={liveData}
-              onSimulateLocation={handleSimulateLocation}
-              onSelectShinkansenStation={(id) => {
-                setOverlays((p) => ({ ...p, shinkansen: true }));
-                handleSelectShinkansenStation(id, true);
-                const st = SHINKANSEN_STATIONS[id];
-                if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
-              }}
-              onFocusPoi={handleFocusPoi}
-              onClose={() => setShowNearbyDrawer(false)}
-            />
-          )}
-
-          {selectedPrefEntity && !activeDrawerName && !selectedPoi && !selectedStationId && (
-            <InspectorDrawer
-              lang={lang}
-              entity={selectedPrefEntity}
-              prefectures={enrichedPrefectures}
-              compareIds={compareIds}
-              onToggleCompare={(id) =>
-                setCompareIds((prev) =>
-                  prev.includes(id)
-                    ? prev.length > 2
-                      ? prev.filter((x) => x !== id)
-                      : prev
-                    : prev.length >= 4
-                    ? [...prev.slice(1), id]
-                    : [...prev, id]
-                )
-              }
-              onSelectPrefecture={(pid) => {
-                setSelectedPrefId(pid);
-                const target = enrichedPrefectures.find((p) => p.id === pid);
-                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
-              }}
-              onSelectShinkansenStation={(id) => {
-                setOverlays((p) => ({ ...p, shinkansen: true }));
-                handleSelectShinkansenStation(id, true);
-              }}
-              onSimulateLocation={(loc) => {
-                handleSimulateLocation(loc);
-                closeAllDrawers();
-                setShowNearbyDrawer(true);
-              }}
-              onOpenWeatherForPref={() => {
-                closeAllDrawers();
-                setShowWeatherDrawer(true);
-              }}
-              onOpenCompareView={() => setActiveView('compare')}
-              onClose={() => setSelectedPrefId(null)}
-              liveData={liveData}
-              geoSeismicData={geoSeismicData}
-              onEnableLayer={(k) => handleSetOverlays((p) => ({ ...p, [k]: true }))}
-            />
+              drawerKey={activeDrawerKey}
+              sheetMode={drawerSheetMode}
+              setSheetMode={setDrawerSheetMode}
+              onClose={closeAllDrawers}
+            >
+              {rightDrawerNode}
+            </DrawerStage>
           )}
         </main>
       )}
 
-      {activeView === 'command' && (
-        <DisasterCommandView
-          lang={lang}
-          prefectures={enrichedPrefectures}
-          liveData={liveData}
-          geoSeismicData={geoSeismicData}
-          cityLive={cityLive}
-          onInspectOnMap={(pid) => {
-            setActiveView('map');
-            handleSelectPrefecture(pid);
-            const target = enrichedPrefectures.find((p) => p.id === pid);
-            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
-          }}
-          onOpenHazardMap={(layerKey) => {
-            setActiveView('map');
-            setOverlays((p) => ({ ...p, [layerKey]: true }));
-          }}
-        />
+      {isAnalyticsActive && (
+        <div className="analytics-workspace">
+          <AnalyticsNavBar
+            lang={lang}
+            activeView={activeView}
+            setActiveView={switchView}
+            compareCount={compareIds.length}
+          />
+
+          {activeView === 'command' && (
+            <DisasterCommandView
+              lang={lang}
+              prefectures={enrichedPrefectures}
+              liveData={liveData}
+              geoSeismicData={geoSeismicData}
+              cityLive={cityLive}
+              onInspectOnMap={(pid) => {
+                switchView('map');
+                handleSelectPrefecture(pid);
+                const target = enrichedPrefectures.find((p) => p.id === pid);
+                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
+              }}
+              onOpenHazardMap={(layerKey) => {
+                switchView('map');
+                setOverlays((p) => ({ ...p, [layerKey]: true }));
+              }}
+            />
+          )}
+
+          {activeView === 'compare' && (
+            <ComparisonView
+              lang={lang}
+              prefectures={enrichedPrefectures}
+              compareIds={compareIds}
+              setCompareIds={setCompareIds}
+              onInspectOnMap={(pid) => {
+                switchView('map');
+                handleSelectPrefecture(pid);
+                const target = enrichedPrefectures.find((p) => p.id === pid);
+                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
+              }}
+            />
+          )}
+
+          {activeView === 'finder' && (
+            <SmartFinderView
+              lang={lang}
+              prefectures={enrichedPrefectures}
+              onInspectOnMap={(pid) => {
+                switchView('map');
+                handleSelectPrefecture(pid);
+                const target = enrichedPrefectures.find((p) => p.id === pid);
+                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
+              }}
+              onCompareTop={(ids) => {
+                setCompareIds(ids);
+                switchView('compare');
+              }}
+            />
+          )}
+
+          {activeView === 'analytics' && (
+            <AnalyticsView
+              lang={lang}
+              regions={JP_REGIONS}
+              prefectures={enrichedPrefectures}
+              onInspectOnMap={(pid) => {
+                switchView('map');
+                handleSelectPrefecture(pid);
+                const target = enrichedPrefectures.find((p) => p.id === pid);
+                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
+              }}
+              onAddToCompare={(pid) => {
+                setCompareIds((prev) => (prev.includes(pid) ? prev : [...prev.slice(0, 3), pid]));
+                switchView('compare');
+              }}
+            />
+          )}
+        </div>
       )}
 
-      {activeView === 'compare' && (
-        <ComparisonView
-          lang={lang}
-          prefectures={enrichedPrefectures}
-          compareIds={compareIds}
-          setCompareIds={setCompareIds}
-          onInspectOnMap={(pid) => {
-            setActiveView('map');
-            handleSelectPrefecture(pid);
-            const target = enrichedPrefectures.find((p) => p.id === pid);
-            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
-          }}
-        />
-      )}
+      <ToolsHubSheet
+        lang={lang}
+        mode={toolsHubMode}
+        onClose={() => setToolsHubMode(null)}
+        overlays={overlays}
+        onToggleLiveTrains={() => handleSetOverlays((p) => ({ ...p, live_trains: !p.live_trains }))}
+        liveData={liveData}
+        cityLive={cityLive}
+        jpyRates={jpyRates}
+        onOpenJourneyPlanner={() => {
+          closeAllDrawers();
+          setShowJourneyDrawer(true);
+        }}
+        onOpenRouteSearch={() => {
+          closeAllDrawers();
+          setShowRouteSearchDrawer(true);
+        }}
+        onOpenExpresswaysDrawer={(tab = 'expressways') => {
+          closeAllDrawers();
+          setExpresswaysTab(tab);
+          setShowExpresswaysDrawer(true);
+        }}
+        onOpenAirportDrawer={() => {
+          closeAllDrawers();
+          setShowAirportDrawer(true);
+        }}
+        onLocateMe={handleLocateMe}
+        onOpenQuakeDrawer={() => {
+          closeAllDrawers();
+          setShowQuakeDrawer(true);
+        }}
+        onOpenAlertsDrawer={(tab = 'news') => {
+          closeAllDrawers();
+          setAlertsTab(tab);
+          setShowAlertsDrawer(true);
+        }}
+        onOpenWeatherDrawer={() => {
+          closeAllDrawers();
+          setShowWeatherDrawer(true);
+        }}
+        onOpenToolkitDrawer={() => {
+          closeAllDrawers();
+          setShowToolkitDrawer(true);
+        }}
+        onOpenEventsDrawer={() => {
+          closeAllDrawers();
+          setShowEventsDrawer(true);
+        }}
+        onOpenSkiMarineDrawer={() => {
+          closeAllDrawers();
+          setShowSkiMarineDrawer(true);
+        }}
+        onOpenOutdoorDrawer={() => {
+          closeAllDrawers();
+          setShowOutdoorDrawer(true);
+        }}
+        onOpenChangelog={handleOpenChangelog}
+      />
 
-      {activeView === 'finder' && (
-        <SmartFinderView
-          lang={lang}
-          prefectures={enrichedPrefectures}
-          onInspectOnMap={(pid) => {
-            setActiveView('map');
-            handleSelectPrefecture(pid);
-            const target = enrichedPrefectures.find((p) => p.id === pid);
-            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
-          }}
-          onCompareTop={(ids) => {
-            setCompareIds(ids);
-            setActiveView('compare');
-          }}
-        />
-      )}
-
-      {activeView === 'analytics' && (
-        <AnalyticsView
-          lang={lang}
-          regions={JP_REGIONS}
-          prefectures={enrichedPrefectures}
-          onInspectOnMap={(pid) => {
-            setActiveView('map');
-            handleSelectPrefecture(pid);
-            const target = enrichedPrefectures.find((p) => p.id === pid);
-            if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
-          }}
-          onAddToCompare={(pid) => {
-            setCompareIds((prev) => (prev.includes(pid) ? prev : [...prev.slice(0, 3), pid]));
-            setActiveView('compare');
-          }}
-        />
-      )}
-
-      {/* Mobile Bottom 5-Tab Navigation */}
-      <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
+      {/* Mobile & Tablet Bottom 5-Tab Navigation */}
+      <nav className="mobile-bottom-nav" aria-label={tr(lang, '行動導航列', 'モバイルナビ', 'Mobile Navigation')}>
         <button
+          id="mnav-map"
           type="button"
-          className={`mobile-nav-btn ${activeView === 'map' && !sidebarOpen && !showAlertsDrawer && !showJourneyDrawer ? 'active' : ''}`}
+          className={`mobile-nav-btn ${activeView === 'map' && !sidebarOpen && !toolsHubMode && !rightDrawerNode ? 'active' : ''}`}
           onClick={() => {
             setActiveView('map');
             setSidebarOpen(false);
@@ -1521,31 +1667,56 @@ export default function App() {
         </button>
 
         <button
+          id="mnav-explore"
           type="button"
           className={`mobile-nav-btn ${activeView === 'map' && sidebarOpen ? 'active' : ''}`}
           onClick={() => {
             setActiveView('map');
+            setToolsHubMode(null);
             setSidebarOpen((v) => !v);
           }}
         >
           <Layers size={18} />
-          <span>{tr(lang, '圖層', 'レイヤー', 'Layers')}</span>
+          <span>{tr(lang, '探索', '探索', 'Explore')}</span>
           {activeLayerCount > 0 && <span className="mobile-nav-badge">{activeLayerCount}</span>}
         </button>
 
         <button
+          id="mnav-transit"
           type="button"
-          className={`mobile-nav-btn ${activeView === 'map' && showAlertsDrawer ? 'active' : ''}`}
+          className={`mobile-nav-btn ${transitTabActive ? 'active' : ''}`}
           onClick={() => {
             setActiveView('map');
             setSidebarOpen(false);
-            closeAllDrawers();
-            setAlertsTab('news');
-            setShowAlertsDrawer(true);
+            if (toolsHubMode === 'transit') {
+              setToolsHubMode(null);
+            } else {
+              closeAllDrawers();
+              setToolsHubMode('transit');
+            }
           }}
         >
-          <Newspaper size={18} />
-          <span>{tr(lang, '速報', '速報', 'News')}</span>
+          <TrainFront size={18} />
+          <span>{tr(lang, '交通', '交通', 'Transit')}</span>
+        </button>
+
+        <button
+          id="mnav-life"
+          type="button"
+          className={`mobile-nav-btn ${lifeTabActive ? 'active' : ''}`}
+          onClick={() => {
+            setActiveView('map');
+            setSidebarOpen(false);
+            if (toolsHubMode === 'life') {
+              setToolsHubMode(null);
+            } else {
+              closeAllDrawers();
+              setToolsHubMode('life');
+            }
+          }}
+        >
+          <Sparkles size={18} />
+          <span>{tr(lang, '資訊', '情報', 'Info')}</span>
           {liveNewsCount > 0 && (
             <span className="mobile-nav-badge" style={{ background: '#4f46e5' }}>
               {liveNewsCount}
@@ -1554,33 +1725,11 @@ export default function App() {
         </button>
 
         <button
+          id="mnav-stats"
           type="button"
-          className={`mobile-nav-btn ${activeView === 'map' && showJourneyDrawer ? 'active' : ''}`}
+          className={`mobile-nav-btn ${isAnalyticsActive ? 'active' : ''}`}
           onClick={() => {
-            setActiveView('map');
-            setSidebarOpen(false);
-            closeAllDrawers();
-            setShowJourneyDrawer(true);
-          }}
-        >
-          <TrainFront size={18} />
-          <span>{tr(lang, '鐵路', '鉄道', 'Rail')}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeView === 'command' || activeView === 'analytics' || activeView === 'compare' || activeView === 'finder' ? 'active' : ''}`}
-          onClick={() => {
-            setSidebarOpen(false);
-            setActiveView(
-              activeView === 'command'
-                ? 'analytics'
-                : activeView === 'analytics'
-                ? 'compare'
-                : activeView === 'compare'
-                ? 'finder'
-                : 'command'
-            );
+            switchView(lastAnalyticsView);
           }}
         >
           <BarChart3 size={18} />

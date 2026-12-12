@@ -11,7 +11,7 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
-    console.error('JP InfoMap ErrorBoundary caught:', error, info);
+    console.error('JP Pulse ErrorBoundary caught:', error, info);
   }
 
   render() {
@@ -29,7 +29,7 @@ export default class ErrorBoundary extends Component {
           }}
         >
           <h2 style={{ margin: '0 0 8px', color: '#b91c1c', fontSize: 18 }}>
-            JP InfoMap Pro — 介面載入異常
+            日脈通 JP Pulse — 介面載入異常
           </h2>
           <p style={{ margin: '0 0 14px', fontSize: 13, color: '#475569' }}>
             {this.state.message}
