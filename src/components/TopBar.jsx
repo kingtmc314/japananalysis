@@ -259,7 +259,7 @@ export default function TopBar({
                   )}
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'airport' ? 'active' : ''}`} onClick={() => runNavAction(onOpenAirportDrawer)}>
-                  <span>✈️ {tr(lang, '全國 45 機場＋22 實時 METAR', '全国45空港 + 22リアルタイムMETAR', 'All 45 Airports & 22 METAR')}</span>
+                  <span>✈️ {tr(lang, '全國 46 機場＋22 實時 METAR', '全国46空港 + 22リアルタイムMETAR', 'All 46 Airports & 22 METAR')}</span>
                   {metarCount > 0 && <span className="nav-dropdown-badge on">{metarCount}</span>}
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'nearby' ? 'active' : ''}`} onClick={() => runNavAction(onLocateMe)}>

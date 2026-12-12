@@ -1,9 +1,36 @@
 // 日脈通 JP Pulse Version & Trilingual Manual Data
 
-export const APP_VERSION = 'v3.0.0';
+export const APP_VERSION = 'v3.1.0';
 export const APP_RELEASE_DATE = '2026-12-12';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v3.1.0',
+    date: '2026-12-12',
+    titleZh: '日脈通 JP Pulse v3.1.0 — 真實免費日本交通 API 接入、全交通時段與速度校正及 59 圖層全系統稽核',
+    titleJa: '日脈通 JP Pulse v3.1.0 — 無料公式リアルタイムAPI連携・運行時間帯＆速度校正・全59レイヤー総点検',
+    titleEn: 'JP Pulse v3.1.0 — Live Japan Transit API Integration, Schedule Physics Overhaul & 59-Layer Accuracy Audit',
+    items: [
+      {
+        type: 'feat',
+        zh: '【免費無須金鑰實時交通 API 整合與透明標示】新增 Vercel Serverless 實時彙整端點 `/api/jp-transit-live`，同步串接 ADS-B Open Data（日本上空真實航空機 GPS／高度／航向／地速）、JR西日本官方 API v3（關西 10 大幹線實測在線列車與延誤，精確過濾夜間停泊車）及 ODPT 東京都交通局公開 API v4（都營地鐵・荒川線・日暮里舍人線・都營巴士 GPS；GitHub Pages 靜態版自動啟用 CORS 直連），介面明確區分「📡 實時 API 實測」與「🕐 時刻表推算」。',
+        ja: '【無料キー不要リアルタイムAPI統合・出典明示】Vercel Serverless 集約エンドポイント `/api/jp-transit-live` を新設し、ADS-B Open Data（日本上空の実測航空機 GPS・高度・方位・対地速度）、JR西日本公式 API v3（近畿主要10路線の実測在線位置・遅延、深夜留置列車除外）、ODPT 都営公開 API v4（都営地下鉄・東京さくらトラム・日暮里舎人ライナー・都営バス GPS）を統合。画面上で「📡 API実測」と「🕐 時刻表推算」を明確に区別表示します。',
+        en: 'Integrated 3 free keyless Japan live transit APIs via `/api/jp-transit-live` (ADS-B live aircraft, JR West official v3 Kinki trains with stale-train filtering, and ODPT Public v4 Toei trains & buses with direct CORS fallback on GitHub Pages) with clear "API Live" vs "Schedule Est." badges.',
+      },
+      {
+        type: 'fix',
+        zh: '【全交通實時動態與跨夜時刻表徹底修復】導入嚴格 JST 營運時段鎖定引擎：凌晨維護時段不再憑空出現假新幹線、路面電車、登山纜車、水上巴士、觀光巴士及宵禁國內線，僅顯示實時航班、24 小時渡輪（櫻島）與真實夜行巴士／跨夜渡輪（太平洋・新日本海・青函等）；修正渡輪固定 60 分／65 km 與水巴固定 18 km 之不合理參數，並修正 00:00–05:59 期間彈窗誤顯「即將開出」或 29 小時「明日始發」的錯亂，改為精準「今日首班 / 本日始発」與正確倒數。',
+        ja: '【全交通リアルタイム位置＆深夜時刻表の抜本修正】JST 運行時間帯に厳密連動し、深夜メンテナンス時間帯に架空の新幹線・路面電車・ロープウェイ・水上バス・夜間飛行制限便が表示されないよう刷新（実測航空機・24時間運航の桜島フェリー・実在する夜行バス/フェリーのみ表示）。フェリー一律60分/65km・水上バス一律18kmの固定値を実測諸元へ置き換え、深夜0時以降の「まもなく」誤表示や29時間表示を解消し「本日始発」へ統一しました。',
+        en: 'Overhauled multi-modal scheduling and telemetry to strictly obey JST operating hours (zero overnight ghost Shinkansen/trams/ropeways/daytime buses/curfewed flights), replaced hardcoded ferry/water-bus distances & speeds with real route specs, and fixed post-midnight negative/29h ETAs to accurately display "Today 1st".',
+      },
+      {
+        type: 'fix',
+        zh: '【59 圖層全系統準確性稽核與誤開修復】移除開啟「全交通實時動態」時偷偷自動打開新幹線圖層的干擾；「JR 觀光特急」與「都心／機場鐵道」車站改為嚴格對應實際停靠站（消除 931 座普通地方小站與 31 座成田線鄉村站外洩）；恢復輕軌／單軌／纜車圖層的共構轉乘終點站（浜松町・天王寺・廣島等）；土石流警戒圖層補齊「土石流＋急傾斜地」雙 GSI 官方圖層；清除單軌／輕軌中 50+ 條遊樂園過山車與礦坑小火車雜訊，並同步所有圖層與機場數量標記（46 座機場、24 條特急環線）。',
+        ja: '【全59レイヤー総点検・誤表示の解消】全交通ライブON時に新幹線レイヤーが勝手に有効化される挙動を撤廃。JR特急・都市空港線レイヤーの駅表示を実停車駅へ厳格化（在来線931駅・成田線31駅の誤混入を解消）し、LRT・モノレール・ロープウェイの乗換ターミナル駅（浜松町・天王寺・広島等）を表示復元。土砂災害ハザードに土石流・急傾斜地の両GSIレイヤーを重畳、遊園地アトラクション50路線超を除外し、全件数バッジ（46空港・24路線等）を実データへ同期しました。',
+        en: 'Full 59-layer audit fixes: stopped live_trains from silently toggling shinkansen ON, eliminated 931 leaked local stations on limited_express & 31 rural Narita stops on urban_rail, restored interchange terminals on LRT/monorail/cableway layers, mounted both GSI debris-flow + steep-slope rasters on hazard_landslide, filtered 50+ OSM amusement rides, and synced all UI count badges.',
+      },
+    ],
+  },
   {
     version: 'v3.0.0',
     date: '2026-12-12',

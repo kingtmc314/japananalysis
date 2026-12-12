@@ -227,7 +227,9 @@ export default function TrainTimetableBoard({
     const isSusp = alertStatus === 'suspended';
     const isDel = alertStatus === 'delayed';
 
-    const etaLabel = dep.isNextDay
+    const etaLabel = dep.isTodayFirst
+      ? tr(L, '今首班', '本日始発', 'Today 1st')
+      : dep.isNextDay
       ? tr(L, '明首班', '翌始発', 'Next day')
       : isSusp
       ? tr(L, '停駛注意', '見合わせ', 'Check')

@@ -85,7 +85,7 @@ export default function ToolsHubSheet({
               </h2>
               <p className="tools-hub-sub">
                 {mode === 'transit'
-                  ? tr(L, '新幹線・在來線・高速道路・45機場・乘換案內', '新幹線・在来線・高速・45空港・乗換案内', 'Shinkansen, OSM Rail, Expressways, Airports & Routing')
+                  ? tr(L, '新幹線・在來線・高速道路・46機場・乘換案內', '新幹線・在来線・高速・46空港・乗換案内', 'Shinkansen, OSM Rail, Expressways, Airports & Routing')
                   : tr(L, '即時地震警報・一週預報・匯率免稅・四季祭典粉雪', '地震速報・週間予報・為替免税・祭り・積雪波浪', 'Quakes, Warnings, Forecasts, JPY FX, Events & Outdoor')}
               </p>
             </div>
@@ -112,7 +112,7 @@ export default function ToolsHubSheet({
                     <div className="tools-hub-live-desc">
                       {overlays?.live_trains
                         ? tr(L, '已開啟實時定位追蹤（點擊暫停）', 'ライブ追跡ON（タップでOFF）', 'Live tracking active (Tap to pause)')
-                        : tr(L, '在地圖即時顯示新幹線・列車・巴士・船舶動態', '地図上に新幹線・列車・バス・船をライブ表示', 'Show live trains, buses, ferries & flights on map')}
+                        : tr(L, '整合實時 API 與時刻表，依 JST 營運時段顯示載具', '公式APIと時刻表を統合し、JST運行時間帯に表示', 'Show live API & in-service transit vehicles on map')}
                     </div>
                   </div>
                 </div>
@@ -138,7 +138,7 @@ export default function ToolsHubSheet({
                   </div>
                   <div className="tools-hub-card-text">
                     <strong>{tr(L, '全國路線檢索', '全国路線検索', 'All-Line Search')}</strong>
-                    <span>{tr(L, '900+ 鐵路・高速・渡輪', '900+ 鉄道・高速・フェリー', '900+ Rail & Sea Lines')}</span>
+                    <span>{tr(L, '970+ 鐵路・高速・渡輪', '970+ 鉄道・高速・フェリー', '970+ Rail & Sea Lines')}</span>
                   </div>
                 </button>
 
@@ -165,7 +165,7 @@ export default function ToolsHubSheet({
                     <Plane size={18} />
                   </div>
                   <div className="tools-hub-card-text">
-                    <strong>{tr(L, '全日本 45 機場', '全国 45 空港・METAR', 'All 45 Airports')}</strong>
+                    <strong>{tr(L, '全日本 46 機場', '全国 46 空港・METAR', 'All 46 Airports')}</strong>
                     <span>
                       {metarCount > 0
                         ? tr(L, `${metarCount} 座實時 METAR`, `${metarCount}空港 METAR実況`, `${metarCount} Live METAR`)

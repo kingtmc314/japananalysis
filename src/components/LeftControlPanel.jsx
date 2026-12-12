@@ -440,9 +440,9 @@ export const HUB_TABS = [
 ];
 
 export const LAYER_META = {
-  all_railways: { zh: '全國鐵路網＋沿線車站 (OSM)', ja: '全国鉄道路線網＋駅 (OSM)', shortZh: '全國鐵路＋車站', shortJa: '全国鉄道+駅', shortEn: 'All Rail+Stns', en: 'All Japan Rail + Stations (OSM)', count: '900+線', countJa: '900+線', dot: '#059669' },
-  lrt_tram: { zh: '輕軌・市電・路面電車 (+車站)', ja: 'LRT・路面電車・市電 (+駅)', shortZh: '輕軌/市電', shortJa: 'LRT/路面電車', shortEn: 'LRT/Tram', en: 'LRT, Streetcars & City Trams (+Stns)', count: '68線', dot: '#ec4899' },
-  monorail_agt: { zh: '單軌電車・AGT・新交通 (+車站)', ja: 'モノレール・AGT・新交通 (+駅)', shortZh: '單軌/新交通', shortJa: 'モノレール', shortEn: 'Monorail/AGT', en: 'Monorails, Linimo, Astram & AGT (+Stns)', count: '51線', dot: '#0891b2' },
+  all_railways: { zh: '全國鐵路網＋沿線車站 (OSM)', ja: '全国鉄道路線網＋駅 (OSM)', shortZh: '全國鐵路＋車站', shortJa: '全国鉄道+駅', shortEn: 'All Rail+Stns', en: 'All Japan Rail + Stations (OSM)', count: '970+線', countJa: '970+線', dot: '#059669' },
+  lrt_tram: { zh: '輕軌・市電・路面電車 (+車站)', ja: 'LRT・路面電車・市電 (+駅)', shortZh: '輕軌/市電', shortJa: 'LRT/路面電車', shortEn: 'LRT/Tram', en: 'LRT, Streetcars & City Trams (+Stns)', count: '66線', dot: '#ec4899' },
+  monorail_agt: { zh: '單軌電車・AGT・新交通 (+車站)', ja: 'モノレール・AGT・新交通 (+駅)', shortZh: '單軌/新交通', shortJa: 'モノレール', shortEn: 'Monorail/AGT', en: 'Monorails, Linimo, Astram & AGT (+Stns)', count: '33線', dot: '#0891b2' },
   cable_lrt_other: { zh: '索道纜車・登山鋼索鐵道 (+車站)', ja: 'ロープウェイ・ケーブルカー (+駅)', shortZh: '索道纜車', shortJa: '索道・ケーブル', shortEn: 'Cableway', en: 'Ropeways, Funiculars & Cablecars (+Stns)', count: '320+線', dot: '#d97706' },
   shinkansen: { zh: '新幹線＋118 車站時刻表', ja: '新幹線 全10路線＋118駅時刻表', shortZh: '新幹線', shortJa: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Timetables', count: '10線', dot: '#1d4ed8' },
   live_trains: { zh: '全交通實時動態 (鐵路/巴士/船/機)', ja: '全交通リアルタイム位置 (鉄道/バス/船/機)', shortZh: '全交通動態', shortJa: '全交通ライブ', shortEn: 'Live All', en: 'All-System Live Vehicles', dot: '#dc2626', live: true },
@@ -454,7 +454,7 @@ export const LAYER_META = {
   sa_pa: { zh: '高速道路人氣 SA / PA 服務區', ja: '高速道路 SA・PA サービスエリア', shortZh: 'SA/PA', shortJa: 'SA/PA', shortEn: 'SA/PA', en: 'Top Expressway SA/PA', count: '20處', countJa: '20ヶ所', dot: '#0f766e' },
   michi_no_eki: { zh: '全國道之駅 (道の駅 OSM)', ja: '全国 道の駅 (OSM)', shortZh: '道之駅', shortJa: '道の駅', shortEn: 'Michi-no-Eki', en: 'Michi-no-Eki Roadside Stations', count: '1.1k+', dot: '#d97706' },
   fuel_stations: { zh: '全國加油站 (ENEOS/出光等)', ja: '全国ガソリンスタンド (ENEOS等)', shortZh: '全國油站', shortJa: 'ガソリン', shortEn: 'Fuel', en: 'Nationwide Fuel Stations (OSM)', count: '15k+', dot: '#ea580c' },
-  ev_chargers: { zh: '全國 EV 充電站 (CHAdeMO/Tesla)', ja: '全国 EV充電スポット (CHAdeMO/Tesla)', shortZh: 'EV充電站', shortJa: 'EV充電', shortEn: 'EV Chargers', en: 'EV Charging Stations (OSM)', count: '2.5k+', dot: '#10b981' },
+  ev_chargers: { zh: '全國 EV 充電站 (CHAdeMO/Tesla)', ja: '全国 EV充電スポット (CHAdeMO/Tesla)', shortZh: 'EV充電站', shortJa: 'EV充電', shortEn: 'EV Chargers', en: 'EV Charging Stations (OSM)', count: '1.0k+', dot: '#10b981' },
   airports: { zh: '全日本商用機場＋METAR', ja: '全国主要空港＋METAR気象', shortZh: '機場', shortJa: '空港', shortEn: 'Airports', en: 'JP Airports + METAR', count: '46座', countJa: '46空港', dot: '#0369a1', live: true },
   ferries: { zh: '跨海渡輪與離島高速船航線', ja: '長距離フェリー・離島航路', shortZh: '渡輪航線', shortJa: 'フェリー', shortEn: 'Ferries', en: 'Maritime Ferry Routes', count: '12條', countJa: '12航路', dot: '#0284c7' },
   cruise_ports: { zh: '國際郵輪與出入境海關港', ja: '国際クルーズ船・国際港', shortZh: '郵輪港', shortJa: 'クルーズ港', shortEn: 'Cruise Ports', en: 'International Cruise Ports', count: '18港', dot: '#1d4ed8' },
@@ -481,8 +481,8 @@ export const LAYER_META = {
   aqi_stations: { zh: '47 縣市空氣質素 AQI', ja: '47都道府県 空気質指数 AQI', shortZh: '空氣質素', shortJa: '空気質 AQI', shortEn: 'AQI', en: '47-Pref Live AQI / PM2.5', count: '47縣', countJa: '47県', dot: '#16a34a', live: true },
   marine_buoys: { zh: '沿岸海峽實時浪高與海溫', ja: '沿岸海峡 波浪・海面水温', shortZh: '海象浪高', shortJa: '海象・波浪', shortEn: 'Marine', en: 'Coastal Wave & SST', count: '20站', countJa: '20地点', dot: '#0284c7', live: true },
 
-  public_toilets: { zh: '全國公眾廁所 (含無障礙/尿布台)', ja: '全国 公衆トイレ (多機能・おむつ台)', shortZh: '公眾廁所', shortJa: '公衆トイレ', shortEn: 'Toilets', en: 'Public Toilets & Restrooms', count: '20k+', dot: '#0284c7' },
-  water_stations: { zh: '免費飲水站・裝水機・天然湧泉', ja: '無料給水スポット・湧水・名水', shortZh: '免費水站', shortJa: '無料給水所', shortEn: 'Water', en: 'Drinking Water & Springs', count: '3k+', dot: '#06b6d4' },
+  public_toilets: { zh: '全國公眾廁所 (含無障礙/尿布台)', ja: '全国 公衆トイレ (多機能・おむつ台)', shortZh: '公眾廁所', shortJa: '公衆トイレ', shortEn: 'Toilets', en: 'Public Toilets & Restrooms', count: '29.5k', dot: '#0284c7' },
+  water_stations: { zh: '免費飲水站・裝水機・天然湧泉', ja: '無料給水スポット・湧水・名水', shortZh: '免費水站', shortJa: '無料給水所', shortEn: 'Water', en: 'Drinking Water & Springs', count: '9.4k', dot: '#06b6d4' },
   shopping_malls: { zh: '全國商場・百貨・Outlets (OSM)', ja: '全国 ショッピングモール・百貨店 (OSM)', shortZh: '商場百貨', shortJa: 'ショッピングモール', shortEn: 'Malls', en: 'Shopping Malls, Dept & Outlets', count: '5,992', dot: '#db2777' },
   hotels_stays: { zh: '全國酒店・商務飯店・溫泉旅館', ja: '全国 ホテル・ビジネスホテル・温泉旅館', shortZh: '酒店旅館', shortJa: 'ホテル・旅館', shortEn: 'Hotels', en: 'Hotels, Ryokan & Stays', count: '18.7k', dot: '#4f46e5' },
   convenience_stores: { zh: '全國便利商店 (7-11/Lawson/全家)', ja: '全国 コンビニ (セブン/ローソン/ファミマ)', shortZh: '便利店', shortJa: 'コンビニ', shortEn: 'Konbini', en: 'Convenience Stores Nationwide', count: '47.7k', dot: '#16a34a' },
@@ -539,6 +539,7 @@ export default function LeftControlPanel({
   onSelectPoi,
   onSelectShinkansenStation,
   liveData,
+  transitLive = null,
   onCloseSidebar,
   onOpenChangelog,
   measureMode,
@@ -1289,6 +1290,8 @@ export default function LeftControlPanel({
                   const liveActiveModes = [
                     { k: 'shinkansen', zh: '新幹線', ja: '新幹線', en: 'Shinkansen' },
                     { k: 'all_railways', zh: '全國鐵路', ja: '全国鉄道', en: 'All Rail' },
+                    { k: 'urban_rail', zh: '都心/機場線', ja: '都市・空港線', en: 'Urban Rail' },
+                    { k: 'limited_express', zh: '觀光特急', ja: 'JR特急', en: 'Lim. Exp' },
                     { k: 'lrt_tram', zh: '輕軌/市電', ja: 'LRT/路面', en: 'LRT/Tram' },
                     { k: 'monorail_agt', zh: '單軌/AGT', ja: 'モノレール', en: 'Monorail' },
                     { k: 'cable_lrt_other', zh: '索道纜車', ja: 'ロープウェイ', en: 'Cableway' },
@@ -1297,6 +1300,12 @@ export default function LeftControlPanel({
                     { k: 'ferries', zh: '渡輪', ja: 'フェリー', en: 'Ferry' },
                     { k: 'city_water_transit', zh: '水巴觀光', ja: '水上・周遊', en: 'Water Bus' },
                   ].filter((x) => overlays[x.k]);
+
+                  const src = transitLive?.sources || {};
+                  const apiChips = [];
+                  if (src.adsb?.ok) apiChips.push(`📡 ADS-B (${src.adsb.count})`);
+                  if (src.jrWest?.ok) apiChips.push(`📡 JR西日本 (${src.jrWest.count})`);
+                  if (src.odpt?.ok) apiChips.push(`📡 ODPT都営 (${(src.odpt.trainCount || 0) + (src.odpt.busCount || 0)})`);
 
                   return (
                     <label className={`live-master-card ${overlays.live_trains ? 'on' : ''}`}>
@@ -1317,16 +1326,31 @@ export default function LeftControlPanel({
                       <div className="live-master-desc">
                         {tr(
                           lang,
-                          '開啟任何交通圖層（新幹線／在來線／輕軌／纜車／高速巴士／航線／渡輪）時自動實時追蹤載具位置。',
-                          '有効にした交通レイヤー（新幹線・在来線・LRT・高速バス・航空・フェリー等）の車両をリアルタイム表示します。',
-                          'Automatically tracks real-time vehicles for any active transit overlay.'
+                          '整合免費實時 API（ADS-B 航空機・JR西日本・ODPT都營）與時刻表推算，嚴格依 JST 營運時段顯示。',
+                          '無料公式API（ADS-B航空機・JR西日本・ODPT都営）と時刻表推算を統合し、JST運行時間帯に厳密連動表示します。',
+                          'Combines live APIs (ADS-B, JR West, ODPT Toei) & JST timetable telemetry strictly within operating hours.'
                         )}
                       </div>
                       {overlays.live_trains && (
                         <div className="live-master-pills">
-                          {(liveActiveModes.length > 0 ? liveActiveModes : [{ k: 'shk_def', zh: '新幹線 (自動)', ja: '新幹線 (自動)', en: 'Shinkansen (Auto)' }]).map((m) => (
-                            <span key={m.k} className="live-master-pill">{pickLocaleObj(m, lang)}</span>
+                          {apiChips.map((chip) => (
+                            <span
+                              key={chip}
+                              className="live-master-pill"
+                              style={{ background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe' }}
+                            >
+                              {chip}
+                            </span>
                           ))}
+                          {liveActiveModes.length > 0 ? (
+                            liveActiveModes.map((m) => (
+                              <span key={m.k} className="live-master-pill">{pickLocaleObj(m, lang)}</span>
+                            ))
+                          ) : (
+                            <span className="live-master-pill">
+                              {tr(lang, '📡 實時 API 監測模式', '📡 リアルタイムAPI監視', '📡 Live API Mode')}
+                            </span>
+                          )}
                         </div>
                       )}
                     </label>

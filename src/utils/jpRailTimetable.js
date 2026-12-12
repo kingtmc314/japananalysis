@@ -3655,7 +3655,7 @@ function generateDirectionDepartures({
     return true;
   });
 
-  const buildDep = (m, waitMin, isNextDay, kIdx) => {
+  const buildDep = (m, waitMin, isNextDay, kIdx, isTodayFirst = false) => {
     const svc = services[(kIdx + (seed % services.length)) % services.length];
     const svcShort = svc.short || svc.name;
     let customEndTravelIdx = null;
@@ -3779,6 +3779,7 @@ function generateDirectionDepartures({
       depMin: m,
       waitMin,
       isNextDay,
+      isTodayFirst,
       service: svcShort,
       serviceFull: svc.name,
       serviceColor: svc.color || lineColor || profile.color || '#0b5cab',
@@ -3813,7 +3814,7 @@ function generateDirectionDepartures({
     for (let m = alignedFirst; m <= lastMin && rows.length < limit; m += headway) {
       const waitMin = m - effectiveNow;
       if (waitMin < 0) continue;
-      const dep = buildDep(m, waitMin, false, k);
+      const dep = buildDep(m, waitMin, false, k, false);
       k += 1;
       if (orderedStations?.length >= 2 && currentIdx >= 0 && !dep.route) {
         continue;
@@ -3822,11 +3823,14 @@ function generateDirectionDepartures({
     }
   }
 
-  // If late night / few remaining today, append next morning departures from firstTrain
+  // If late night / few remaining today, append morning departures from firstTrain.
+  // Between 00:00 and firstTrain, the new calendar day has already started -> "今首班 / 本日始発".
+  const isPostMidnightBeforeFirst = totalMin < firstMin;
   let mNext = firstMin + (offset % Math.min(headway, 10));
   let guard = 0;
   while (rows.length < limit && guard < limit * 6) {
-    const dep = buildDep(mNext, null, true, k);
+    const waitM = isPostMidnightBeforeFirst ? Math.max(0, mNext - totalMin) : null;
+    const dep = buildDep(mNext, waitM, true, k, isPostMidnightBeforeFirst);
     mNext += headway;
     k += 1;
     guard += 1;
@@ -5403,7 +5407,9 @@ function renderPopupTimetableHtml({
           const platLabel = platNum ? (L === 'en' ? `P${platNum}` : `${platNum}番`) : '';
           const isSusp = dep.alertStatus === 'suspended';
           const isDel = dep.alertStatus === 'delayed';
-          const etaTxt = dep.isNextDay
+          const etaTxt = dep.isTodayFirst
+            ? tr(L, '今首班', '本日始発', 'Today 1st')
+            : dep.isNextDay
             ? tr(L, '明首班', '翌始発', 'Next')
             : isSusp
             ? tr(L, '停駛', '見合わせ', 'Susp.')

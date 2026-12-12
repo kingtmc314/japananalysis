@@ -327,10 +327,10 @@ export default function RouteSearchDrawer({
             { id: 'mono_other', zh: '🚝 單軌/AGT', ja: '🚝 モノレール', en: 'Monorail/AGT' },
             { id: 'cable_ropeway', zh: '🚡 纜車', ja: '🚡 ケーブル・ロープウェイ', en: 'Cableway' },
             { id: 'shinkansen', zh: '新幹線(10)', ja: '新幹線(10)', en: 'Shinkansen' },
-            { id: 'rail', zh: '特急/環線(15)', ja: '特急・環状線(15)', en: 'Express/Metro' },
+            { id: 'rail', zh: '特急/環線(24)', ja: '特急・環状線(24)', en: 'Express/Metro' },
             { id: 'bus_air_sea', zh: '🚌 巴士/船/機', ja: '🚌 バス・船・空路', en: 'Bus/Sea/Air' },
             { id: 'expressway', zh: '高速/橋隧(55)', ja: '高速道路・橋(55)', en: 'Expressways' },
-            { id: 'airport', zh: '空港(45)', ja: '空港(45)', en: 'Airports' },
+            { id: 'airport', zh: '空港(46)', ja: '空港(46)', en: 'Airports' },
           ].map((m) => (
             <button
               key={m.id}

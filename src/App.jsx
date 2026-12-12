@@ -32,6 +32,7 @@ import { JP_MARINE_POINTS } from './data/jpExtendedData';
 import { ALL_JP_ONSEN_SKI } from './data/jpPoisData';
 import { ALL_SHINKANSEN_LINES, SHINKANSEN_LINE_BY_CODE, SHINKANSEN_STATIONS } from './data/shinkansenData';
 import { fetchJpCityLiveSnapshot } from './services/jpLiveApi';
+import { fetchJpTransitLive } from './services/jpTransitLiveApi';
 import {
   fetchAllJpRealtimeData,
   fetchJapanMarineLive,
@@ -183,6 +184,7 @@ export default function App() {
   const amenityLoadedRef = useRef({});
   const [liveData, setLiveData] = useState(null);
   const [cityLive, setCityLive] = useState(null);
+  const [transitLive, setTransitLive] = useState(null);
   const [marineLive, setMarineLive] = useState(null);
   const [skiSnowLive, setSkiSnowLive] = useState(null);
   const [jpyRates, setJpyRates] = useState(null);
@@ -373,27 +375,27 @@ export default function App() {
   }, []);
 
   const handleSetOverlays = useCallback((updater) => {
-    setOverlays((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      const hasAnyTransportOn = Boolean(
-        next.shinkansen ||
-          next.all_railways ||
-          next.lrt_tram ||
-          next.monorail_agt ||
-          next.cable_lrt_other ||
-          next.urban_rail ||
-          next.limited_express ||
-          next.highway_buses ||
-          next.domestic_flights ||
-          next.ferries ||
-          next.city_water_transit
-      );
-      if (!prev.live_trains && next.live_trains && !hasAnyTransportOn) {
-        return { ...next, shinkansen: true };
-      }
-      return next;
-    });
+    setOverlays((prev) => (typeof updater === 'function' ? updater(prev) : updater));
   }, []);
+
+  // Poll real free Japan transit APIs (ADS-B aircraft + JR West v3 + ODPT Toei v4) while live_trains is ON
+  useEffect(() => {
+    if (!overlays.live_trains) return undefined;
+    let cancelled = false;
+    const poll = () => {
+      fetchJpTransitLive()
+        .then((snap) => {
+          if (!cancelled && snap) setTransitLive(snap);
+        })
+        .catch(() => {});
+    };
+    poll();
+    const tid = setInterval(poll, 35000);
+    return () => {
+      cancelled = true;
+      clearInterval(tid);
+    };
+  }, [overlays.live_trains]);
 
   useEffect(() => {
     if (
@@ -1423,6 +1425,7 @@ export default function App() {
             onSelectPoi={handleSelectPoi}
             onSelectShinkansenStation={(id) => handleSelectShinkansenStation(id, true)}
             liveData={liveData}
+            transitLive={transitLive}
             onCloseSidebar={() => setSidebarOpen(false)}
             onOpenChangelog={handleOpenChangelog}
             measureMode={measureMode}
@@ -1454,6 +1457,7 @@ export default function App() {
             geoSeismicData={geoSeismicData}
             liveData={liveData}
             cityLive={cityLive}
+            transitLive={transitLive}
             marineLive={marineLive}
             skiSnowLive={skiSnowLive}
             flyTarget={flyTarget}

@@ -78,6 +78,7 @@ import {
   findNearestStationOnLine,
   formatIsoToJst,
   formatJmaValidTimeJst,
+  getJstNow,
   getOrderedStationsForLine,
   getRailLineProfile,
   matchRailAlertsForLine,
@@ -182,6 +183,7 @@ export default function JPMapCanvas({
   geoSeismicData = null,
   liveData,
   cityLive,
+  transitLive = null,
   marineLive,
   skiSnowLive,
   flyTarget,
@@ -263,6 +265,7 @@ export default function JPMapCanvas({
   const [basemapMenuOpen, setBasemapMenuOpen] = useState(false);
   const [legendCollapsed, setLegendCollapsed] = useState(false);
   const [trackedHudSnap, setTrackedHudSnap] = useState(null);
+  const [liveSummary, setLiveSummary] = useState({ apiCount: 0, estCount: 0, jstTime: '' });
   const [geologyMode, setGeologyMode] = useState('glf');
   const [groundMode, setGroundMode] = useState('arv');
   const [seismicProbMode, setSeismicProbMode] = useState('t30_6l');
@@ -583,23 +586,43 @@ export default function JPMapCanvas({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const syncHazard = (ref, active, tilePath, attr) => {
+    const syncHazard = (ref, active, tilePaths, attr) => {
       if (ref.current) {
         map.removeLayer(ref.current);
         ref.current = null;
       }
       if (!active) return;
-      ref.current = L.tileLayer(`https://disaportaldata.gsi.go.jp/raster/${tilePath}/{z}/{x}/{y}.png`, {
-        pane: 'hazardPane',
-        opacity: 0.65,
-        maxNativeZoom: 17,
-        maxZoom: 18,
-        attribution: attr,
-      }).addTo(map);
+      const paths = Array.isArray(tilePaths) ? tilePaths : [tilePaths];
+      if (paths.length === 1) {
+        ref.current = L.tileLayer(`https://disaportaldata.gsi.go.jp/raster/${paths[0]}/{z}/{x}/{y}.png`, {
+          pane: 'hazardPane',
+          opacity: 0.65,
+          maxNativeZoom: 17,
+          maxZoom: 18,
+          attribution: attr,
+        }).addTo(map);
+      } else {
+        ref.current = L.layerGroup(
+          paths.map((p) =>
+            L.tileLayer(`https://disaportaldata.gsi.go.jp/raster/${p}/{z}/{x}/{y}.png`, {
+              pane: 'hazardPane',
+              opacity: 0.62,
+              maxNativeZoom: 17,
+              maxZoom: 18,
+              attribution: attr,
+            })
+          )
+        ).addTo(map);
+      }
     };
     syncHazard(hazardFloodRef, overlays.hazard_flood, '01_flood_l2_shinsuishin_data', '© MLIT/GSI Flood Hazard');
     syncHazard(hazardTsunamiRef, overlays.hazard_tsunami, '04_tsunami_newlegend_data', '© MLIT/GSI Tsunami Hazard');
-    syncHazard(hazardLandslideRef, overlays.hazard_landslide, '05_kyukeishakeikaikuiki', '© MLIT/GSI Landslide Hazard');
+    syncHazard(
+      hazardLandslideRef,
+      overlays.hazard_landslide,
+      ['05_dosekiryukeikaikuiki', '05_kyukeishakeikaikuiki'],
+      '© MLIT/GSI Debris Flow & Steep Slope Hazard'
+    );
   }, [overlays.hazard_flood, overlays.hazard_tsunami, overlays.hazard_landslide]);
 
   // 3d. AIST/GSJ Geology V2, NIED J-SHIS V4 Ground Amplification & Y2024 30-Yr Quake Probability WMS 1.3.0, GSI AFM
@@ -1019,7 +1042,7 @@ export default function JPMapCanvas({
     const toTrackHudSnap = (snap, langVal = langCode) => {
       if (!snap) return null;
       const tL = normalizeLang(langVal);
-      const speed = Math.round(snap.liveSpeedKmh || 0);
+      const speed = snap.liveSpeedKmh == null ? null : Math.round(snap.liveSpeedKmh);
       const modeIcon =
         snap.modeKey === 'flight'
           ? '✈️'
@@ -1048,6 +1071,8 @@ export default function JPMapCanvas({
           : snap.fromStop) || '';
       return {
         id: snap.id,
+        isLiveApi: Boolean(snap.isLiveApi),
+        sourceLabel: snap.sourceLabel || '',
         lineName: snap.serviceLabel || snap.lineName || snap.id,
         badge: tr(tL, snap.modeBadgeZh, snap.modeBadgeJa || zhToJaText(snap.modeBadgeZh), snap.modeBadgeEn) || snap.shortLabel || 'LIVE',
         color: snap.color || '#0284c7',
@@ -1055,7 +1080,7 @@ export default function JPMapCanvas({
         kmh: speed,
         nextStop: nextStopName,
         dirLabel: snap.destName ? tr(tL, `往 ${snap.destName}`, `${snap.destName}方面`, `to ${snap.destName}`) : '',
-        isStopped: speed < 3 && Boolean(fromStopName),
+        isStopped: speed != null && speed < 3 && Boolean(fromStopName),
         stopLabel: fromStopName || nextStopName || '',
       };
     };
@@ -1079,6 +1104,7 @@ export default function JPMapCanvas({
       if (!activeOverlays.live_trains) {
         grp.clearLayers();
         vMap.clear();
+        setLiveSummary({ apiCount: 0, estCount: 0, jstTime: '' });
         return;
       }
 
@@ -1098,16 +1124,23 @@ export default function JPMapCanvas({
         selectedShinkansen,
         selectedRailCats,
         railGeo,
-        expresswaysGeo,
         allRailwaysData,
         allStationsData,
         bounds: boundsObj,
         zoom: z,
         cityLive,
+        transitLive,
       });
 
+      let apiCount = 0;
+      let estCount = 0;
       const nextById = new Map();
-      specs.forEach((s) => nextById.set(s.id, s));
+      specs.forEach((s) => {
+        nextById.set(s.id, s);
+        if (s.isLiveApi) apiCount += 1;
+        else estCount += 1;
+      });
+      setLiveSummary({ apiCount, estCount, jstTime: getJstNow().timeStr });
 
       const nowMs = Date.now();
       const activeTrackId = trackedVehicleIdRef.current;
@@ -1137,6 +1170,8 @@ export default function JPMapCanvas({
           zIndexOffset:
             spec.id === activeTrackId
               ? 920
+              : spec.isLiveApi
+              ? 700
               : spec.modeKey === 'shinkansen'
               ? 680
               : spec.modeKey === 'flight'
@@ -1148,7 +1183,7 @@ export default function JPMapCanvas({
             textColor: spec.textColor,
             size: spec.pinSize || 20,
             label: spec.shortLabel,
-            pulse: spec.modeKey === 'shinkansen' || spec.modeKey === 'flight' || spec.id === activeTrackId,
+            pulse: spec.isLiveApi || spec.modeKey === 'shinkansen' || spec.modeKey === 'flight' || spec.id === activeTrackId,
           }),
         });
 
@@ -1199,6 +1234,9 @@ export default function JPMapCanvas({
     map.on('moveend zoomend', onViewportChange);
     map.on('dragstart', onUserDragStart);
 
+    // Rollover schedule slots every 60s so trains enter/exit operating hours cleanly
+    const rolloverTid = setInterval(rebuildVehicles, 60000);
+
     const tid = setInterval(() => {
       const nowMs = Date.now();
       const activeTrackId = trackedVehicleIdRef.current;
@@ -1241,6 +1279,7 @@ export default function JPMapCanvas({
 
     return () => {
       clearTimeout(rebuildTimer);
+      clearInterval(rolloverTid);
       clearInterval(tid);
       map.off('moveend zoomend', onViewportChange);
       map.off('dragstart', onUserDragStart);
@@ -1261,10 +1300,10 @@ export default function JPMapCanvas({
     selectedShinkansen,
     selectedRailCats,
     railGeo,
-    expresswaysGeo,
     allRailwaysData,
     allStationsData,
     cityLive,
+    transitLive,
     langCode,
   ]);
 
@@ -1485,25 +1524,12 @@ export default function JPMapCanvas({
     grp.clearLayers();
     activeMap.clear();
 
-    // OSM lines whose stations are shown with the Urban / Airport Rail layer (exact jp-all-railways names)
-    const URBAN_OSM_LINES = [
-      '山手線', '大阪環状線', '成田線', '京成成田空港線', '京浜急行電鉄空港線', '東京モノレール',
-      '関西空港線', '南海電気鉄道空港線', '大阪モノレール本線', 'ポートライナー', '千歳線', '仙台空港線',
-      '名古屋鉄道空港線', '常滑線', '地下鉄空港線', '宮崎空港線',
-      '沖縄都市モノレール線 (ゆいレール)', '沖縄都市モノレール線', 'ゆいレール',
-    ];
-    const LIMEXP_OSM_LINES = [
-      '湖西線', '北陸本線', '東海道本線', '中央本線', '篠ノ井線', '伊東線', '伊豆急行',
-      '紀勢本線', '紀勢線', '伯備線', '山陰本線', '山陰線', '函館本線', '室蘭本線',
-      '千歳線', '日豊本線', '日豊線', '鹿児島本線', 'JR鹿児島本線', '久大本線', '久大線',
-    ];
     const LRT_CATS = new Set(['lrt_tram', 'tram_mono']);
     const MONO_CATS = new Set(['mono_other']);
     const CABLE_CATS = new Set(['cable_ropeway']);
     const SPECIAL_CATS = new Set(['lrt_tram', 'cable_ropeway', 'mono_other', 'tram_mono']);
 
     const visibleLineNames = new Set();
-    const allowedSpecialCats = new Set();
     const activeCats = new Set(
       selectedRailCats || ['shinkansen', 'jr', 'metro', 'private', 'third_sector', 'lrt_tram', 'cable_ropeway', 'mono_other']
     );
@@ -1516,7 +1542,6 @@ export default function JPMapCanvas({
       });
     }
     if (overlays.lrt_tram && allRailwaysData?.lines) {
-      LRT_CATS.forEach((c) => allowedSpecialCats.add(c));
       allRailwaysData.lines.forEach((l) => {
         if (LRT_CATS.has(l.c)) {
           visibleLineNames.add(l.n);
@@ -1525,7 +1550,6 @@ export default function JPMapCanvas({
       });
     }
     if (overlays.monorail_agt && allRailwaysData?.lines) {
-      MONO_CATS.forEach((c) => allowedSpecialCats.add(c));
       allRailwaysData.lines.forEach((l) => {
         if (MONO_CATS.has(l.c)) {
           visibleLineNames.add(l.n);
@@ -1534,7 +1558,6 @@ export default function JPMapCanvas({
       });
     }
     if (overlays.cable_lrt_other && allRailwaysData?.lines) {
-      CABLE_CATS.forEach((c) => allowedSpecialCats.add(c));
       allRailwaysData.lines.forEach((l) => {
         if (CABLE_CATS.has(l.c)) {
           visibleLineNames.add(l.n);
@@ -1542,36 +1565,67 @@ export default function JPMapCanvas({
         }
       });
     }
-    if (overlays.urban_rail) {
-      URBAN_OSM_LINES.forEach((ln) => visibleLineNames.add(ln));
-    }
-    if (overlays.limited_express) {
-      LIMEXP_OSM_LINES.forEach((ln) => visibleLineNames.add(ln));
-    }
+
+    const normStopNm = (raw) =>
+      String(raw || '')
+        .replace(/[（(][^（）()]*[）)]/g, '')
+        .replace(/^(JR|ＪＲ|モノレール|京成|京急|南海|名鉄)/i, '')
+        .replace(/駅$/, '')
+        .replace(/\s+/g, '')
+        .trim();
+
     const urbanCuratedByName = new Map();
     if (overlays.urban_rail) {
-      [...Object.values(URBAN_RAIL_STOPS), ...Object.values(URBAN_RAIL_BRANCHES)].forEach((list) => {
+      const addUrbanList = (code, list) => {
         (list || []).forEach((st) => {
-          const cleanNm = String(st.name || '').replace(/[（(][^（）()]*[）)]/g, '').replace(/^モノレール/, '').trim();
+          const cleanNm = normStopNm(st.name);
           if (!cleanNm) return;
           if (!urbanCuratedByName.has(cleanNm)) urbanCuratedByName.set(cleanNm, []);
-          urbanCuratedByName.get(cleanNm).push([st.lat, st.lng]);
+          urbanCuratedByName.get(cleanNm).push({ lat: st.lat, lng: st.lng, code });
+        });
+      };
+      Object.entries(URBAN_RAIL_STOPS).forEach(([code, list]) => addUrbanList(code, list));
+      Object.entries(URBAN_RAIL_BRANCHES).forEach(([branchKey, list]) => {
+        const parentCode = branchKey.startsWith('NARITA_EXP') ? 'NARITA_EXP' : branchKey;
+        addUrbanList(parentCode, list);
+      });
+    }
+
+    const lexCuratedByName = new Map();
+    if (overlays.limited_express) {
+      Object.entries(LIMITED_EXPRESS_STOPS).forEach(([lexId, list]) => {
+        (list || []).forEach((st) => {
+          const cleanNm = normStopNm(st.name);
+          if (!cleanNm) return;
+          if (!lexCuratedByName.has(cleanNm)) lexCuratedByName.set(cleanNm, []);
+          lexCuratedByName.get(cleanNm).push({ lat: st.lat, lng: st.lng, code: lexId });
         });
       });
     }
-    const isCuratedUrbanStopRow = (row) => {
-      if (!overlays.urban_rail || urbanCuratedByName.size === 0) return false;
-      const cleanNm = String(row[0] || '').replace(/[（(][^（）()]*[）)]/g, '').replace(/^モノレール/, '').replace(/駅$/, '').trim();
-      const coords = urbanCuratedByName.get(cleanNm);
-      if (!coords) return false;
-      return coords.some(([slat, slng]) => haversineKm([row[1], row[2]], [slat, slng]) <= 0.65);
+
+    const matchCuratedCodes = (row, curatedMap) => {
+      if (!curatedMap || curatedMap.size === 0) return [];
+      const cleanNm = normStopNm(row[0]);
+      const entries = curatedMap.get(cleanNm);
+      if (!entries) return [];
+      const codes = [];
+      for (const e of entries) {
+        if (haversineKm([row[1], row[2]], [e.lat, e.lng]) <= 0.75) {
+          if (!codes.includes(e.code)) codes.push(e.code);
+        }
+      }
+      return codes;
     };
+
     const focusedLineName = activeTrailOverlay?.lineObj?.n || activeTrailOverlay?.lineName || null;
     const focusedRawName = activeTrailOverlay?.lineObj?.rawName || null;
     if (focusedLineName) visibleLineNames.add(focusedLineName);
     if (focusedRawName) visibleLineNames.add(focusedRawName);
 
-    if ((visibleLineNames.size === 0 && urbanCuratedByName.size === 0) || !allStationsData?.s) {
+    if (
+      (visibleLineNames.size === 0 && urbanCuratedByName.size === 0 && lexCuratedByName.size === 0) ||
+      !allStationsData?.s
+    ) {
       return undefined;
     }
 
@@ -1596,12 +1650,10 @@ export default function JPMapCanvas({
       focusedLineIdx = linesArr.indexOf(focusedRawName);
     }
 
-    if (visibleLineIdxSet.size === 0 && urbanCuratedByName.size === 0) {
+    if (visibleLineIdxSet.size === 0 && urbanCuratedByName.size === 0 && lexCuratedByName.size === 0) {
       return undefined;
     }
 
-    const onlySpecialActive =
-      !overlays.all_railways && !overlays.urban_rail && !overlays.limited_express && !focusedLineName;
     const anySpecialOverlayOn = Boolean(overlays.lrt_tram || overlays.monorail_agt || overlays.cable_lrt_other);
 
     const syncStations = () => {
@@ -1620,18 +1672,29 @@ export default function JPMapCanvas({
         const lineIdxArr = row[3];
         const isFocusedSt = focusedLineIdx >= 0 && lineIdxArr.includes(focusedLineIdx);
         const visibleMatchCount = lineIdxArr.reduce((acc, li) => (visibleLineIdxSet.has(li) ? acc + 1 : acc), 0);
-        const isUrbanStop = isCuratedUrbanStopRow(row);
-        if (visibleMatchCount === 0 && !isUrbanStop) continue;
+        const matchedUrbanCodes = overlays.urban_rail ? matchCuratedCodes(row, urbanCuratedByName) : [];
+        const matchedLexIds = overlays.limited_express ? matchCuratedCodes(row, lexCuratedByName) : [];
+        const isCuratedMatch = matchedUrbanCodes.length > 0 || matchedLexIds.length > 0;
+        if (visibleMatchCount === 0 && !isCuratedMatch) continue;
         const stCat = catsArr[row[5]] || 'private';
-        if (onlySpecialActive && allowedSpecialCats.size > 0 && !allowedSpecialCats.has(stCat)) {
-          continue;
-        }
-        if (isSpecialDense && z < 8 && idx % 2 === 1) continue;
-        if (!isFocusedSt && !isUrbanStop && visibleMatchCount < minLines && !(anySpecialOverlayOn && z >= 9 && SPECIAL_CATS.has(stCat))) {
+        if (isSpecialDense && z < 8 && !isCuratedMatch && visibleMatchCount === 1 && idx % 2 === 1) continue;
+        if (
+          !isFocusedSt &&
+          !isCuratedMatch &&
+          visibleMatchCount < minLines &&
+          !(anySpecialOverlayOn && z >= 9 && SPECIAL_CATS.has(stCat))
+        ) {
           continue;
         }
         if (!bounds.contains([lat, lng])) continue;
-        cands.push([idx, row, isFocusedSt, visibleMatchCount + (isUrbanStop ? 2 : 0)]);
+        cands.push([
+          idx,
+          row,
+          isFocusedSt,
+          visibleMatchCount + (isCuratedMatch ? 2 : 0),
+          matchedUrbanCodes,
+          matchedLexIds,
+        ]);
       }
       cands.sort((a, b) => Number(b[2]) - Number(a[2]) || b[3] - a[3]);
       const chosen = cands.slice(0, cap);
@@ -1644,7 +1707,7 @@ export default function JPMapCanvas({
         }
       }
 
-      chosen.forEach(([idx, row, isFocusedSt]) => {
+      chosen.forEach(([idx, row, isFocusedSt, _score, matchedUrbanCodes, matchedLexIds]) => {
         const key = String(idx);
         if (activeMap.has(key)) return;
         const [sname, lat, lng, lineIdxArr, opIdxArr, catIdx, nameEn] = row;
@@ -1655,9 +1718,15 @@ export default function JPMapCanvas({
         const allLineNamesForSt = lineIdxArr.map((li) => linesArr[li]).filter(Boolean);
         const opNames = opIdxArr.map((oi) => opsArr[oi]).filter(Boolean);
         const catKey = catsArr[catIdx] || 'private';
-        const col = RAIL_CAT_COLORS[catKey] || '#0f766e';
-        const isMajorSt = visibleLineNamesForSt.length >= 4;
-        const isXferSt = visibleLineNamesForSt.length >= 2;
+        const col =
+          matchedLexIds.length > 0 && visibleLineNamesForSt.length === 0
+            ? '#7c3aed'
+            : matchedUrbanCodes.length > 0 && visibleLineNamesForSt.length === 0
+            ? '#16a34a'
+            : RAIL_CAT_COLORS[catKey] || '#0f766e';
+        const effLineCount = Math.max(visibleLineNamesForSt.length, matchedUrbanCodes.length + matchedLexIds.length);
+        const isMajorSt = effLineCount >= 4;
+        const isXferSt = effLineCount >= 2;
         const iconSize = isMajorSt ? 14 : isXferSt ? 11.5 : 9.5;
 
         const poiObj = {
@@ -1668,12 +1737,14 @@ export default function JPMapCanvas({
           lng,
           lines: visibleLineNamesForSt.length ? visibleLineNamesForSt : allLineNamesForSt,
           allLines: allLineNamesForSt,
+          curatedUrbanCodes: matchedUrbanCodes,
+          curatedLexIds: matchedLexIds,
           ops: opNames,
           category: 'all_rail_stations',
         };
         const cm = L.marker([lat, lng], {
           pane: 'allStationPane',
-          zIndexOffset: (isFocusedSt ? 300 : 0) + visibleLineNamesForSt.length * 25,
+          zIndexOffset: (isFocusedSt ? 300 : 0) + effLineCount * 25,
           icon: makeStationIcon({
             color: col,
             size: iconSize,
@@ -1683,13 +1754,15 @@ export default function JPMapCanvas({
           }),
         });
         const dispSt = catKey === 'cable_ropeway' ? `🚡 ${sname}` : `🚉 ${sname}駅`;
-        cm.bindTooltip(`${dispSt} (${visibleLineNamesForSt.length}線)`, { direction: 'top', offset: [0, -8] });
+        cm.bindTooltip(`${dispSt} (${effLineCount}線)`, { direction: 'top', offset: [0, -8] });
         cm.bindPopup(() => {
           const timetable = buildStationTimetable({
             stationName: sname,
             lat,
             lng,
             lineNames: visibleLineNamesForSt,
+            curatedUrbanCodes: matchedUrbanCodes,
+            curatedLexIds: matchedLexIds,
             operators: opNames,
             allRailwaysData,
             allStationsData,
@@ -3229,6 +3302,52 @@ export default function JPMapCanvas({
             🔍 {tr(langCode, '請放大檢視密集設施 (點擊放大)', '拡大して周辺施設を表示 (タップ)', 'Zoom in for dense POIs (Click)')}
           </button>
         )}
+
+        {overlays.live_trains && (
+          <div
+            className="hud-card"
+            data-testid="live-telemetry-hud"
+            style={{
+              padding: '4px 9px',
+              fontSize: 10.8,
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              flexWrap: 'wrap',
+              color: '#0f172a',
+            }}
+          >
+            {liveSummary.apiCount > 0 || liveSummary.estCount > 0 ? (
+              <>
+                {liveSummary.apiCount > 0 && (
+                  <span style={{ color: '#1d4ed8' }}>
+                    📡 {tr(langCode, `API實測 ${liveSummary.apiCount}`, `API実測 ${liveSummary.apiCount}`, `API Live ${liveSummary.apiCount}`)}
+                  </span>
+                )}
+                {liveSummary.estCount > 0 && (
+                  <span style={{ color: '#b45309' }}>
+                    🕐 {tr(langCode, `時刻表推算 ${liveSummary.estCount}`, `時刻表推算 ${liveSummary.estCount}`, `Est. ${liveSummary.estCount}`)}
+                  </span>
+                )}
+                {liveSummary.jstTime && (
+                  <span className="num" style={{ color: '#64748b', fontSize: 10 }}>
+                    JST {liveSummary.jstTime}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span style={{ color: '#475569' }}>
+                🌙 {tr(
+                  langCode,
+                  `深夜休止中 (JST ${liveSummary.jstTime || getJstNow().timeStr}) · 僅顯示實時航班與跨夜班次`,
+                  `深夜メンテナンス中 (JST ${liveSummary.jstTime || getJstNow().timeStr}) · 実測航空機・夜行便のみ表示`,
+                  `Overnight Maintenance (JST ${liveSummary.jstTime || getJstNow().timeStr}) · Active live/night runs only`
+                )}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Top-Right Compact Basemap Switcher + Vertical Map Utility Dock */}
@@ -3360,17 +3479,25 @@ export default function JPMapCanvas({
             </span>
             <div className="live-track-hud-info">
               <div className="live-track-hud-title">
+                {trackedHudSnap?.isLiveApi ? '📡 ' : '🕐 '}
                 {trackedHudSnap?.lineName || trackedVehicleId}
                 {trackedHudSnap?.dirLabel ? ` · ${trackedHudSnap.dirLabel}` : ''}
               </div>
               <div className="live-track-hud-sub num">
                 {trackedHudSnap?.isStopped
                   ? tr(langCode, `🛑 停靠中：${trackedHudSnap.stopLabel || '車站'}`, `🛑 停車中：${trackedHudSnap.stopLabel || '駅'}`, `🛑 At ${trackedHudSnap.stopLabel || 'Station'}`)
+                  : trackedHudSnap?.kmh == null
+                  ? tr(
+                      langCode,
+                      `📡 API 實測在線 · 下一站 ${trackedHudSnap?.nextStop || '--'}`,
+                      `📡 API 実測在線 · 次駅 ${trackedHudSnap?.nextStop || '--'}`,
+                      `📡 Live API · Next ${trackedHudSnap?.nextStop || '--'}`
+                    )
                   : tr(
                       langCode,
-                      `⚡ ${trackedHudSnap?.kmh ?? '--'} km/h · 下一站 ${trackedHudSnap?.nextStop || '--'}`,
-                      `⚡ ${trackedHudSnap?.kmh ?? '--'} km/h · 次駅 ${trackedHudSnap?.nextStop || '--'}`,
-                      `⚡ ${trackedHudSnap?.kmh ?? '--'} km/h · Next ${trackedHudSnap?.nextStop || '--'}`
+                      `⚡ ${trackedHudSnap.kmh} km/h · 下一站 ${trackedHudSnap?.nextStop || '--'}`,
+                      `⚡ ${trackedHudSnap.kmh} km/h · 次駅 ${trackedHudSnap?.nextStop || '--'}`,
+                      `⚡ ${trackedHudSnap.kmh} km/h · Next ${trackedHudSnap?.nextStop || '--'}`
                     )}
               </div>
             </div>
