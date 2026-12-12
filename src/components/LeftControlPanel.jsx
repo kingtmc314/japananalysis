@@ -444,7 +444,7 @@ export const LAYER_META = {
   lrt_tram: { zh: '輕軌・市電・路面電車 (+車站)', ja: 'LRT・路面電車・市電 (+駅)', shortZh: '輕軌/市電', shortJa: 'LRT/路面電車', shortEn: 'LRT/Tram', en: 'LRT, Streetcars & City Trams (+Stns)', count: '68線', dot: '#ec4899' },
   monorail_agt: { zh: '單軌電車・AGT・新交通 (+車站)', ja: 'モノレール・AGT・新交通 (+駅)', shortZh: '單軌/新交通', shortJa: 'モノレール', shortEn: 'Monorail/AGT', en: 'Monorails, Linimo, Astram & AGT (+Stns)', count: '51線', dot: '#0891b2' },
   cable_lrt_other: { zh: '索道纜車・登山鋼索鐵道 (+車站)', ja: 'ロープウェイ・ケーブルカー (+駅)', shortZh: '索道纜車', shortJa: '索道・ケーブル', shortEn: 'Cableway', en: 'Ropeways, Funiculars & Cablecars (+Stns)', count: '320+線', dot: '#d97706' },
-  shinkansen: { zh: '新幹線幹線＋118 車站時刻表', ja: '新幹線幹線＋118駅時刻表', shortZh: '新幹線', shortJa: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Timetables', count: '10線', dot: '#1d4ed8' },
+  shinkansen: { zh: '新幹線＋118 車站時刻表', ja: '新幹線 全10路線＋118駅時刻表', shortZh: '新幹線', shortJa: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Timetables', count: '10線', dot: '#1d4ed8' },
   live_trains: { zh: '全交通實時動態 (鐵路/巴士/船/機)', ja: '全交通リアルタイム位置 (鉄道/バス/船/機)', shortZh: '全交通動態', shortJa: '全交通ライブ', shortEn: 'Live All', en: 'All-System Live Vehicles', dot: '#dc2626', live: true },
   urban_rail: { zh: '都市環狀・全國機場聯絡鐵道＋車站', ja: '都市環状・全国空港連絡鉄道 (+駅)', shortZh: '都心機場線', shortJa: '都市・空港線', shortEn: 'Urban Rail', en: 'Urban Loops & All Airport Rail Links', count: '16線', dot: '#16a34a' },
   limited_express: { zh: 'JR 主要觀光特急走廊＋車站', ja: 'JR 主な特急列車・観光特急 (+駅)', shortZh: '觀光特急', shortJa: 'JR特急列車', shortEn: 'Lim. Exp', en: 'JR Limited Express Corridors', count: '8線', dot: '#7c3aed' },
