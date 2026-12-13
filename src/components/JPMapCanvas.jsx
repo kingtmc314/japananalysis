@@ -2086,24 +2086,24 @@ export default function JPMapCanvas({
     const FUTURE_SPECS = [
       {
         key: 'rail_construction',
-        pane: 'railPane',
+        pane: 'railTrackPane',
         color: '#94a3b8',
-        casing: '#f1f5f9',
-        weight: 3.4,
+        casing: '#334155',
+        weight: 4.0,
         dashArray: '10 6',
-        opacity: 0.94,
+        opacity: 0.96,
         badgeZh: '🚧 興建中鐵路',
         badgeJa: '🚧 建設中鉄道',
         badgeEn: '🚧 Under-Construction Rail',
       },
       {
         key: 'rail_planned',
-        pane: 'railPane',
+        pane: 'railTrackPane',
         color: '#a1a1aa',
-        casing: '#f8fafc',
-        weight: 2.8,
+        casing: '#475569',
+        weight: 3.4,
         dashArray: '4 7',
-        opacity: 0.90,
+        opacity: 0.94,
         badgeZh: '📐 規劃中鐵路',
         badgeJa: '📐 計画中鉄道',
         badgeEn: '📐 Planned Rail',
@@ -2112,10 +2112,10 @@ export default function JPMapCanvas({
         key: 'road_construction',
         pane: 'expresswayPane',
         color: '#9ca3af',
-        casing: '#f1f5f9',
-        weight: 3.2,
+        casing: '#334155',
+        weight: 3.8,
         dashArray: '12 5',
-        opacity: 0.92,
+        opacity: 0.95,
         badgeZh: '🚧 興建中道路',
         badgeJa: '🚧 建設中道路',
         badgeEn: '🚧 Under-Construction Road',
@@ -2124,10 +2124,10 @@ export default function JPMapCanvas({
         key: 'road_planned',
         pane: 'expresswayPane',
         color: '#b0b7c3',
-        casing: '#f8fafc',
-        weight: 2.6,
+        casing: '#475569',
+        weight: 3.2,
         dashArray: '3 7',
-        opacity: 0.88,
+        opacity: 0.92,
         badgeZh: '📐 規劃中道路',
         badgeJa: '📐 計画中道路',
         badgeEn: '📐 Planned Road',
@@ -2155,7 +2155,7 @@ export default function JPMapCanvas({
           pane: spec.pane,
           color: spec.casing,
           weight: spec.weight + 1.8,
-          opacity: 0.55,
+          opacity: 0.42,
           dashArray: spec.dashArray,
           lineCap: 'butt',
           smoothFactor: 0.6,
@@ -3333,7 +3333,11 @@ export default function JPMapCanvas({
     Boolean(overlays.geology_map) ||
     Boolean(overlays.ground_amplification) ||
     Boolean(overlays.active_faults) ||
-    Boolean(overlays.seismic_prob);
+    Boolean(overlays.seismic_prob) ||
+    Boolean(overlays.rail_construction) ||
+    Boolean(overlays.rail_planned) ||
+    Boolean(overlays.road_construction) ||
+    Boolean(overlays.road_planned);
 
   return (
     <div className={`map-stage${trackedVehicleId ? ' is-tracking-live' : ''}`} style={{ cursor: measureMode ? 'crosshair' : undefined }}>
