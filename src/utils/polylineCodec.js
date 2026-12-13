@@ -226,3 +226,20 @@ export function sliceTrackBetween(pts, startPt, endPt) {
   if (sliced.length < 2) return [startPt, endPt];
   return [startPt, ...sliced, endPt];
 }
+
+export function decodeFutureInfra(raw) {
+  if (!raw || typeof raw !== 'object') return raw;
+  const decodeList = (arr) =>
+    (Array.isArray(arr) ? arr : []).map((item) => ({
+      ...item,
+      s: item.p ? item.p.map((str) => decodePolyline(str)) : item.s || [],
+    }));
+  return {
+    meta: raw.meta || {},
+    rail_construction: decodeList(raw.rail_construction),
+    rail_planned: decodeList(raw.rail_planned),
+    road_construction: decodeList(raw.road_construction),
+    road_planned: decodeList(raw.road_planned),
+  };
+}
+

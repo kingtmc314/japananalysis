@@ -156,20 +156,34 @@ def normalize_op(op):
     op = op.replace('\u3000', ' ').split(';')[0].strip()
     op = re.sub(r'\s*[（(][^()（）]*[)）]\s*$', '', op).strip()
     op = re.sub(r'株式会社$', '', op).strip()
+    op = re.sub(r'旅客鉄道会社$', '旅客鉄道', op).strip()
     aliases = {
         'JR東日本': '東日本旅客鉄道',
         'JR East': '東日本旅客鉄道',
+        'East Japan Railway': '東日本旅客鉄道',
+        'East Japan Railway Company': '東日本旅客鉄道',
         'JR西日本': '西日本旅客鉄道',
         'JR West': '西日本旅客鉄道',
+        'West Japan Railway': '西日本旅客鉄道',
+        'West Japan Railway Company': '西日本旅客鉄道',
         '西日本旅客鉄道山陽新幹線統括本部': '西日本旅客鉄道',
+        '西日本旅客鉄道岡山支社': '西日本旅客鉄道',
         'JR東海': '東海旅客鉄道',
         'JR Central': '東海旅客鉄道',
+        'Central Japan Railway': '東海旅客鉄道',
+        'Central Japan Railway Company': '東海旅客鉄道',
         'JR九州': '九州旅客鉄道',
         'JR Kyushu': '九州旅客鉄道',
+        'Kyushu Railway': '九州旅客鉄道',
+        'Kyushu Railway Company': '九州旅客鉄道',
         'JR北海道': '北海道旅客鉄道',
         'JR Hokkaido': '北海道旅客鉄道',
+        'Hokkaido Railway': '北海道旅客鉄道',
+        'Hokkaido Railway Company': '北海道旅客鉄道',
         'JR四国': '四国旅客鉄道',
         'JR Shikoku': '四国旅客鉄道',
+        'Shikoku Railway': '四国旅客鉄道',
+        'Shikoku Railway Company': '四国旅客鉄道',
         '東京メトロ': '東京地下鉄',
         'Tokyo Metro': '東京地下鉄',
         '東京都交通局': '東京都',
@@ -232,11 +246,29 @@ LINE_NAME_MERGES = {
     '鹿児島線': '鹿児島本線',
     '山陽線': '山陽本線',
     '奥羽線': '奥羽本線',
+    '奥羽本線 (1067mm狭軌)': '奥羽本線',
+    '奥羽本線（1067mm狭軌）': '奥羽本線',
     '函館線': '函館本線',
     '室蘭線': '室蘭本線',
     '信越線': '信越本線',
     '北陸線': '北陸本線',
     '東北線': '東北本線',
+    '東海道線': '東海道本線',
+    '東海道本線（横須賀線）': '横須賀線',
+    '東海道本線（品鶴線）': '横須賀線',
+    '長崎線': '長崎本線',
+    '豊肥線': '豊肥本線',
+    '関西線': '関西本線',
+    '中央緩行線': '中央・総武緩行線',
+    'R久留里線': '久留里線',
+    'Akō Line': '赤穂線',
+    '鶴見線 大川支線': '鶴見線',
+    '鶴見線 海芝浦支線': '鶴見線',
+    '外房・内房線': '外房線',
+    '大崎支線': '埼京線',
+    '仙石線・東北本線接続線': '仙石線',
+    '本四備讃線': '本四備讃線（瀬戸大橋線）',
+    '瀬戸大橋線': '本四備讃線（瀬戸大橋線）',
     '東北本線（埼京線）': '埼京線',
     '常磐快速線': '常磐線',
     '箱根登山鉄道鋼索線': '箱根登山ケーブルカー',
@@ -256,7 +288,41 @@ LINE_OP_OVERRIDES = {
     '京成 松戸線': ('京成電鉄', '京成松戸線'),
     '名古屋鉄道常滑線': ('名古屋鉄道', '常滑線'),          # was mis-tagged with operator JR東海
     '総武緩行線': ('東日本旅客鉄道', '中央・総武緩行線'),
+    '博多南線': ('西日本旅客鉄道', '博多南線'),
 }
+
+# Non-passenger freight spurs, museum tracks, under-construction lines, and closed JR lines
+# excluded from active operational jp-all-railways.json (なにわ筋線 lives in jp-future-infra.json)
+EXCLUDED_ACTIVE_JR_LINES = {
+    'なにわ筋線', 'SLスチーム号線路', '越中島支線', '北小金支線', '馬橋支線',
+    '尻手短絡線', '青梅短絡線', '吹田 – 加島', '海峡線',
+    '留萌本線', '美祢線',
+}
+
+# Long-term suspended / permanently closed / BRT-converted JR sections (as of Dec 2026)
+# Excluded per user instruction ("如已暫停服務路則不用")
+def is_suspended_jr_point(line_name, lat, lng):
+    if line_name in ('留萌本線', '美祢線'):
+        return True
+    if line_name == '根室本線' and 142.395 < lng < 142.825 and lat < 43.33:
+        return True  # 富良野–新得 closed 2024-04-01
+    if line_name == '津軽線' and lat > 41.048:
+        return True  # 蟹田–三厩 suspended since 2022, abolition 2027-04-01
+    if line_name == '米坂線' and lng < 139.980:
+        return True  # 今泉–坂町 suspended since 2022 flood
+    if line_name == '陸羽東線' and lng < 140.710:
+        return True  # 鳴子温泉–新庄 suspended since 2024 flood (FY2028 target)
+    if line_name == '久留里線' and lat < 35.291:
+        return True  # 久留里–上総亀山 suspended Sept 2026 Typhoon 25, closing 2027-03-31
+    if line_name == '肥薩線' and lat > 32.018:
+        return True  # 八代–吉松 suspended since 2020 flood (吉松–隼人 reopened 2026-07-12)
+    if line_name == '日田彦山線' and lat < 33.562:
+        return True  # 添田–夜明 BRT since 2023
+    if line_name == '大船渡線' and lng > 141.573:
+        return True  # 気仙沼–盛 BRT since 2020
+    if line_name == '気仙沼線' and lng > 141.320:
+        return True  # 柳津–気仙沼 BRT since 2020
+    return False
 
 GARBAGE_LINE_SUBSTRS = (
     '貨物', '専用鉄道', '専用線', '側線', '基地線', '線路跡', '廃線',
@@ -305,6 +371,18 @@ TOKYO_BYPASS_EXCLUSIONS = {
     '浜松町': {'東海道本線', '横須賀線'},
     '田町': {'東海道本線', '横須賀線'},
     '高輪ゲートウェイ': {'東海道本線', '横須賀線'},
+    '大井町': {'東海道本線', '横須賀線'},
+    '大森': {'東海道本線', '横須賀線'},
+    '蒲田': {'東海道本線', '横須賀線'},
+    '鶴見': {'東海道本線', '横須賀線'},
+    '新子安': {'東海道本線', '横須賀線'},
+    '東神奈川': {'東海道本線', '横須賀線'},
+    '神奈川': {'東海道本線', '横須賀線'},
+    '西大井': {'東海道本線'},
+    '武蔵小杉': {'東海道本線'},
+    '新川崎': {'東海道本線'},
+    '保土ヶ谷': {'東海道本線'},
+    '東戸塚': {'東海道本線'},
     '神田': {'東北本線', '宇都宮線', '高崎線', '常磐線'},
     '秋葉原': {'東北本線', '宇都宮線', '高崎線', '常磐線'},
     '御徒町': {'東北本線', '宇都宮線', '高崎線', '常磐線', 'つくばエクスプレス'},
@@ -317,6 +395,32 @@ TOKYO_BYPASS_EXCLUSIONS = {
     '上中里': {'東北本線', '宇都宮線', '高崎線'},
     '王子': {'東北本線', '宇都宮線', '高崎線'},
     '東十条': {'東北本線', '宇都宮線', '高崎線'},
+    '川口': {'東北本線', '宇都宮線', '高崎線'},
+    '西川口': {'東北本線', '宇都宮線', '高崎線'},
+    '蕨': {'東北本線', '宇都宮線', '高崎線'},
+    '南浦和': {'東北本線', '宇都宮線', '高崎線'},
+    '北浦和': {'東北本線', '宇都宮線', '高崎線'},
+    '与野': {'東北本線', '宇都宮線', '高崎線', '武蔵野線'},
+    '尾頭橋': {'中央本線'},
+    '目黒': {'湘南新宿ライン', '埼京線'},
+    '原宿': {'湘南新宿ライン', '埼京線'},
+    '代々木': {'湘南新宿ライン', '埼京線'},
+    '新大久保': {'湘南新宿ライン', '埼京線'},
+    '高田馬場': {'湘南新宿ライン', '埼京線'},
+    '目白': {'湘南新宿ライン', '埼京線'},
+    '大塚': {'湘南新宿ライン', '埼京線'},
+    '巣鴨': {'湘南新宿ライン', '埼京線'},
+    '駒込': {'湘南新宿ライン', '埼京線'},
+    '下地': {'東海道本線'},
+    '船町': {'東海道本線'},
+    '来宮': {'東海道本線'},
+}
+
+# Lines that share multi-track urban bypass corridors where spatial proximity must NOT attach
+# non-stopping parallel tracks (stations already come from exact OSM route=train relations).
+PARALLEL_EXPRESS_NO_SPATIAL = {
+    '湘南新宿ライン', '埼京線', '総武本線', '東北本線', '宇都宮線', '高崎線',
+    '常磐線', '東海道本線', '中央本線', '横須賀線', '山陽本線', '武蔵野線',
 }
 
 _ST_CMP_TRANS = str.maketrans({
@@ -358,10 +462,13 @@ def canonicalize_line_for_op(op, name):
         return '沖縄都市モノレール線 (ゆいレール)'
     n = LINE_NAME_MERGES.get(n, n)
     if ('旅客鉄道' in op or op == 'JR') and '新幹線' not in n:
+        if n == '中央線':
+            return '中央本線'
         if n.startswith('JR') and n not in KEEP_JR_PREFIX_LINES:
             rest = n[2:].strip()
             if len(rest) >= 2 and not rest.startswith(('線', '(', '（')):
-                return LINE_NAME_MERGES.get(rest, rest)
+                rest_m = LINE_NAME_MERGES.get(rest, rest)
+                return '中央本線' if rest_m == '中央線' else rest_m
     elif op and '新幹線' not in n and n.startswith(op):
         rest = n[len(op):].strip()
         if (
@@ -1621,15 +1728,61 @@ def main():
     by_line_rtype_w = collections.defaultdict(collections.Counter)
     line_cols = collections.defaultdict(collections.Counter)
 
+    def clip_active_segs(lname, segs):
+        out = []
+        for seg in segs:
+            run = []
+            for p in seg:
+                if is_suspended_jr_point(lname, p[0], p[1]):
+                    if len(run) >= 2:
+                        out.append(run)
+                    run = []
+                else:
+                    run.append(p)
+            if len(run) >= 2:
+                out.append(run)
+        return out
+
     for w in rail_ways:
+        if w['name'] in EXCLUDED_ACTIVE_JR_LINES:
+            continue
+        if w['op'] == '東海旅客鉄道' and w['name'] in ('名古屋鉄道名古屋本線', '名古屋臨海高速鉄道西名古屋港線'):
+            continue
+        if w['op'] == '西日本旅客鉄道' and w['name'] == '智頭急行智頭線':
+            continue
+        active_segs = clip_active_segs(w['name'], w['segs']) if ('旅客鉄道' in w['op'] or w['op'] == 'JR') else w['segs']
+        if not active_segs:
+            continue
         key2 = (w['op'], w['name'])
-        seg_pts = sum(len(s) for s in w['segs'])
+        seg_pts = sum(len(s) for s in active_segs)
         by_line_rtype_w[key2][w['rtype']] += max(1, seg_pts)
-        for seg in w['segs']:
+        for seg in active_segs:
             by_line_segs[key2].append(seg)
         hx = valid_hex_color(w['col'])
         if hx and hx not in ('#000000', '#ffffff'):
             line_cols[key2][hx] += 1
+
+    # Helper to duplicate shared/dual-use track sections onto a conventional JR line
+    def dup_corridor(src_key, dst_key, pred, color_hex=None):
+        added = 0
+        for seg in list(by_line_segs.get(src_key, [])):
+            run = []
+            for p in seg:
+                if pred(p[0], p[1]):
+                    run.append(p)
+                else:
+                    if len(run) >= 2:
+                        by_line_segs[dst_key].append(run)
+                        by_line_rtype_w[dst_key]['rail'] += len(run)
+                        added += 1
+                    run = []
+            if len(run) >= 2:
+                by_line_segs[dst_key].append(run)
+                by_line_rtype_w[dst_key]['rail'] += len(run)
+                added += 1
+        if added and color_hex:
+            line_cols[dst_key][color_hex] += 10
+        return added
 
     # Duplicate Keisei airport terminal tunnel (空港第2ビル <-> 成田空港) onto 京成成田空港線
     sky_key = ('京成電鉄', '京成成田空港線')
@@ -1637,6 +1790,35 @@ def main():
         if any(35.764 <= p[0] <= 35.780 and 140.382 <= p[1] <= 140.391 for p in seg):
             by_line_segs[sky_key].append(seg)
             by_line_rtype_w[sky_key]['rail'] += len(seg)
+
+    # Restore dual-use & missing conventional JR corridors swallowed by Shinkansen/trunk naming
+    # 1) 博多南線 (JR West, Hakata <-> Hakata-Minami 8.5km — shares Sanyo/Kyushu Shinkansen depot track)
+    dup_corridor(('西日本旅客鉄道', '山陽新幹線'), ('西日本旅客鉄道', '博多南線'),
+                 lambda la, lo: 33.512 <= la <= 33.595 and 130.415 <= lo <= 130.448, '#0072bc')
+    dup_corridor(('九州旅客鉄道', '九州新幹線'), ('西日本旅客鉄道', '博多南線'),
+                 lambda la, lo: 33.515 <= la <= 33.591 and 130.415 <= lo <= 130.448, '#0072bc')
+    # 2) 田沢湖線 (JR East, Morioka <-> Omagari 75.6km — dual-use with Akita Shinkansen)
+    dup_corridor(('東日本旅客鉄道', '秋田新幹線'), ('東日本旅客鉄道', '田沢湖線'),
+                 lambda la, lo: 39.44 <= la <= 39.73 and 140.48 <= lo <= 141.15, '#9d72b0')
+    # 3) 奥羽本線 (JR East, Fukushima <-> Shinjo & Omagari <-> Akita — dual-use with Yamagata/Akita Shinkansen)
+    dup_corridor(('東日本旅客鉄道', '山形新幹線'), ('東日本旅客鉄道', '奥羽本線'),
+                 lambda la, lo: 37.74 <= la <= 38.77 and 140.06 <= lo <= 140.48)
+    dup_corridor(('東日本旅客鉄道', '秋田新幹線'), ('東日本旅客鉄道', '奥羽本線'),
+                 lambda la, lo: 39.44 <= la <= 39.74 and 140.09 <= lo <= 140.49)
+    # 4) 宇都宮線 (JR East, Tokyo <-> Kuroiso 163.3km — shares Tohoku Main Line)
+    dup_corridor(('東日本旅客鉄道', '東北本線'), ('東日本旅客鉄道', '宇都宮線'),
+                 lambda la, lo: 35.67 <= la <= 36.98 and 139.60 <= lo <= 140.08, '#f68b1e')
+    # 5) 埼京線 (JR East, add Ikebukuro <-> Akabane Akabane Line section so Saikyo is continuous)
+    dup_corridor(('東日本旅客鉄道', '赤羽線'), ('東日本旅客鉄道', '埼京線'),
+                 lambda la, lo: True, '#00ac9a')
+    # 6) 福北ゆたか線 (JR Kyushu, Hakata <-> Yoshizuka <-> Keisen <-> Orio 66km)
+    dup_corridor(('九州旅客鉄道', '篠栗線'), ('九州旅客鉄道', '福北ゆたか線'),
+                 lambda la, lo: True, '#faad14')
+    dup_corridor(('九州旅客鉄道', '筑豊本線'), ('九州旅客鉄道', '福北ゆたか線'),
+                 lambda la, lo: 33.54 <= la <= 33.87, '#faad14')
+    # 7) 大和路線 (ensure any JR West Kansai Main Line segments west of Kamo also join Yamatoji Line)
+    dup_corridor(('西日本旅客鉄道', '関西本線'), ('西日本旅客鉄道', '大和路線'),
+                 lambda la, lo: 34.54 <= la <= 34.77 and 135.48 <= lo <= 135.878, '#00a650')
 
     def base_line_key(n):
         rest = n[2:].strip() if (n.startswith('JR') and n not in KEEP_JR_PREFIX_LINES) else n
@@ -2028,9 +2210,66 @@ def main():
                         gs['ops'].append(nop)
                     gs['_cats'].add(cat)
 
+            # 3) JR active-line proximity attachment: ensure every JR station physically ON a JR track
+            # (<= 85m) carries that JR line, restoring missing branch/terminal/shared-corridor stops
+            # while strictly guarding Shinkansen and dense urban bypass corridors.
+            is_jr_station = (
+                'jr' in gs['_cats']
+                or 'shinkansen' in gs['_cats']
+                or any('旅客鉄道' in o for o in gs['ops'])
+            )
+            if is_jr_station and not gs['_has_tram_or_aerial']:
+                jr_prox_hits = {}
+                for a0, a1, b0, b1, lname, op, cat in seg_cands:
+                    if cat != 'jr':
+                        continue
+                    if lname in PARALLEL_EXPRESS_NO_SPATIAL:
+                        continue
+                    if lname in EXCLUDED_ACTIVE_JR_LINES:
+                        continue
+                    if is_excluded_bypass_line(gs['n'], lname):
+                        continue
+                    if is_suspended_jr_point(lname, lat, lng):
+                        continue
+                    if min(a0, b0) - 0.002 > lat or max(a0, b0) + 0.002 < lat:
+                        continue
+                    if min(a1, b1) - 0.003 > lng or max(a1, b1) + 0.003 < lng:
+                        continue
+                    dm = pt_seg_dist_m(lat, lng, a0, a1, b0, b1)
+                    if dm <= 85.0:
+                        prev_h = jr_prox_hits.get(lname)
+                        if prev_h is None or dm < prev_h[0]:
+                            jr_prox_hits[lname] = (dm, lname, op)
+                for _dm, lname, op in sorted(jr_prox_hits.values(), key=lambda x: x[0]):
+                    if lname not in gs['lines']:
+                        gs['lines'].append(lname)
+                        spatial_attached += 1
+                    if op and op not in gs['ops']:
+                        gs['ops'].append(op)
+                    gs['_cats'].add('jr')
+
+            # Clean Yamatoji Line (JR難波–加茂) vs Kansai Main Line (加茂–名古屋) distinction
+            if 34.54 <= lat <= 34.77 and 135.48 <= lng <= 135.878 and '西日本旅客鉄道' in gs['ops']:
+                if '関西本線' in gs['lines'] or '大和路線' in gs['lines']:
+                    if '大和路線' not in gs['lines'] and '大和路線' in valid_line_names:
+                        gs['lines'].append('大和路線')
+                    if gs['n'] != '加茂' and '関西本線' in gs['lines']:
+                        gs['lines'] = [x for x in gs['lines'] if x != '関西本線']
+                    if '東海旅客鉄道' in gs['ops']:
+                        gs['ops'] = [o for o in gs['ops'] if o != '東海旅客鉄道']
+
+            # Clean Omura Line stations contaminated by OSM Seaside Liner through-service relation
+            if gs['n'] in ('竹松', '諏訪', '大村', '岩松') and 32.84 <= lat <= 32.96 and 129.93 <= lng <= 130.00:
+                if '大村線' not in gs['lines'] and '大村線' in valid_line_names:
+                    gs['lines'].append('大村線')
+                gs['lines'] = [x for x in gs['lines'] if x != '長崎本線']
+
+            # Strip excluded bypass lines, non-stopping Shinkansen, and suspended/closed JR sections
             gs['lines'] = [
                 ln for ln in gs['lines']
-                if not is_excluded_bypass_line(gs['n'], ln)
+                if ln not in EXCLUDED_ACTIVE_JR_LINES
+                and not is_excluded_bypass_line(gs['n'], ln)
+                and not is_suspended_jr_point(ln, lat, lng)
                 and ('新幹線' not in ln or can_hold_shk(gs['n'], lat, lng, ln, gs['ops'], gs['_has_tram_or_aerial']))
             ]
             if not any('新幹線' in ln for ln in gs['lines']) and 'shinkansen' in gs['_cats']:
@@ -2042,8 +2281,8 @@ def main():
 
         print(f'  Restored station-line links via true segment proximity: +{spatial_attached:,}')
 
-        # Ensure major shared airport & junction stations carry all serving lines/operators
-        SHARED_AIRPORT_STATION_LINES = {
+        # Ensure major shared airport & JR junction/terminal stations carry all serving lines/operators
+        SHARED_STATION_LINES = {
             '関西空港': (34.4359, 135.2435, [('西日本旅客鉄道', '関西空港線', 'jr'), ('南海電気鉄道', '南海電気鉄道空港線', 'private')]),
             'りんくうタウン': (34.4108, 135.2997, [('西日本旅客鉄道', '関西空港線', 'jr'), ('南海電気鉄道', '南海電気鉄道空港線', 'private')]),
             '泉佐野': (34.4112, 135.3170, [('南海電気鉄道', '南海電気鉄道空港線', 'private')]),
@@ -2053,9 +2292,51 @@ def main():
             '京急蒲田': (35.5613, 139.7242, [('京浜急行電鉄', '京浜急行電鉄空港線', 'private')]),
             '名取': (38.1733, 140.8828, [('仙台空港鉄道', '仙台空港線', 'third_sector')]),
             'モノレール浜松町': (35.6554, 139.7567, [('東京モノレール', '東京モノレール', 'mono_other')]),
+            # Key JR branch / mini-Shinkansen / multi-track terminals
+            '博多': (33.5897, 130.4207, [('西日本旅客鉄道', '博多南線', 'jr'), ('九州旅客鉄道', '福北ゆたか線', 'jr')]),
+            '博多南': (33.5182, 130.4367, [('西日本旅客鉄道', '博多南線', 'jr')]),
+            '南千歳': (42.8109, 141.6746, [('北海道旅客鉄道', '石勝線', 'jr')]),
+            '新得': (43.0825, 142.8323, [('北海道旅客鉄道', '石勝線', 'jr')]),
+            '西九条': (34.6826, 135.4667, [('西日本旅客鉄道', '桜島線（JRゆめ咲線）', 'jr')]),
+            '兵庫': (34.6679, 135.1647, [('西日本旅客鉄道', '山陽本線（和田岬線）', 'jr')]),
+            '宇多津': (34.3061, 133.8130, [('四国旅客鉄道', '本四備讃線（瀬戸大橋線）', 'jr')]),
+            '坂出': (34.3130, 133.8568, [('四国旅客鉄道', '本四備讃線（瀬戸大橋線）', 'jr')]),
+            '早岐': (33.1337, 129.7995, [('九州旅客鉄道', '大村線', 'jr')]),
+            '新大村': (32.9277, 129.9630, [('九州旅客鉄道', '大村線', 'jr')]),
+            '諫早': (32.8520, 130.0414, [('九州旅客鉄道', '大村線', 'jr')]),
+            '品川': (35.6285, 139.7388, [('東日本旅客鉄道', '京浜東北線', 'jr'), ('東日本旅客鉄道', '横須賀線', 'jr'), ('東日本旅客鉄道', '東海道本線', 'jr')]),
+            '高輪ゲートウェイ': (35.6355, 139.7407, [('東日本旅客鉄道', '京浜東北線', 'jr'), ('東日本旅客鉄道', '山手線', 'jr')]),
+            '西大井': (35.6018, 139.7218, [('東日本旅客鉄道', '横須賀線', 'jr')]),
+            '新川崎': (35.5513, 139.6718, [('東日本旅客鉄道', '横須賀線', 'jr')]),
+            '保土ヶ谷': (35.4465, 139.5996, [('東日本旅客鉄道', '横須賀線', 'jr')]),
+            '東戸塚': (35.4302, 139.5567, [('東日本旅客鉄道', '横須賀線', 'jr')]),
+            '名古屋': (35.1709, 136.8815, [('東海旅客鉄道', '中央本線', 'jr'), ('東海旅客鉄道', '関西本線', 'jr'), ('東海旅客鉄道', '東海道本線', 'jr')]),
+            '金山': (35.1430, 136.9008, [('東海旅客鉄道', '中央本線', 'jr'), ('東海旅客鉄道', '東海道本線', 'jr')]),
+            '鶴舞': (35.1563, 136.9175, [('東海旅客鉄道', '中央本線', 'jr')]),
+            '塩尻': (36.1142, 137.9481, [('東日本旅客鉄道', '中央本線', 'jr'), ('東海旅客鉄道', '中央本線', 'jr')]),
+            '東京': (35.6812, 139.7671, [('東日本旅客鉄道', '中央本線', 'jr'), ('東日本旅客鉄道', '京葉線', 'jr'), ('東日本旅客鉄道', '横須賀線', 'jr'), ('東日本旅客鉄道', '総武本線', 'jr')]),
+            '新宿': (35.6896, 139.7005, [('東日本旅客鉄道', '中央本線', 'jr')]),
+            '立川': (35.6980, 139.4138, [('東日本旅客鉄道', '中央本線', 'jr'), ('東日本旅客鉄道', '南武線', 'jr'), ('東日本旅客鉄道', '青梅線', 'jr')]),
+            '川崎': (35.5314, 139.6969, [('東日本旅客鉄道', '南武線', 'jr'), ('東日本旅客鉄道', '東海道本線', 'jr'), ('東日本旅客鉄道', '京浜東北線', 'jr')]),
+            '浜川崎': (35.5104, 139.7136, [('東日本旅客鉄道', '南武線', 'jr'), ('東日本旅客鉄道', '鶴見線', 'jr')]),
+            '蘇我': (35.5810, 140.1310, [('東日本旅客鉄道', '京葉線', 'jr'), ('東日本旅客鉄道', '外房線', 'jr'), ('東日本旅客鉄道', '内房線', 'jr')]),
+            '我孫子': (35.8729, 140.0103, [('東日本旅客鉄道', '成田線', 'jr'), ('東日本旅客鉄道', '常磐線', 'jr')]),
+            '香取': (35.8981, 140.5335, [('東日本旅客鉄道', '成田線', 'jr'), ('東日本旅客鉄道', '鹿島線', 'jr')]),
+            '盛岡': (39.7016, 141.1367, [('東日本旅客鉄道', '田沢湖線', 'jr'), ('東日本旅客鉄道', '山田線', 'jr'), ('東日本旅客鉄道', '東北本線', 'jr')]),
+            '大曲': (39.4658, 140.4796, [('東日本旅客鉄道', '田沢湖線', 'jr'), ('東日本旅客鉄道', '奥羽本線', 'jr')]),
+            '福島': (37.7540, 140.4590, [('東日本旅客鉄道', '奥羽本線', 'jr'), ('東日本旅客鉄道', '東北本線', 'jr')]),
+            '新庄': (38.7623, 140.3065, [('東日本旅客鉄道', '奥羽本線', 'jr'), ('東日本旅客鉄道', '陸羽西線', 'jr')]),
+            '秋田': (39.7169, 140.1296, [('東日本旅客鉄道', '奥羽本線', 'jr'), ('東日本旅客鉄道', '羽越本線', 'jr'), ('東日本旅客鉄道', '男鹿線', 'jr')]),
+            '京都': (34.9858, 135.7588, [('西日本旅客鉄道', '山陰本線', 'jr'), ('西日本旅客鉄道', '湖西線', 'jr')]),
+            '大阪': (34.7025, 135.4959, [('西日本旅客鉄道', '福知山線', 'jr')]),
+            '姫路': (34.8271, 134.6908, [('西日本旅客鉄道', '姫新線', 'jr')]),
+            '岡山': (34.6663, 133.9185, [('西日本旅客鉄道', '津山線', 'jr')]),
+            '広島': (34.3977, 132.4754, [('西日本旅客鉄道', '呉線', 'jr')]),
+            '熊本': (32.7902, 130.6889, [('九州旅客鉄道', '三角線', 'jr')]),
+            '旭川': (43.7627, 142.3587, [('北海道旅客鉄道', '石北本線', 'jr')]),
         }
         for gs in grouped_stations:
-            spec = SHARED_AIRPORT_STATION_LINES.get(gs['n'])
+            spec = SHARED_STATION_LINES.get(gs['n'])
             if not spec:
                 continue
             tlat, tlng, entries = spec
@@ -2069,6 +2350,18 @@ def main():
                         gs['ops'].append(op)
                     gs['_cats'].add(cat)
             gs['cat'] = next((c for c in CAT_PRIORITY if c in gs['_cats']), gs['cat'])
+
+        # Drop pure suspended/closed/BRT-only/freight-only JR stations that have 0 active rail lines
+        before_st_cnt = len(grouped_stations)
+        grouped_stations = [
+            gs for gs in grouped_stations
+            if gs['lines'] or not (
+                gs['cat'] == 'jr'
+                or any(('旅客鉄道' in o or 'JR貨物' in o or '日本貨物鉄道' in o) for o in gs['ops'])
+            )
+        ]
+        dropped_susp_jr = before_st_cnt - len(grouped_stations)
+        print(f'  Dropped suspended/BRT/freight 0-line JR stations: -{dropped_susp_jr}')
 
         # Count unique grouped stations per (op, line_name) accurately
         st_count_by_op_line = collections.Counter()

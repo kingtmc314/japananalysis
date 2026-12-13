@@ -44,12 +44,13 @@ import { SHINKANSEN_FULL_CORRIDORS } from './utils/jpRailTimetable';
 import {
   decodeAllRailways,
   decodeExpresswaysGeo,
+  decodeFutureInfra,
   decodeRailGeo,
   normalizeAllStations,
   sliceTrackBetween,
 } from './utils/polylineCodec';
 
-// All 59 map overlays strictly default to false (Clean-Start Invariant)
+// All 63 map overlays strictly default to false (Clean-Start Invariant)
 const DEFAULT_OVERLAYS = {
   geology_map: false,
   ground_amplification: false,
@@ -78,8 +79,12 @@ const DEFAULT_OVERLAYS = {
   lrt_tram: false,
   monorail_agt: false,
   cable_lrt_other: false,
+  rail_construction: false,
+  rail_planned: false,
   rail_alerts: false,
   expressways: false,
+  road_construction: false,
+  road_planned: false,
   sa_pa: false,
   michi_no_eki: false,
   fuel_stations: false,
@@ -176,6 +181,9 @@ export default function App() {
   const [expresswaysGeo, setExpresswaysGeo] = useState(null);
   const [allRailwaysData, setAllRailwaysData] = useState(null);
   const [allStationsData, setAllStationsData] = useState(null);
+  const [futureInfraData, setFutureInfraData] = useState(null);
+  const [loadingFutureInfra, setLoadingFutureInfra] = useState(false);
+  const futureInfraLoadedRef = useRef(false);
   const [geoSeismicData, setGeoSeismicData] = useState(null);
   const [loadingAllRail, setLoadingAllRail] = useState(false);
   const allRailLoadedRef = useRef(false);
@@ -305,11 +313,11 @@ export default function App() {
     allRailLoadedRef.current = true;
     setLoadingAllRail(true);
     Promise.all([
-      fetch('./data/jp-all-railways.json?v=6').then((r) => {
+      fetch('./data/jp-all-railways.json?v=7').then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       }),
-      fetch('./data/jp-all-stations.json?v=6').then((r) => {
+      fetch('./data/jp-all-stations.json?v=7').then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       }),
@@ -323,6 +331,25 @@ export default function App() {
         allRailLoadedRef.current = false;
       })
       .finally(() => setLoadingAllRail(false));
+  }, []);
+
+  const ensureFutureInfraLoaded = useCallback(() => {
+    if (futureInfraLoadedRef.current) return;
+    futureInfraLoadedRef.current = true;
+    setLoadingFutureInfra(true);
+    fetch('./data/jp-future-infra.json?v=1')
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((json) => {
+        setFutureInfraData(decodeFutureInfra(json));
+      })
+      .catch((err) => {
+        console.error('Failed to load JP future rail/road JSON:', err);
+        futureInfraLoadedRef.current = false;
+      })
+      .finally(() => setLoadingFutureInfra(false));
   }, []);
 
   const ensureAmenityLoaded = useCallback((key) => {
@@ -349,10 +376,11 @@ export default function App() {
 
   const handleEnsureSearchDataLoaded = useCallback(() => {
     ensureAllRailLoaded();
+    ensureFutureInfraLoaded();
     ensureAmenityLoaded('michi_no_eki');
     ensureAmenityLoaded('shopping_malls');
     ensureAmenityLoaded('hotels_stays');
-  }, [ensureAllRailLoaded, ensureAmenityLoaded]);
+  }, [ensureAllRailLoaded, ensureFutureInfraLoaded, ensureAmenityLoaded]);
 
   useEffect(() => {
     fetch('./data/jp-47-prefectures.geojson?v=1')
@@ -427,6 +455,23 @@ export default function App() {
     selectedPoi,
     poiExpanded,
     ensureAllRailLoaded,
+  ]);
+
+  useEffect(() => {
+    if (
+      overlays.rail_construction ||
+      overlays.rail_planned ||
+      overlays.road_construction ||
+      overlays.road_planned
+    ) {
+      ensureFutureInfraLoaded();
+    }
+  }, [
+    overlays.rail_construction,
+    overlays.rail_planned,
+    overlays.road_construction,
+    overlays.road_planned,
+    ensureFutureInfraLoaded,
   ]);
 
   useEffect(() => {
@@ -1401,6 +1446,9 @@ export default function App() {
             setSelectedRailCats={setSelectedRailCats}
             allRailwaysData={allRailwaysData}
             allStationsData={allStationsData}
+            futureInfraData={futureInfraData}
+            loadingFutureInfra={loadingFutureInfra}
+            onEnsureFutureInfraLoaded={ensureFutureInfraLoaded}
             loadingAllRail={loadingAllRail}
             onEnsureAllRailLoaded={ensureAllRailLoaded}
             onEnsureSearchDataLoaded={handleEnsureSearchDataLoaded}
@@ -1445,6 +1493,8 @@ export default function App() {
             expresswaysGeo={expresswaysGeo}
             allRailwaysData={allRailwaysData}
             allStationsData={allStationsData}
+            futureInfraData={futureInfraData}
+            loadingFutureInfra={loadingFutureInfra}
             loadingAllRail={loadingAllRail}
             amenityData={amenityData}
             loadingAmenities={loadingAmenities}

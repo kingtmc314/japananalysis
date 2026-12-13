@@ -172,6 +172,8 @@ export default function JPMapCanvas({
   expresswaysGeo,
   allRailwaysData,
   allStationsData,
+  futureInfraData = null,
+  loadingFutureInfra = false,
   loadingAllRail,
   amenityData,
   loadingAmenities,
@@ -462,8 +464,8 @@ export default function JPMapCanvas({
     const keys = [
       'earthquakes', 'volcanoes', 'jma_warnings', 'nuclear', 'hospitals', 'evacuation_shelters', 'power_grid', 'active_faults',
       'amedas', 'aqi_stations', 'marine_buoys',
-      'all_railways', 'lrt_tram', 'monorail_agt', 'cable_lrt_other', 'all_rail_stations', 'shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts',
-      'expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'highway_buses', 'domestic_flights', 'airports', 'ferries', 'city_water_transit', 'cruise_ports', 'ev_energy',
+      'all_railways', 'lrt_tram', 'monorail_agt', 'cable_lrt_other', 'rail_construction', 'rail_planned', 'all_rail_stations', 'shinkansen', 'live_trains', 'urban_rail', 'limited_express', 'rail_alerts',
+      'expressways', 'road_construction', 'road_planned', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'highway_buses', 'domestic_flights', 'airports', 'ferries', 'city_water_transit', 'cruise_ports', 'ev_energy',
       'public_toilets', 'water_stations', 'shopping_malls', 'hotels_stays', 'convenience_stores', 'restaurants_dining', 'cafes_sweets', 'supermarkets_drugs',
       'live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets',
       'attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo',
@@ -1661,8 +1663,9 @@ export default function JPMapCanvas({
       const bounds = map.getBounds().pad(0.15);
       const isAllDense = overlays.all_railways && visibleLineIdxSet.size > 60;
       const isSpecialDense = !overlays.all_railways && anySpecialOverlayOn;
-      const minLines = isAllDense ? (z < 9 ? 3 : z < 11 ? 2 : 1) : 1;
-      const cap = z < 9 ? 160 : z < 11 ? 320 : 540;
+      const isJrFocused = overlays.all_railways && activeCats.size <= 3 && activeCats.has('jr');
+      const minLines = isAllDense ? (z < 8 ? 3 : z < 10 ? 2 : 1) : 1;
+      const cap = z < 9 ? 220 : z < 11 ? 480 : 750;
 
       const cands = [];
       for (let idx = 0; idx < stArr.length; idx++) {
@@ -1677,21 +1680,24 @@ export default function JPMapCanvas({
         const isCuratedMatch = matchedUrbanCodes.length > 0 || matchedLexIds.length > 0;
         if (visibleMatchCount === 0 && !isCuratedMatch) continue;
         const stCat = catsArr[row[5]] || 'private';
+        const allowSingleJrAtRegionalZoom = (stCat === 'jr' || stCat === 'shinkansen') && (z >= 10 || (isJrFocused && z >= 9) || (z === 9 && idx % 2 === 0));
         if (isSpecialDense && z < 8 && !isCuratedMatch && visibleMatchCount === 1 && idx % 2 === 1) continue;
         if (
           !isFocusedSt &&
           !isCuratedMatch &&
+          !allowSingleJrAtRegionalZoom &&
           visibleMatchCount < minLines &&
           !(anySpecialOverlayOn && z >= 9 && SPECIAL_CATS.has(stCat))
         ) {
           continue;
         }
         if (!bounds.contains([lat, lng])) continue;
+        const jrBoost = stCat === 'jr' || stCat === 'shinkansen' ? 0.5 : 0;
         cands.push([
           idx,
           row,
           isFocusedSt,
-          visibleMatchCount + (isCuratedMatch ? 2 : 0),
+          visibleMatchCount + jrBoost + (isCuratedMatch ? 2 : 0),
           matchedUrbanCodes,
           matchedLexIds,
         ]);
@@ -2074,6 +2080,148 @@ export default function JPMapCanvas({
       badge.addTo(grp);
     });
   }, [overlays.expressways, expresswaysGeo, liveData, cityLive, langCode, onSelectPoi]);
+
+  // 7b. Planned & Under-Construction Railways & Roads (4 Distinct Categories — Light Gray Dashed Lines)
+  useEffect(() => {
+    const FUTURE_SPECS = [
+      {
+        key: 'rail_construction',
+        pane: 'railPane',
+        color: '#94a3b8',
+        casing: '#f1f5f9',
+        weight: 3.4,
+        dashArray: '10 6',
+        opacity: 0.94,
+        badgeZh: '🚧 興建中鐵路',
+        badgeJa: '🚧 建設中鉄道',
+        badgeEn: '🚧 Under-Construction Rail',
+      },
+      {
+        key: 'rail_planned',
+        pane: 'railPane',
+        color: '#a1a1aa',
+        casing: '#f8fafc',
+        weight: 2.8,
+        dashArray: '4 7',
+        opacity: 0.90,
+        badgeZh: '📐 規劃中鐵路',
+        badgeJa: '📐 計画中鉄道',
+        badgeEn: '📐 Planned Rail',
+      },
+      {
+        key: 'road_construction',
+        pane: 'expresswayPane',
+        color: '#9ca3af',
+        casing: '#f1f5f9',
+        weight: 3.2,
+        dashArray: '12 5',
+        opacity: 0.92,
+        badgeZh: '🚧 興建中道路',
+        badgeJa: '🚧 建設中道路',
+        badgeEn: '🚧 Under-Construction Road',
+      },
+      {
+        key: 'road_planned',
+        pane: 'expresswayPane',
+        color: '#b0b7c3',
+        casing: '#f8fafc',
+        weight: 2.6,
+        dashArray: '3 7',
+        opacity: 0.88,
+        badgeZh: '📐 規劃中道路',
+        badgeJa: '📐 計画中道路',
+        badgeEn: '📐 Planned Road',
+      },
+    ];
+
+    const futureFlags = {
+      rail_construction: Boolean(overlays.rail_construction),
+      rail_planned: Boolean(overlays.rail_planned),
+      road_construction: Boolean(overlays.road_construction),
+      road_planned: Boolean(overlays.road_planned),
+    };
+
+    FUTURE_SPECS.forEach((spec) => {
+      const grp = layersRef.current[spec.key];
+      if (!grp) return;
+      grp.clearLayers();
+      if (!futureFlags[spec.key] || !futureInfraData?.[spec.key]?.length) return;
+
+      futureInfraData[spec.key].forEach((item) => {
+        const segs = (item.s || []).filter((seg) => Array.isArray(seg) && seg.length >= 2);
+        if (!segs.length) return;
+
+        L.polyline(segs, {
+          pane: spec.pane,
+          color: spec.casing,
+          weight: spec.weight + 1.8,
+          opacity: 0.55,
+          dashArray: spec.dashArray,
+          lineCap: 'butt',
+          smoothFactor: 0.6,
+          interactive: false,
+        }).addTo(grp);
+
+        const pl = L.polyline(segs, {
+          pane: spec.pane,
+          color: spec.color,
+          weight: spec.weight,
+          opacity: spec.opacity,
+          dashArray: spec.dashArray,
+          lineCap: 'butt',
+          smoothFactor: 0.6,
+        });
+
+        const title = pickName(item, langCode);
+        const openTxt = tr(langCode, item.open || '興建・規劃中', item.openJa || item.open || '整備中', item.openEn || 'In progress');
+        const sumTxt = tr(langCode, item.sumZh || '', item.sumJa || '', item.sumEn || '');
+        const badgeTxt = tr(langCode, spec.badgeZh, spec.badgeJa, spec.badgeEn);
+        const midSeg = segs[Math.floor(segs.length / 2)];
+        const midPt = midSeg[Math.floor(midSeg.length / 2)];
+        const poiObj = {
+          ...item,
+          category: spec.key,
+          lat: midPt[0],
+          lng: midPt[1],
+        };
+
+        const popupHtml = `<div style="min-width:215px;max-width:290px;font-family:Inter,'Noto Sans TC','Noto Sans JP',sans-serif;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+            <span style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;">${badgeTxt}</span>
+            <span style="font-size:10px;font-weight:700;color:#64748b;">${item.km} km</span>
+          </div>
+          <div style="font-size:13.5px;font-weight:800;color:#0f172a;line-height:1.3;">${title}</div>
+          <div style="font-size:11px;color:#475569;margin-top:3px;">${item.o || ''}${item.sec ? ` · ${item.sec}` : ''}</div>
+          <div style="font-size:11px;font-weight:700;color:#334155;margin-top:4px;">📅 ${openTxt}</div>
+          ${sumTxt ? `<div style="font-size:10.8px;color:#64748b;margin-top:4px;line-height:1.45;">${sumTxt}</div>` : ''}
+        </div>`;
+
+        pl.bindPopup(popupHtml);
+        pl.on('mouseover', () => {
+          pl.setStyle({ color: '#64748b', weight: spec.weight + 1.8, opacity: 1 });
+        });
+        pl.on('mouseout', () => {
+          pl.setStyle({ color: spec.color, weight: spec.weight, opacity: spec.opacity });
+        });
+        pl.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          onSelectPoi(
+            { ...poiObj, lat: e?.latlng?.lat ?? midPt[0], lng: e?.latlng?.lng ?? midPt[1] },
+            false
+          );
+        });
+        pl.addTo(grp);
+      });
+    });
+  }, [
+    overlays.rail_construction,
+    overlays.rail_planned,
+    overlays.road_construction,
+    overlays.road_planned,
+    futureInfraData,
+    langCode,
+    onSelectPoi,
+  ]);
 
   // 8. Live Earthquakes
   useEffect(() => {
@@ -3642,6 +3790,45 @@ export default function JPMapCanvas({
                   }}
                   style={{ width: '100%', marginTop: 4 }}
                 />
+              )}
+            </div>
+          )}
+
+          {(overlays.rail_construction || overlays.rail_planned || overlays.road_construction || overlays.road_planned) && (
+            <div style={{ marginTop: 5, paddingTop: 5, borderTop: '1px solid #e2e8f0', fontSize: 10.2, color: '#475569' }}>
+              <div style={{ fontWeight: 800, color: '#334155', marginBottom: 3 }}>
+                🚧 {tr(langCode, '興建中・規劃中交通 (淺灰虛線)', '建設中・計画中インフラ (薄灰破線)', 'Planned & Under-Construction (Light Gray Dashed)')}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px' }}>
+                {overlays.rail_construction && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <i style={{ display: 'inline-block', width: 16, borderTop: '3px dashed #94a3b8' }} />
+                    {tr(langCode, '興建中鐵路', '建設中鉄道', 'Rail Build')}
+                  </span>
+                )}
+                {overlays.rail_planned && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <i style={{ display: 'inline-block', width: 16, borderTop: '2.5px dotted #a1a1aa' }} />
+                    {tr(langCode, '規劃中鐵路', '計画中鉄道', 'Rail Plan')}
+                  </span>
+                )}
+                {overlays.road_construction && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <i style={{ display: 'inline-block', width: 16, borderTop: '3px dashed #9ca3af' }} />
+                    {tr(langCode, '興建中道路', '建設中道路', 'Road Build')}
+                  </span>
+                )}
+                {overlays.road_planned && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <i style={{ display: 'inline-block', width: 16, borderTop: '2.5px dotted #b0b7c3' }} />
+                    {tr(langCode, '規劃中道路', '計画中道路', 'Road Plan')}
+                  </span>
+                )}
+              </div>
+              {loadingFutureInfra && (
+                <div style={{ fontSize: 9.8, color: '#64748b', marginTop: 2 }}>
+                  ⏳ {tr(langCode, '載入工程線位中…', '計画・建設データ読込中…', 'Loading project alignments…')}
+                </div>
               )}
             </div>
           )}

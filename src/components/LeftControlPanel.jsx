@@ -212,7 +212,7 @@ export const SCENARIOS = [
   },
 ];
 
-// Clean 6-Domain Catalog covering ALL 59 overlays 1-to-1 with DEFAULT_OVERLAYS
+// Clean 6-Domain Catalog covering ALL 63 overlays 1-to-1 with DEFAULT_OVERLAYS
 export const HUB_TABS = [
   {
     id: 'rail',
@@ -231,6 +231,8 @@ export const HUB_TABS = [
       'lrt_tram',
       'monorail_agt',
       'cable_lrt_other',
+      'rail_construction',
+      'rail_planned',
     ],
     groups: [
       {
@@ -246,6 +248,13 @@ export const HUB_TABS = [
         titleJa: 'LRT路面電車・モノレール・索道ケーブル',
         titleEn: 'LRT Trams, Monorails & Cableways',
         keys: ['lrt_tram', 'monorail_agt', 'cable_lrt_other'],
+      },
+      {
+        id: 'rail_future',
+        titleZh: '興建中・規劃中鐵路 (淺灰虛線)',
+        titleJa: '建設中・計画中鉄道 (薄灰破線)',
+        titleEn: 'Under-Construction & Planned Railways',
+        keys: ['rail_construction', 'rail_planned'],
       },
     ],
   },
@@ -264,6 +273,8 @@ export const HUB_TABS = [
       'highway_buses',
       'city_water_transit',
       'expressways',
+      'road_construction',
+      'road_planned',
       'sa_pa',
       'michi_no_eki',
       'fuel_stations',
@@ -284,6 +295,13 @@ export const HUB_TABS = [
         titleJa: '高速道路・道の駅・給油・EV充電',
         titleEn: 'Expressways, Michi-no-Eki, Fuel & EV',
         keys: ['expressways', 'sa_pa', 'michi_no_eki', 'fuel_stations', 'ev_chargers', 'ev_energy'],
+      },
+      {
+        id: 'road_future',
+        titleZh: '興建中・規劃中道路 (淺灰虛線)',
+        titleJa: '建設中・計画中道路 (薄灰破線)',
+        titleEn: 'Under-Construction & Planned Roads',
+        keys: ['road_construction', 'road_planned'],
       },
     ],
   },
@@ -440,10 +458,12 @@ export const HUB_TABS = [
 ];
 
 export const LAYER_META = {
-  all_railways: { zh: '全國鐵路網＋沿線車站 (OSM)', ja: '全国鉄道路線網＋駅 (OSM)', shortZh: '全國鐵路＋車站', shortJa: '全国鉄道+駅', shortEn: 'All Rail+Stns', en: 'All Japan Rail + Stations (OSM)', count: '970+線', countJa: '970+線', dot: '#059669' },
-  lrt_tram: { zh: '輕軌・市電・路面電車 (+車站)', ja: 'LRT・路面電車・市電 (+駅)', shortZh: '輕軌/市電', shortJa: 'LRT/路面電車', shortEn: 'LRT/Tram', en: 'LRT, Streetcars & City Trams (+Stns)', count: '66線', dot: '#ec4899' },
+  all_railways: { zh: '全國鐵路網＋沿線車站 (OSM)', ja: '全国鉄道路線網＋駅 (OSM)', shortZh: '全國鐵路＋車站', shortJa: '全国鉄道+駅', shortEn: 'All Rail+Stns', en: 'All Japan Rail + Stations (OSM)', count: '997線', countJa: '997線', dot: '#059669' },
+  lrt_tram: { zh: '輕軌・市電・路面電車 (+車站)', ja: 'LRT・路面電車・市電 (+駅)', shortZh: '輕軌/市電', shortJa: 'LRT/路面電車', shortEn: 'LRT/Tram', en: 'LRT, Streetcars & City Trams (+Stns)', count: '68線', dot: '#ec4899' },
   monorail_agt: { zh: '單軌電車・AGT・新交通 (+車站)', ja: 'モノレール・AGT・新交通 (+駅)', shortZh: '單軌/新交通', shortJa: 'モノレール', shortEn: 'Monorail/AGT', en: 'Monorails, Linimo, Astram & AGT (+Stns)', count: '33線', dot: '#0891b2' },
-  cable_lrt_other: { zh: '索道纜車・登山鋼索鐵道 (+車站)', ja: 'ロープウェイ・ケーブルカー (+駅)', shortZh: '索道纜車', shortJa: '索道・ケーブル', shortEn: 'Cableway', en: 'Ropeways, Funiculars & Cablecars (+Stns)', count: '320+線', dot: '#d97706' },
+  cable_lrt_other: { zh: '索道纜車・登山鋼索鐵道 (+車站)', ja: 'ロープウェイ・ケーブルカー (+駅)', shortZh: '索道纜車', shortJa: '索道・ケーブル', shortEn: 'Cableway', en: 'Ropeways, Funiculars & Cablecars (+Stns)', count: '322線', dot: '#d97706' },
+  rail_construction: { zh: '興建中鐵路 (淺灰虛線)', ja: '建設中鉄道 (薄灰破線)', shortZh: '興建中鐵路', shortJa: '建設中鉄道', shortEn: 'Rail Build', en: 'Under-Construction Railways', count: '38項', countJa: '38件', dot: '#94a3b8', dashed: true },
+  rail_planned: { zh: '規劃中鐵路 (淺灰虛線)', ja: '計画中鉄道 (薄灰破線)', shortZh: '規劃中鐵路', shortJa: '計画中鉄道', shortEn: 'Rail Plan', en: 'Planned Railways', count: '23項', countJa: '23件', dot: '#a1a1aa', dashed: true },
   shinkansen: { zh: '新幹線＋118 車站時刻表', ja: '新幹線 全10路線＋118駅時刻表', shortZh: '新幹線', shortJa: '新幹線', shortEn: 'Shinkansen', en: 'Shinkansen Lines & Timetables', count: '10線', dot: '#1d4ed8' },
   live_trains: { zh: '全交通實時動態 (鐵路/巴士/船/機)', ja: '全交通リアルタイム位置 (鉄道/バス/船/機)', shortZh: '全交通動態', shortJa: '全交通ライブ', shortEn: 'Live All', en: 'All-System Live Vehicles', dot: '#dc2626', live: true },
   urban_rail: { zh: '都市環狀・全國機場聯絡鐵道＋車站', ja: '都市環状・全国空港連絡鉄道 (+駅)', shortZh: '都心機場線', shortJa: '都市・空港線', shortEn: 'Urban Rail', en: 'Urban Loops & All Airport Rail Links', count: '16線', dot: '#16a34a' },
@@ -451,6 +471,8 @@ export const LAYER_META = {
   rail_alerts: { zh: 'Yahoo! 鐵路延誤停駛警報', ja: 'Yahoo! 路線運行情報・遅延', shortZh: '鐵路延誤', shortJa: '列車運行情報', shortEn: 'Rail Alerts', en: 'Yahoo Transit Disruptions', dot: '#ef4444', live: true },
 
   expressways: { zh: '高速道路・跨海大橋・隧道', ja: '高速道路・海峡大橋・トンネル', shortZh: '高速道路', shortJa: '高速道路', shortEn: 'Expressways', en: 'Expressways & Tunnels', count: '55段', dot: '#0d9488', live: true },
+  road_construction: { zh: '興建中道路 (淺灰虛線)', ja: '建設中道路 (薄灰破線)', shortZh: '興建中道路', shortJa: '建設中道路', shortEn: 'Road Build', en: 'Under-Construction Roads & Expressways', count: '184項', countJa: '184件', dot: '#9ca3af', dashed: true },
+  road_planned: { zh: '規劃中道路 (淺灰虛線)', ja: '計画中道路 (薄灰破線)', shortZh: '規劃中道路', shortJa: '計画中道路', shortEn: 'Road Plan', en: 'Planned Roads & Expressways', count: '77項', countJa: '77件', dot: '#b0b7c3', dashed: true },
   sa_pa: { zh: '高速道路人氣 SA / PA 服務區', ja: '高速道路 SA・PA サービスエリア', shortZh: 'SA/PA', shortJa: 'SA/PA', shortEn: 'SA/PA', en: 'Top Expressway SA/PA', count: '20處', countJa: '20ヶ所', dot: '#0f766e' },
   michi_no_eki: { zh: '全國道之駅 (道の駅 OSM)', ja: '全国 道の駅 (OSM)', shortZh: '道之駅', shortJa: '道の駅', shortEn: 'Michi-no-Eki', en: 'Michi-no-Eki Roadside Stations', count: '1.1k+', dot: '#d97706' },
   fuel_stations: { zh: '全國加油站 (ENEOS/出光等)', ja: '全国ガソリンスタンド (ENEOS等)', shortZh: '全國油站', shortJa: 'ガソリン', shortEn: 'Fuel', en: 'Nationwide Fuel Stations (OSM)', count: '15k+', dot: '#ea580c' },
@@ -522,6 +544,9 @@ export default function LeftControlPanel({
   setSelectedRailCats,
   allRailwaysData,
   allStationsData,
+  futureInfraData = null,
+  loadingFutureInfra = false,
+  onEnsureFutureInfraLoaded,
   loadingAllRail,
   onEnsureAllRailLoaded,
   onEnsureSearchDataLoaded,
@@ -545,7 +570,7 @@ export default function LeftControlPanel({
   measureMode,
   setMeasureMode,
   geoSeismicData = null,
-  totalLayerCount = 59,
+  totalLayerCount = 63,
 }) {
   const [query, setQuery] = useState('');
   const [layerFilter, setLayerFilter] = useState('');
@@ -559,10 +584,11 @@ export default function LeftControlPanel({
       if (onEnsureSearchDataLoaded) onEnsureSearchDataLoaded();
       else {
         onEnsureAllRailLoaded?.();
+        onEnsureFutureInfraLoaded?.();
         onEnsureAmenityLoaded?.('michi_no_eki');
       }
     }
-  }, [query, onEnsureSearchDataLoaded, onEnsureAllRailLoaded, onEnsureAmenityLoaded]);
+  }, [query, onEnsureSearchDataLoaded, onEnsureAllRailLoaded, onEnsureFutureInfraLoaded, onEnsureAmenityLoaded]);
 
   useEffect(() => {
     if (focusSearchSignal > 0 && isOpen) {
@@ -926,9 +952,35 @@ export default function LeftControlPanel({
       }
     });
 
+    const FUTURE_SEARCH_CATS = [
+      { key: 'rail_construction', zh: '興建中鐵路', ja: '建設中鉄道', en: 'Rail Under Const.' },
+      { key: 'rail_planned', zh: '規劃中鐵路', ja: '計画中鉄道', en: 'Planned Rail' },
+      { key: 'road_construction', zh: '興建中道路', ja: '建設中道路', en: 'Road Under Const.' },
+      { key: 'road_planned', zh: '規劃中道路', ja: '計画中道路', en: 'Planned Road' },
+    ];
+    FUTURE_SEARCH_CATS.forEach((fc) => {
+      (futureInfraData?.[fc.key] || []).forEach((item) => {
+        if (jpSearchIncludes(`${item.zh || ''} ${item.ja || ''} ${item.n || ''} ${item.en || ''} ${item.o || ''} ${item.sec || ''} ${fc.zh} ${fc.ja}`, query)) {
+          const bb = item.bb;
+          const lat = bb ? (bb[0] + bb[2]) / 2 : 35.68;
+          const lng = bb ? (bb[1] + bb[3]) / 2 : 139.77;
+          push(
+            'poi',
+            `fut_${item.id}`,
+            pickName(item, lang),
+            `${tr(lang, fc.zh, fc.ja, fc.en)} · ${item.km}km`,
+            { ...item, lat, lng, category: fc.key },
+            fc.key,
+            item.km >= 80 ? 8 : item.km >= 20 ? 10 : 12,
+            item.major ? 1 : 2
+          );
+        }
+      });
+    });
+
     results.sort((a, b) => (a.rank ?? 2) - (b.rank ?? 2));
     return results.slice(0, 26);
-  }, [query, lang, liveData, allRailwaysData, allStationsData, amenityData, railGeo, geoSeismicData]);
+  }, [query, lang, liveData, allRailwaysData, allStationsData, futureInfraData, amenityData, railGeo, geoSeismicData]);
 
   const handlePickSearch = (res) => {
     setQuery('');
@@ -1005,6 +1057,7 @@ export default function LeftControlPanel({
     if (!layer) return null;
     let dynCount = lang === 'ja' && layer.countJa ? layer.countJa : layer.count;
     const lineUnit = tr(lang, '線', '線', ' lines');
+    const itemUnit = tr(lang, '項', '件', '');
     if (key === 'all_railways' && allRailwaysData?.lines?.length) {
       dynCount = `${allRailwaysData.lines.length}${lineUnit}`;
     } else if (key === 'lrt_tram' && allRailwaysData?.lines?.length) {
@@ -1016,11 +1069,20 @@ export default function LeftControlPanel({
     } else if (key === 'cable_lrt_other' && allRailwaysData?.lines?.length) {
       const spCnt = allRailwaysData.lines.filter((l) => l.c === 'cable_ropeway').length;
       dynCount = `${spCnt}${lineUnit}`;
+    } else if (
+      (key === 'rail_construction' || key === 'rail_planned' || key === 'road_construction' || key === 'road_planned') &&
+      futureInfraData?.[key]?.length
+    ) {
+      dynCount = `${futureInfraData[key].length}${itemUnit}`;
     } else if (amenityData?.[key]?.meta?.count != null) {
       dynCount = `${amenityData[key].meta.count.toLocaleString()}`;
     }
     const isLoading =
       Boolean(loadingAmenities?.[key]) ||
+      Boolean(
+        loadingFutureInfra &&
+          (key === 'rail_construction' || key === 'rail_planned' || key === 'road_construction' || key === 'road_planned')
+      ) ||
       Boolean(
         loadingAllRail &&
           (key === 'all_railways' || key === 'lrt_tram' || key === 'monorail_agt' || key === 'cable_lrt_other')
@@ -1029,7 +1091,18 @@ export default function LeftControlPanel({
     return (
       <label key={key} className={`toggle-row layer-row-card ${isOn ? 'on' : ''}`}>
         <div className="toggle-left" style={{ minWidth: 0, flex: 1 }}>
-          <span style={{ width: 8, height: 8, borderRadius: 999, background: layer.dot, flexShrink: 0 }} />
+          {layer.dashed ? (
+            <span
+              style={{
+                width: 14,
+                height: 0,
+                borderTop: `2.5px dashed ${layer.dot}`,
+                flexShrink: 0,
+              }}
+            />
+          ) : (
+            <span style={{ width: 8, height: 8, borderRadius: 999, background: layer.dot, flexShrink: 0 }} />
+          )}
           <span className="layer-row-title">{pickLocaleObj(layer, lang)}</span>
           {isLoading ? (
             <span className="toggle-count-pill">⏳</span>

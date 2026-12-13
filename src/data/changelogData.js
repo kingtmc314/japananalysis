@@ -1,9 +1,30 @@
 // 日脈通 JP Pulse Version & Trilingual Manual Data
 
-export const APP_VERSION = 'v3.1.0';
-export const APP_RELEASE_DATE = '2026-12-12';
+export const APP_VERSION = 'v3.2.0';
+export const APP_RELEASE_DATE = '2026-12-13';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v3.2.0',
+    date: '2026-12-13',
+    titleZh: '日脈通 JP Pulse v3.2.0 — 全日本規劃／興建中道路與鐵路（4大淺灰虛線分類）及 JR 全六社缺漏路線與車站全面補齊',
+    titleJa: '日脈通 JP Pulse v3.2.0 — 全国の建設中・計画中鉄道＆道路（薄灰破線4分類）追加＆JR全6社路線・駅データ完全復元',
+    titleEn: 'JP Pulse v3.2.0 — Nationwide Planned & Under-Construction Rail/Road Layers (4 Light-Gray Dashed Categories) & Full JR 6-Company Line/Station Restoration',
+    items: [
+      {
+        type: 'feat',
+        zh: '【全日本興建中／規劃中道路與鐵路 — 4 大獨立分類淺灰色虛線圖層（總計 63 圖層）】新增「興建中鐵路（38 項）」、「規劃中鐵路（23 項）」、「興建中道路（184 項）」與「規劃中道路（77 項）」共 4 項獨立圖層，全數以淺灰色虛線清楚繪製並支援點擊詳情與全域搜尋。涵蓋磁浮中央新幹線（品川–名古屋／名古屋–新大阪）、北海道新幹線札幌延伸、北陸新幹線敦賀–新大阪、西九州新幹線、難波筋線、羽田機場聯絡線、東京地鐵有樂町線／南北線延伸、大阪單軌南延、多摩單軌延伸、新東名（新秦野–新御殿場）、新名神（大津–高槻）、東京外環道（大泉–東名）、圈央道（多古–松尾橫芝）、首都高日本橋地下化、大阪灣岸道路西延等 OSM 實測與國交省重點工程。',
+        ja: '【全国の建設中・計画中鉄道＆道路 — 薄灰破線4分類レイヤー追加（全63レイヤー）】「建設中鉄道（38件）」「計画中鉄道（23件）」「建設中道路（184件）」「計画中道路（77件）」の4カテゴリを独立追加し、すべて見やすい薄灰色破線で描画（ポップアップ詳細＆全文検索対応）。リニア中央新幹線、北海道新幹線札幌延伸、北陸新幹線敦賀〜新大阪、なにわ筋線、羽田空港アクセス線、東京メトロ有楽町線・南北線延伸、大阪モノレール南伸、新東名・新名神・東京外環道・圏央道未開通区間・首都高日本橋地下化など OSM 実測＋国交省主要事業を網羅しました。',
+        en: 'Added 4 dedicated light-gray dashed layers (63 layers total): Under-Construction Railways (38), Planned Railways (23), Under-Construction Roads (184), and Planned Roads (77), combining authentic OSM alignments with curated 2026 MLIT/JR/NEXCO flagship corridors (Maglev, Hokkaido/Hokuriku Shinkansen, Naniwasuji, Haneda Access, Metro extensions, Shin-Tomei, Shin-Meishin, Gaikan, Ken-O, Nihonbashi Undergrounding, etc.).',
+      },
+      {
+        type: 'fix',
+        zh: '【JR 旅客六社缺漏路線與車站全面補齊（排除已廢線／長期停運區間）】修復並補齊全日本 179 條營運中 JR 在來線與 10 條新幹線之軌道與車站連結：完整恢復博多南線、田澤湖線、奧羽本線、宇都宮線、埼京線、橫須賀線、福北豐線、長崎本線、豐肥本線、關西本線、大和路線、本四備讚線（瀨戶大橋線）、中央本線、中央・總武緩行線、京葉線（補齊舞濱・新浦安・蘇我等 19 站）、大村線（補齊 15 站）、石勝線、鶴見線全支線、南武線、櫻島線、和田岬線等 3,400+ 條車站歸屬，並優化區域縮放層級（Zoom 9–10）的 JR 車站顯示；同時依 2026 年現況嚴格排除已廢止或長期停運／BRT 化區間（留萌本線、美祢線、根室本線富良野–新得、津輕線蟹田–三廐、米坂線今泉–坂町、陸羽東線鳴子溫泉–新庄、久留里線久留里–上總龜山、肥薩線八代–吉松、日田彥山線／大船渡線／氣仙沼線 BRT 區間），並完整保留 2026 年已復駛之陸羽西線、山陰本線全線與肥薩線吉松–隼人段。',
+        ja: '【JR旅客6社の欠落路線・駅を完全復元（廃止・長期運休区間は除外）】現役JR在来線179路線＋新幹線10路線の線路・駅紐づけを全面修復。博多南線・田沢湖線・奥羽本線・宇都宮線・埼京線・横須賀線・福北ゆたか線・長崎本線・豊肥本線・関西本線・大和路線・本四備讃線（瀬戸大橋線）・中央本線・京葉線（舞浜・新浦安・蘇我含む全19駅）・大村線（全15駅）・石勝線・鶴見線支線・南武線・桜島線・和田岬線などで3,400件超の駅紐づけを復元し、広域ズーム（Z9〜10）のJR駅表示も改善。2026年現在の廃止・長期運休・BRT転換区間（留萌本線、美祢線、根室本線富良野〜新得、津軽線蟹田〜三厩、米坂線今泉〜坂町、陸羽東線鳴子温泉〜新庄、久留里線久留里〜上総亀山、肥薩線八代〜吉松、BRT各区間）は厳密除外し、再開済みの陸羽西線・山陰本線全線・肥薩線吉松〜隼人は正しく収録しています。',
+        en: 'Restored all missing active JR lines and +3,436 station-line links across all 6 JR passenger companies (Hakata-Minami, Tazawako, Ouu, Utsunomiya, Saikyo, Yokosuka, Fukuhoku-Yutaka, Nagasaki, Hohi, Kansai, Yamatoji, Seto-Ohashi, Chuo, Keiyo all 19 stops incl. Maihama, Omura all 15 stops, Sekisho, Tsurumi branches, Nambu, Sakurajima, Wadamisaki) with improved zoom 9–10 JR station visibility, while strictly excluding closed/long-term suspended/BRT JR sections as of Dec 2026.',
+      },
+    ],
+  },
   {
     version: 'v3.1.0',
     date: '2026-12-12',

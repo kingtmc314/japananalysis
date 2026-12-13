@@ -54,9 +54,13 @@ const CAT_LABELS = {
   lrt_tram: { zh: '輕軌・市電・路面電車路線', ja: '路面電車・LRT路線', en: 'LRT / City Tram Line', color: '#ec4899' },
   monorail_agt: { zh: '單軌電車・AGT・新交通路線', ja: 'モノレール・新交通', en: 'Monorail / AGT Line', color: '#0891b2' },
   cable_lrt_other: { zh: '索道纜車・登山鐵道', ja: 'ロープウェイ・ケーブルカー', en: 'Ropeway / Cableway', color: '#d97706' },
+  rail_construction: { zh: '興建中鐵路工程 (淺灰虛線)', ja: '建設中鉄道路線 (薄灰破線)', en: 'Under-Construction Railway', color: '#64748b' },
+  rail_planned: { zh: '規劃中鐵路路線 (淺灰虛線)', ja: '計画中鉄道路線 (薄灰破線)', en: 'Planned Railway Project', color: '#71717a' },
   all_rail_stations: { zh: '日本鐵路車站 (OSM 實測點)', ja: '鉄道駅 (OSM実測)', en: 'Japan Rail Station (OSM)', color: '#0f766e' },
   limited_express: { zh: 'JR 特急・觀光列車走廊', ja: 'JR特急・観光列車', en: 'JR Limited Express', color: '#7c3aed' },
   expressways: { zh: '高速道路 / 大橋 / 隧道', ja: '高速道路・大橋・トンネル', en: 'Expressway / Crossing', color: '#0d9488' },
+  road_construction: { zh: '興建中道路工程 (淺灰虛線)', ja: '建設中道路・高速 (薄灰破線)', en: 'Under-Construction Road / Expwy', color: '#64748b' },
+  road_planned: { zh: '規劃中道路路線 (淺灰虛線)', ja: '計画中道路・高速 (薄灰破線)', en: 'Planned Road / Expwy Project', color: '#71717a' },
   sa_pa: { zh: '高速公路服務區 SA / PA', ja: '高速道路 SA・PA', en: 'Expressway SA / PA', color: '#0f766e' },
   michi_no_eki: { zh: '全國道之駅 (道の駅)', ja: '全国の道の駅', en: 'Michi-no-Eki Roadside Station', color: '#d97706' },
   fuel_stations: { zh: '全國加油站 (OSM)', ja: 'ガソリンスタンド (OSM)', en: 'Fuel / Gas Station', color: '#ea580c' },
@@ -697,6 +701,66 @@ export default function PoiDetailDrawer({
             {poi.live && (
               <div style={{ marginTop: 5, fontSize: 11.5, fontWeight: 700, color: poi.live.color }}>
                 ● {L === 'en' ? `${poi.live.en}: ${poi.live.reasonEn}` : L === 'ja' ? `${zhToJaText(poi.live.zh)}：${zhToJaText(poi.live.reasonZh)}` : `${poi.live.zh}：${poi.live.reasonZh}`}
+              </div>
+            )}
+          </div>
+        )}
+
+        {(poi.category === 'rail_construction' ||
+          poi.category === 'rail_planned' ||
+          poi.category === 'road_construction' ||
+          poi.category === 'road_planned') && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+              <span
+                style={{
+                  display: 'inline-block',
+                  width: 22,
+                  borderTop: poi.category.endsWith('construction') ? '3px dashed #94a3b8' : '2.5px dotted #a1a1aa',
+                }}
+              />
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: '#f1f5f9',
+                  color: '#475569',
+                  border: '1px solid #cbd5e1',
+                }}
+              >
+                {poi.category === 'rail_construction'
+                  ? tr(L, '🚧 興建中鐵路', '🚧 建設中鉄道', '🚧 Under-Construction Rail')
+                  : poi.category === 'rail_planned'
+                  ? tr(L, '📐 規劃中鐵路', '📐 計画中鉄道', '📐 Planned Rail')
+                  : poi.category === 'road_construction'
+                  ? tr(L, '🚧 興建中道路', '🚧 建設中道路', '🚧 Under-Construction Road')
+                  : tr(L, '📐 規劃中道路', '📐 計画中道路', '📐 Planned Road')}
+              </span>
+              {poi.km != null && (
+                <span className="num" style={{ fontSize: 11.5, fontWeight: 700, color: '#334155' }}>
+                  {poi.km} km
+                </span>
+              )}
+            </div>
+            {poi.o && (
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
+                🏢 {tr(L, '事業主體', '事業主体', 'Operator')}: {poi.o}
+              </div>
+            )}
+            {poi.sec && (
+              <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3 }}>
+                📍 {tr(L, '區間', '区間', 'Corridor')}: {poi.sec}
+              </div>
+            )}
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', marginTop: 4 }}>
+              📅 {tr(L, '預計通車／進度', '開業・開通見通し', 'Schedule / Status')}:{' '}
+              {tr(L, poi.open || '整備進行中', poi.openJa || poi.open || '整備中', poi.openEn || 'In progress')}
+            </div>
+            {(poi.sumZh || poi.sumJa || poi.sumEn) && (
+              <div style={{ fontSize: 11.5, color: '#475569', marginTop: 6, lineHeight: 1.5 }}>
+                {tr(L, poi.sumZh || '', poi.sumJa || '', poi.sumEn || '')}
               </div>
             )}
           </div>
