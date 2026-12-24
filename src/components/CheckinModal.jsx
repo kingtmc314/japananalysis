@@ -46,7 +46,12 @@ export default function CheckinModal({
         if (url) setPhotoPreview(url);
       });
     }
-  }, [open, existingVisit, spot]);
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, existingVisit, spot, onClose]);
 
   if (!open || !spot) return null;
 

@@ -33,7 +33,7 @@ import {
 import TrainRunDetailCard from './TrainRunDetailCard';
 import TrainTimetableBoard, { LineRouteDiagram } from './TrainTimetableBoard';
 import PhotographyGuide, { getPhotographyContext } from './PhotographyGuide';
-import { CASTLE_PRESERVATION_TIERS, inferPrefectureFromCoords } from '../utils/jpCheckinStore';
+import { CASTLE_PRESERVATION_BY_KEY, inferPrefectureFromCoords } from '../utils/jpCheckinStore';
 
 const POI_TO_CHECKIN_MODULE = {
   checkin_castles: 'castles',
@@ -483,20 +483,20 @@ export default function PoiDetailDrawer({
                   🏯 No.{String(poi.castle_no).padStart(2, '0')}
                 </span>
               )}
-              {poi.preservation_key && CASTLE_PRESERVATION_TIERS[poi.preservation_key] && (
+              {poi.preservation_key && CASTLE_PRESERVATION_BY_KEY[poi.preservation_key] && (
                 <span
                   className="popup-spec-pill"
                   style={{
-                    background: `${CASTLE_PRESERVATION_TIERS[poi.preservation_key].color}18`,
-                    color: CASTLE_PRESERVATION_TIERS[poi.preservation_key].color,
+                    background: `${CASTLE_PRESERVATION_BY_KEY[poi.preservation_key].color}18`,
+                    color: CASTLE_PRESERVATION_BY_KEY[poi.preservation_key].color,
                     fontWeight: 800,
                   }}
                 >
                   {tr(
                     L,
-                    CASTLE_PRESERVATION_TIERS[poi.preservation_key].zh,
-                    CASTLE_PRESERVATION_TIERS[poi.preservation_key].ja,
-                    CASTLE_PRESERVATION_TIERS[poi.preservation_key].en
+                    CASTLE_PRESERVATION_BY_KEY[poi.preservation_key].zh,
+                    CASTLE_PRESERVATION_BY_KEY[poi.preservation_key].ja,
+                    CASTLE_PRESERVATION_BY_KEY[poi.preservation_key].en
                   )}
                 </span>
               )}

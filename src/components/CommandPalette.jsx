@@ -55,11 +55,19 @@ export default function CommandPalette({
   const [query, setQuery] = useState('');
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
     setQuery('');
     onEnsureSearchDataLoaded?.();
     onEnsureCheckinCatalogLoaded?.();
-  }, [open, onEnsureSearchDataLoaded, onEnsureCheckinCatalogLoaded]);
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onEnsureSearchDataLoaded, onEnsureCheckinCatalogLoaded, onClose]);
 
   // Build Fuse.js fuzzy index over Prefectures, Layers, Check-in Modules, Castles/Spots, Shinkansen & Railways
   const fuseIndex = useMemo(() => {

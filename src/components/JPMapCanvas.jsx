@@ -111,7 +111,7 @@ import {
 } from '../utils/jpLiveTransit';
 import { computeParallelLineOffsets, createParallelPolyline } from '../utils/parallelLines';
 import { getAmenityClusterIndex, queryAmenityClusters, formatClusterCount } from '../utils/spatialCluster';
-import { CASTLE_PRESERVATION_TIERS, CHECKIN_MODULE_BY_KEY } from '../utils/jpCheckinStore';
+import { CASTLE_PRESERVATION_BY_KEY, CHECKIN_MODULE_BY_KEY } from '../utils/jpCheckinStore';
 import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 
 const BASEMAP_QUICK_OPTIONS = [
@@ -3006,7 +3006,7 @@ export default function JPMapCanvas({
         castles.forEach((c) => {
           if (!Number.isFinite(c.lat) || !Number.isFinite(c.lng)) return;
           const isVisited = visitedSet.has(c.id);
-          const tier = CASTLE_PRESERVATION_TIERS[c.preservation_key] || CASTLE_PRESERVATION_TIERS.ruins;
+          const tier = CASTLE_PRESERVATION_BY_KEY[c.preservation_key] || CASTLE_PRESERVATION_BY_KEY.ruins;
           const bg = isVisited ? '#059669' : tier.color;
           const badge = isVisited ? '✓' : '🏯';
           const numStr = c.castle_no ? `No.${String(c.castle_no).padStart(2, '0')}` : '';

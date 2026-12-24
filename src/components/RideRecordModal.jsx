@@ -40,7 +40,12 @@ export default function RideRecordModal({
     setDestIdx('');
     setRodeOn(getHongKongDateKey());
     setNotes('');
-  }, [open, initialLine, onEnsureAllRailLoaded]);
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, initialLine, onEnsureAllRailLoaded, onClose]);
 
   const allLineChoices = useMemo(() => {
     const out = ALL_SHINKANSEN_LINES.map((sh) => ({

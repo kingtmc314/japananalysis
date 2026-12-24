@@ -1,7 +1,7 @@
 // Achievement Report & Instagram Share Card Generator + JSON Backup/Restore
 // Full parity with japan-castle-checkin ExportDialog (JPG, lazy jsPDF A4 PDF, 1080x1080 IG Card,
 // Web Share API, Copy Link) + upgraded with real IndexedDB user photos & full JSON backup/restore.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Camera,
   Check,
@@ -59,6 +59,15 @@ export default function ExportReportModal({
   const [tab, setTab] = useState('report'); // 'report' | 'instagram' | 'backup'
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 

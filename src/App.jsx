@@ -280,7 +280,7 @@ export default function App() {
     if (checkinCatalogLoadedRef.current) return;
     checkinCatalogLoadedRef.current = true;
     setLoadingCheckinCatalog(true);
-    fetch('./data/jp-checkin-catalog.json?v=1')
+    fetch('./data/jp-checkin-catalog.json?v=2')
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();

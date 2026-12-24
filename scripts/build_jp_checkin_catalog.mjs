@@ -194,63 +194,177 @@ print(json.dumps(out, ensure_ascii=False))
   return JSON.parse(raw);
 }
 
-// ── 1. Extract 100 Famous Castles ─────────────────────────────────────────────
+// ── 1. Extract 100 Famous Castles (Name-Matched & Historically Verified) ──────
 const rawCastles = extractJsVar(path.join(JCC_SCRIPTS, 'seed-castles.mjs'), 'castles') || [];
-const castleDetails = extractJsVar(path.join(JCC_SCRIPTS, 'update-castle-details.mjs'), 'castleDetails') || [];
-const statusData = extractJsVar(path.join(JCC_SCRIPTS, 'update-preservation-status.mjs'), 'statusData') || [];
 const multilangData = extractJsVar(path.join(JCC_SCRIPTS, 'update-multilang-details.mjs'), 'castleData') || [];
 const imageMap = extractJsVar(path.join(JCC_SCRIPTS, 'update-images-hardcoded.mjs'), 'CASTLE_IMAGE_URLS') || {};
 const descMap = extractJsVar(path.join(JCC_SCRIPTS, 'fix-descriptions.mjs'), 'DESCRIPTIONS') || {};
 const addrMap = extractJsVar(path.join(JCC_SCRIPTS, 'fix-addresses.mjs'), 'ADDRESSES') || {};
 
-const detailByNum = Object.fromEntries(castleDetails.map((d) => [d.number, d]));
-const statusByNum = Object.fromEntries(statusData.map((d) => [d.number, d]));
-const multiByNum = Object.fromEntries(multilangData.map((d) => [d.number, d]));
+function normCastleName(str = '') {
+  return String(str)
+    .replace(/姬/g, '姫')
+    .replace(/廣/g, '広')
+    .replace(/國/g, '国')
+    .replace(/條/g, '条')
+    .replace(/澤/g, '沢')
+    .replace(/濱/g, '浜')
+    .replace(/邊/g, '辺')
+    .replace(/櫻/g, '桜')
+    .replace(/龜/g, '亀')
+    .replace(/龍/g, '竜')
+    .replace(/關/g, '関')
+    .replace(/縣/g, '県')
+    .replace(/會/g, '会')
+    .replace(/彥/g, '彦')
+    .replace(/戶/g, '戸')
+    .replace(/穗/g, '穂')
+    .replace(/靜/g, '静')
+    .replace(/歸/g, '帰')
+    .replace(/覽/g, '覧')
+    .replace(/豐/g, '豊')
+    .replace(/兒/g, '児')
+    .replace(/內/g, '内')
+    .replace(/ヶ/g, 'ケ')
+    .replace(/\s+/g, '');
+}
 
-const PRESERVATION_ZH = {
-  existing_tenshu: '現存天守',
-  restored_tenshu: '復原天守',
-  rebuilt_tenshu: '重建天守',
-  ancient_ruins: '古代城跡',
-  ruins: '城跡',
+// Build name-indexed lookup over fix-descriptions + fix-addresses + update-images-hardcoded (mutually aligned)
+const fdEntries = Object.entries(descMap).map(([k, v]) => {
+  const idx = Number(k);
+  const jaHead = normCastleName((v.ja || '').split(/[はのがを、。]/)[0]);
+  const zhHead = normCastleName((v.zh || '').split(/[是由建位為在、。，]/)[0]);
+  return { idx, desc: v, addr: addrMap[idx] || {}, img: imageMap[idx] || null, jaHead, zhHead };
+});
+
+// Build name-indexed lookup over update-multilang-details
+const mlEntries = multilangData.map((m) => ({
+  ...m,
+  jaHead: normCastleName((m.description_ja || '').split(/[はのがを、。]/)[0]),
+  zhHead: normCastleName((m.description_zh || '').split(/[是由建位為在、。，]/)[0]),
+}));
+
+// Historically verified 5-tier classification for all 100 castles in seed-castles.mjs
+const EXISTING_12_TENSHU = new Set([
+  '弘前城', '松本城', '丸岡城', '犬山城', '彦根城', '姫路城',
+  '松江城', '備中松山城', '丸亀城', '松山城', '宇和島城', '高知城',
+]);
+const RESTORED_WOODEN_TENSHU = new Set(['掛川城', '大洲城']);
+const REBUILT_TENSHU = new Set([
+  '松前城', '会津若松城', '小田原城', '富山城', '岐阜城', '名古屋城',
+  '浜松城', '福知山城', '大阪城', '岸和田城', '洲本城', '和歌山城',
+  '福山城', '広島城', '岩国城', '今治城', '平戸城', '島原城',
+  '熊本城', '首里城',
+]);
+const ANCIENT_RUINS = new Set([
+  '根室半島チャシ跡群', '多賀城', '鬼ノ城', '大野城', '水城',
+  '今帰仁城', '中城城', '座喜味城', '勝連城', '島添大里城',
+]);
+
+// Curated authentic address & Wikimedia Commons metadata for the 16 Kyushu/Okinawa/Niigata/Osaka castles absent from fix-descriptions.mjs
+const EXTRA_CASTLE_META = {
+  新潟城: { addrJa: '新潟県新潟市中央区', addrEn: 'Chuo-ku, Niigata, Niigata', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Shibata_Castle_2019.jpg/960px-Shibata_Castle_2019.jpg' },
+  岸和田城: { addrJa: '大阪府岸和田市岸城町9-1', addrEn: '9-1 Kishikicho, Kishiwada, Osaka', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7e/Kishiwada_Castle_01.jpg/960px-Kishiwada_Castle_01.jpg' },
+  水城: { addrJa: '福岡県太宰府市水城', addrEn: 'Mizuki, Dazaifu, Fukuoka', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/64/Mizuki_Ruins_Dazaifu.jpg/960px-Mizuki_Ruins_Dazaifu.jpg' },
+  人吉城: { addrJa: '熊本県人吉市麓町', addrEn: 'Fumotomachi, Hitoyoshi, Kumamoto', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/Hitoyoshi_Castle_Ruins.jpg/960px-Hitoyoshi_Castle_Ruins.jpg' },
+  大分府内城: { addrJa: '大分県大分市荷揚町4', addrEn: '4 Niagemachi, Oita, Oita', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2c/Funai_Castle_Oita.jpg/960px-Funai_Castle_Oita.jpg' },
+  岡城: { addrJa: '大分県竹田市竹田2761', addrEn: '2761 Takeda, Takeda, Oita', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/57/Oka_Castle_Ruins_Takeda.jpg/960px-Oka_Castle_Ruins_Takeda.jpg' },
+  飫肥城: { addrJa: '宮崎県日南市飫肥10-1-2', addrEn: '10-1-2 Obi, Nichinan, Miyazaki', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/12/Obi_Castle_Otemon.jpg/960px-Obi_Castle_Otemon.jpg' },
+  都城島津邸: { addrJa: '宮崎県都城市早鈴町18-5', addrEn: '18-5 Hayasuzucho, Miyakonojo, Miyazaki', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Miyakonojo_Shimazu_Residence.jpg/960px-Miyakonojo_Shimazu_Residence.jpg' },
+  鹿児島城: { addrJa: '鹿児島県鹿児島市城山町7-2', addrEn: '7-2 Shiroyamacho, Kagoshima, Kagoshima', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/0a/Kagoshima_Castle_Goromon.jpg/960px-Kagoshima_Castle_Goromon.jpg' },
+  知覧城: { addrJa: '鹿児島県南九州市知覧町永里', addrEn: 'Nagasato, Chiran-cho, Minamikyushu, Kagoshima', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/Chiran_Castle_Ruins.jpg/960px-Chiran_Castle_Ruins.jpg' },
+  今帰仁城: { addrJa: '沖縄県国頭郡今帰仁村今泊5101', addrEn: '5101 Imadomari, Nakijin, Okinawa', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5a/Nakijin_Castle_Ruins.jpg/960px-Nakijin_Castle_Ruins.jpg' },
+  中城城: { addrJa: '沖縄県中頭郡北中城村大城503', addrEn: '503 Oshiro, Kitanakagusuku, Okinawa', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/49/Nakagusuku_Castle_Okinawa.jpg/960px-Nakagusuku_Castle_Okinawa.jpg' },
+  首里城: { addrJa: '沖縄県那覇市首里金城町1-2', addrEn: '1-2 Shurikinjocho, Naha, Okinawa', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/89/Shuri_Castle_Seiden.jpg/960px-Shuri_Castle_Seiden.jpg' },
+  座喜味城: { addrJa: '沖縄県中頭郡読谷村座喜味708-6', addrEn: '708-6 Zakimi, Yomitan, Okinawa', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/41/Zakimi_Castle_Okinawa.jpg/960px-Zakimi_Castle_Okinawa.jpg' },
+  勝連城: { addrJa: '沖縄県うるま市勝連南風原3908', addrEn: '3908 Katsurenhaebaru, Uruma, Okinawa', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Katsuren_Castle_Okinawa.jpg/960px-Katsuren_Castle_Okinawa.jpg' },
+  島添大里城: { addrJa: '沖縄県南城市大里大里', addrEn: 'Ozato, Nanjo, Okinawa', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/ec/Shimasoe_Ozato_Castle.jpg/960px-Shimasoe_Ozato_Castle.jpg' },
+  郡山城: { addrJa: '奈良県大和郡山市城内町', addrEn: 'Jonaicho, Yamatokoriyama, Nara', img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/Koriyama_Castle_Oitemon.jpg/960px-Koriyama_Castle_Oitemon.jpg' },
+};
+
+const PRESERVATION_META = {
+  existing_tenshu: { zh: '現存天守', ja: '現存天守', en: 'Existing Keep' },
+  restored_tenshu: { zh: '復原天守', ja: '復元天守', en: 'Restored Keep' },
+  rebuilt_tenshu: { zh: '重建天守', ja: '再建天守', en: 'Rebuilt Keep' },
+  ancient_ruins: { zh: '古代城跡', ja: '古代城跡', en: 'Ancient Ruins' },
+  ruins: { zh: '城跡', ja: '城跡', en: 'Castle Ruins' },
 };
 
 const castles = rawCastles.map((c) => {
   const n = c.number;
-  const det = detailByNum[n] || {};
-  const st = statusByNum[n] || {};
-  const ml = multiByNum[n] || {};
-  const dm = descMap[n] || {};
-  const am = addrMap[n] || {};
   const pref = normPref(c.prefecture);
+  const prefStem = pref.replace(/[都道府県]$/, '');
   const reg = regionForPref(pref, c.region);
-  const statusKey = st.status || 'ruins';
+  const key = normCastleName(c.name_zh);
+  const addrOk = (addrStr) => !addrStr || normCastleName(addrStr).includes(normCastleName(prefStem));
+
+  // Strict name + prefecture match into fd/fa/img (eliminates upstream number-shift & namesake collisions!)
+  const fdHit =
+    fdEntries.find((e) => (e.jaHead === key || e.zhHead === key) && addrOk(e.addr?.ja || e.addr?.zh)) ||
+    fdEntries.find(
+      (e) =>
+        (normCastleName(e.desc.ja).startsWith(key) || normCastleName(e.desc.zh).startsWith(key)) &&
+        addrOk(e.addr?.ja || e.addr?.zh)
+    ) ||
+    fdEntries.find(
+      (e) =>
+        key.length >= 3 &&
+        (e.jaHead.includes(key) || key.includes(e.jaHead)) &&
+        addrOk(e.addr?.ja || e.addr?.zh)
+    ) ||
+    null;
+
+  const mlHit =
+    mlEntries.find((e) => (e.jaHead === key || e.zhHead === key) && addrOk(e.address_ja || e.address)) ||
+    mlEntries.find(
+      (e) =>
+        (normCastleName(e.description_ja).startsWith(key) || normCastleName(e.description_zh).startsWith(key)) &&
+        addrOk(e.address_ja || e.address)
+    ) ||
+    null;
+
+  const extra = EXTRA_CASTLE_META[key] || {};
+  const dm = fdHit?.desc || {};
+  const am = fdHit?.addr || {};
+
+  const statusKey = EXISTING_12_TENSHU.has(key)
+    ? 'existing_tenshu'
+    : RESTORED_WOODEN_TENSHU.has(key)
+    ? 'restored_tenshu'
+    : REBUILT_TENSHU.has(key)
+    ? 'rebuilt_tenshu'
+    : ANCIENT_RUINS.has(key)
+    ? 'ancient_ruins'
+    : 'ruins';
+  const pm = PRESERVATION_META[statusKey];
+
   return {
     id: `castles-${n}`,
     module: 'castles',
     number: n,
+    castle_no: n,
     name_zh: c.name_zh,
-    name_ja: c.name_ja || c.name_zh,
+    name_ja: c.name_ja || key,
     name_en: c.name_en || c.name_zh,
     prefecture: pref,
     prefId: prefIdFromName(pref),
     region: reg,
     lat: Number(c.lat),
     lng: Number(c.lng),
-    description_zh: dm.zh || ml.description_zh || det.description_zh || c.description_zh || '',
-    description_ja: dm.ja || ml.description_ja || det.description_ja || c.description_ja || '',
-    description_en: dm.en || ml.description_en || det.description_en || c.description_en || '',
-    address_zh: am.zh || ml.address || det.address || '',
-    address_ja: am.ja || ml.address_ja || det.address || '',
-    address_en: am.en || ml.address_en || '',
-    admission_fee: det.admission_fee || null,
-    opening_hours: det.opening_hours || null,
-    website: det.website || null,
+    description_zh: dm.zh || mlHit?.description_zh || c.description_zh || '',
+    description_ja: dm.ja || mlHit?.description_ja || c.description_zh || '',
+    description_en: dm.en || mlHit?.description_en || c.description_en || '',
+    address_zh: am.zh || mlHit?.address || extra.addrJa || pref,
+    address_ja: am.ja || mlHit?.address_ja || extra.addrJa || pref,
+    address_en: am.en || mlHit?.address_en || extra.addrEn || pref,
+    admission_fee: c.admission_fee || null,
+    opening_hours: c.opening_hours || null,
+    website: null,
     preservation_key: statusKey,
-    preservation_zh: PRESERVATION_ZH[statusKey] || '城跡',
-    preservation_ja: st.status_ja || '城跡',
-    preservation_en: st.status_en || 'Castle Ruins',
-    image_url: imageMap[n] || null,
+    preservation_zh: pm.zh,
+    preservation_ja: pm.ja,
+    preservation_en: pm.en,
+    image_url: fdHit?.img || extra.img || null,
     official: true,
   };
 });

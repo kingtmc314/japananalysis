@@ -41,6 +41,10 @@ export const CASTLE_PRESERVATION_TIERS = [
   { key: 'ruins', zh: '城跡', ja: '城跡', en: 'Castle Ruins', color: '#64748b', bg: '#f1f5f9' },
 ];
 
+export const CASTLE_PRESERVATION_BY_KEY = Object.fromEntries(
+  CASTLE_PRESERVATION_TIERS.map((t) => [t.key, t])
+);
+
 // All 34 modules across 6 categories (1-to-1 with kingtmc314/japan-castle-checkin)
 export const CHECKIN_CATEGORIES = [
   {
