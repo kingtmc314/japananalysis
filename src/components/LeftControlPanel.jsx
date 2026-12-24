@@ -212,7 +212,7 @@ export const SCENARIOS = [
   },
 ];
 
-// Clean 6-Domain Catalog covering ALL 63 overlays 1-to-1 with DEFAULT_OVERLAYS
+// Clean 6-Domain Catalog covering ALL 65 overlays 1-to-1 with DEFAULT_OVERLAYS
 export const HUB_TABS = [
   {
     id: 'rail',
@@ -428,6 +428,8 @@ export const HUB_TABS = [
     ja: '観光実況',
     en: 'Explore',
     keys: [
+      'checkin_castles',
+      'checkin_visited',
       'attractions',
       'onsen_ski',
       'mountains',
@@ -439,6 +441,13 @@ export const HUB_TABS = [
       'live_webcams',
     ],
     groups: [
+      {
+        id: 'trv_checkin',
+        titleZh: '日本旅遊打卡足跡 (100名城・我的足跡)',
+        titleJa: '日本旅行チェックイン (100名城・訪問済)',
+        titleEn: 'Japan Check-in Layers (100 Castles & My Visits)',
+        keys: ['checkin_castles', 'checkin_visited'],
+      },
       {
         id: 'trv_nature',
         titleZh: '名勝天守・溫泉滑雪・自然與櫻楓',
@@ -458,6 +467,8 @@ export const HUB_TABS = [
 ];
 
 export const LAYER_META = {
+  checkin_castles: { zh: '日本 100 名城官方分布 (5級天守分類)', ja: '日本100名城 公式分布 (現存・復元別)', shortZh: '100名城', shortJa: '100名城', shortEn: '100 Castles', en: 'Japan 100 Famous Castles (5-Tier)', count: '100城', countJa: '100城', dot: '#d97706' },
+  checkin_visited: { zh: '我的日本旅遊打卡足跡 (跨34模組)', ja: 'マイチェックイン足跡 (全34モジュール)', shortZh: '我的足跡', shortJa: 'マイ足跡', shortEn: 'My Visits', en: 'My Personal Check-in Footprint', count: '個人', countJa: '個人', dot: '#059669' },
   all_railways: { zh: '全國鐵路網＋沿線車站 (OSM)', ja: '全国鉄道路線網＋駅 (OSM)', shortZh: '全國鐵路＋車站', shortJa: '全国鉄道+駅', shortEn: 'All Rail+Stns', en: 'All Japan Rail + Stations (OSM)', count: '997線', countJa: '997線', dot: '#059669' },
   lrt_tram: { zh: '輕軌・市電・路面電車 (+車站)', ja: 'LRT・路面電車・市電 (+駅)', shortZh: '輕軌/市電', shortJa: 'LRT/路面電車', shortEn: 'LRT/Tram', en: 'LRT, Streetcars & City Trams (+Stns)', count: '68線', dot: '#ec4899' },
   monorail_agt: { zh: '單軌電車・AGT・新交通 (+車站)', ja: 'モノレール・AGT・新交通 (+駅)', shortZh: '單軌/新交通', shortJa: 'モノレール', shortEn: 'Monorail/AGT', en: 'Monorails, Linimo, Astram & AGT (+Stns)', count: '33線', dot: '#0891b2' },
@@ -570,7 +581,7 @@ export default function LeftControlPanel({
   measureMode,
   setMeasureMode,
   geoSeismicData = null,
-  totalLayerCount = 63,
+  totalLayerCount = 65,
 }) {
   const [query, setQuery] = useState('');
   const [layerFilter, setLayerFilter] = useState('');

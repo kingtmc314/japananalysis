@@ -32,8 +32,47 @@ import {
 } from '../services/jpGeoSeismicApi';
 import TrainRunDetailCard from './TrainRunDetailCard';
 import TrainTimetableBoard, { LineRouteDiagram } from './TrainTimetableBoard';
+import PhotographyGuide, { getPhotographyContext } from './PhotographyGuide';
+import { CASTLE_PRESERVATION_TIERS, inferPrefectureFromCoords } from '../utils/jpCheckinStore';
+
+const POI_TO_CHECKIN_MODULE = {
+  checkin_castles: 'castles',
+  attractions: 'scenery',
+  onsen_ski: 'onsen',
+  mountains: 'mountains',
+  events: 'festivals',
+  gourmet_markets: 'local_food',
+  shopping_districts: 'shopping',
+  shopping_malls: 'shopping',
+  airports: 'airports',
+  cruise_ports: 'cruise_ports',
+  michi_no_eki: 'michi_no_eki',
+  fuel_stations: 'fuel_stations',
+  ev_chargers: 'ev_charging',
+  all_rail_stations: 'railway_stations',
+  volcanoes: 'volcanoes',
+  cafes_sweets: 'cafes',
+  restaurants_dining: 'local_food',
+  outdoor_trails: 'mountains',
+  universities: 'scenery',
+};
+
+const PHOTO_GUIDE_CATEGORIES = new Set([
+  'checkin_castles',
+  'checkin_visited',
+  'attractions',
+  'onsen_ski',
+  'mountains',
+  'events',
+  'gourmet_markets',
+  'outdoor_trails',
+  'sakura_koyo',
+  'volcanoes',
+]);
 
 const CAT_LABELS = {
+  checkin_castles: { zh: '日本 100 名城 (官方打卡)', ja: '日本100名城 (チェックイン)', en: 'Japan 100 Famous Castles', color: '#d97706' },
+  checkin_visited: { zh: '我的日本打卡足跡', ja: 'マイチェックイン記録', en: 'My Check-in Visit', color: '#059669' },
   earthquakes: { zh: '地震震央實況', ja: '地震・震源情報', en: 'Earthquake Epicenter', color: '#dc2626' },
   volcanoes: { zh: '活火山警戒資訊', ja: '活火山・噴火警戒', en: 'Active Volcano', color: '#ea580c' },
   jma_warnings: { zh: '氣象廳警報區域', ja: '気象庁 警報・注意報', en: 'JMA Warning Area', color: '#d97706' },
@@ -113,6 +152,9 @@ export default function PoiDetailDrawer({
   onStartJourneyToPoi,
   onCollapseToMap,
   onClose,
+  checkinVisits = [],
+  onOpenCheckinModal,
+  onOpenRideModal,
 }) {
   const L = normalizeLang(lang);
   const [nowTs, setNowTs] = useState(() => Date.now());
@@ -319,6 +361,40 @@ export default function PoiDetailDrawer({
     : '';
   const poiMainTitle = pickName(poi, L) || poi.title || poi.line || poi.kjName;
 
+  // Check-in & Ride Log integration (respects JMA Volcano Lv.2+ safety rule)
+  const isRestrictedVolcano = poi.category === 'volcanoes' && (poi.alertLevel || 1) >= 2;
+  const checkinModule =
+    poi.module ||
+    (poi.category === 'attractions' && poi.type === 'unesco'
+      ? 'heritage'
+      : poi.category === 'onsen_ski' && poi.type === 'ski'
+      ? 'ski'
+      : POI_TO_CHECKIN_MODULE[poi.category] || null);
+  const checkinSpotId = String(poi.id || poi.icao || poi.code || poi.zh || poi.n || '');
+  const existingPoiVisit = checkinModule
+    ? (checkinVisits || []).find((v) => v.module === checkinModule && String(v.spotId) === checkinSpotId) || null
+    : null;
+  const canCheckinPoi = Boolean(onOpenCheckinModal && checkinModule && checkinSpotId && !isRestrictedVolcano);
+  const handleTriggerCheckin = () => {
+    if (!canCheckinPoi) return;
+    const prefObj = pref || inferPrefectureFromCoords(poi.lat, poi.lng);
+    onOpenCheckinModal(
+      {
+        id: checkinSpotId,
+        module: checkinModule,
+        canonicalKey: poi.canonicalKey || null,
+        name_zh: poi.name_zh || poi.zh || poiMainTitle,
+        name_ja: poi.name_ja || poi.ja || poi.zh || poiMainTitle,
+        name_en: poi.name_en || poi.en || poiMainTitle,
+        prefecture: poi.prefecture || prefObj?.name_ja || prefObj?.name_zh || '',
+        lat: poi.lat,
+        lng: poi.lng,
+        image_url: poi.image_url || null,
+      },
+      existingPoiVisit
+    );
+  };
+
   return (
     <aside className="inspector" aria-label="Japan POI Detail Drawer">
       <div className="sheet-handle" />
@@ -352,9 +428,108 @@ export default function PoiDetailDrawer({
         {poi.en && poiMainTitle !== poi.en && (
           <div className="inspector-subtitle">{poi.en}</div>
         )}
+
+        {(canCheckinPoi || (isRailLinePoi && onOpenRideModal)) && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+            {canCheckinPoi && (
+              <button
+                type="button"
+                className={`btn btn-sm ${existingPoiVisit ? '' : 'btn-primary'}`}
+                onClick={handleTriggerCheckin}
+                style={
+                  existingPoiVisit
+                    ? { background: '#ecfdf5', borderColor: '#10b981', color: '#047857', fontWeight: 800 }
+                    : undefined
+                }
+              >
+                {existingPoiVisit
+                  ? `✓ ${tr(L, '已打卡・編輯紀錄', 'チェックイン済・編集', 'Checked In · Edit')}`
+                  : `📍 ${tr(L, '立即打卡', 'チェックイン', 'Check In')}`}
+              </button>
+            )}
+            {isRailLinePoi && onOpenRideModal && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() =>
+                  onOpenRideModal({
+                    lineKey: poi.category === 'shinkansen_line' && poi.code ? `SHK:${poi.code}` : `OSM:${poi.n || poi.zh || ''}`,
+                    lineName: poi.n || poi.zh || poiMainTitle,
+                    color: poi.col || poi.color || '#059669',
+                  })
+                }
+              >
+                🚄 {tr(L, '記錄本路線乘車里程', 'この路線の乗車記録', 'Log Rail Ride')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="inspector-body" ref={bodyRef}>
+        {(poi.category === 'checkin_castles' || poi.category === 'checkin_visited') && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            {poi.image_url && (
+              <img
+                src={poi.image_url}
+                alt={poiMainTitle}
+                loading="lazy"
+                style={{ width: '100%', height: 150, objectFit: 'cover', borderRadius: 8, marginBottom: 8 }}
+              />
+            )}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
+              {poi.castle_no && (
+                <span className="popup-spec-pill" style={{ background: '#fef3c7', color: '#92400e', fontWeight: 800 }}>
+                  🏯 No.{String(poi.castle_no).padStart(2, '0')}
+                </span>
+              )}
+              {poi.preservation_key && CASTLE_PRESERVATION_TIERS[poi.preservation_key] && (
+                <span
+                  className="popup-spec-pill"
+                  style={{
+                    background: `${CASTLE_PRESERVATION_TIERS[poi.preservation_key].color}18`,
+                    color: CASTLE_PRESERVATION_TIERS[poi.preservation_key].color,
+                    fontWeight: 800,
+                  }}
+                >
+                  {tr(
+                    L,
+                    CASTLE_PRESERVATION_TIERS[poi.preservation_key].zh,
+                    CASTLE_PRESERVATION_TIERS[poi.preservation_key].ja,
+                    CASTLE_PRESERVATION_TIERS[poi.preservation_key].en
+                  )}
+                </span>
+              )}
+              {poi.prefecture && <span className="popup-spec-pill">📍 {poi.prefecture}</span>}
+              {poi.visitedDate && <span className="popup-spec-pill" style={{ background: '#d1fae5', color: '#047857' }}>📅 {poi.visitedDate}</span>}
+              {poi.rating && <span className="popup-spec-pill" style={{ color: '#d97706' }}>{'★'.repeat(poi.rating)}</span>}
+            </div>
+            {(poi.description_zh || poi.description_ja || poi.description_en) && (
+              <div style={{ fontSize: 12, color: '#334155', lineHeight: 1.55, marginBottom: 6 }}>
+                {L === 'en'
+                  ? poi.description_en || poi.description_zh
+                  : L === 'ja'
+                  ? poi.description_ja || poi.description_zh
+                  : poi.description_zh || poi.description_ja}
+              </div>
+            )}
+            {poi.notes && (
+              <div style={{ fontSize: 11.8, color: '#0f172a', background: '#f8fafc', padding: '6px 8px', borderRadius: 6, marginBottom: 6 }}>
+                📝 {poi.notes}
+              </div>
+            )}
+            {(poi.address_zh || poi.address_ja || poi.opening_hours || poi.admission_fee) && (
+              <div style={{ fontSize: 11.2, color: '#475569', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                {(poi.address_zh || poi.address_ja) && (
+                  <div>📍 {L === 'ja' ? poi.address_ja || poi.address_zh : poi.address_zh || poi.address_ja}</div>
+                )}
+                {poi.opening_hours && <div>🕐 {poi.opening_hours}</div>}
+                {poi.admission_fee && <div>💴 {poi.admission_fee}</div>}
+              </div>
+            )}
+          </div>
+        )}
+
         {poi.category === 'earthquakes' && (
           <div className="stat-grid" style={{ marginBottom: 10 }}>
             <div className="stat-card">
@@ -2171,6 +2346,17 @@ export default function PoiDetailDrawer({
                 <MapPin size={12} /> Google Maps
               </a>
             </div>
+          </div>
+        )}
+
+        {/* Photography Mini-Guide (hidden for Alert Lv.2+ restricted volcanoes) */}
+        {PHOTO_GUIDE_CATEGORIES.has(poi.category) && !isRestrictedVolcano && (
+          <div style={{ marginBottom: 10 }}>
+            <PhotographyGuide
+              lang={L}
+              contextKey={getPhotographyContext(checkinModule || poi.category, poi)}
+              compact
+            />
           </div>
         )}
 

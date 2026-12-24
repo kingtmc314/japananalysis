@@ -1,31 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Layers, Map as MapIcon, Sparkles, TrainFront } from 'lucide-react';
-import AirportDrawer from './components/AirportDrawer';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, Layers, Map as MapIcon, MapPin, Wrench } from 'lucide-react';
+import { Toaster, toast } from 'sonner';
 import AnalyticsNavBar from './components/AnalyticsNavBar';
-import AnalyticsView from './components/AnalyticsView';
-import ChangelogModal from './components/ChangelogModal';
-import CityAlertsDrawer from './components/CityAlertsDrawer';
-import ComparisonView from './components/ComparisonView';
-import DisasterCommandView from './components/DisasterCommandView';
 import DrawerStage from './components/DrawerStage';
-import EventsDrawer from './components/EventsDrawer';
-import ExpresswaysDrawer from './components/ExpresswaysDrawer';
-import InspectorDrawer from './components/InspectorDrawer';
 import JPMapCanvas from './components/JPMapCanvas';
-import JourneyPlannerDrawer from './components/JourneyPlannerDrawer';
 import LeftControlPanel from './components/LeftControlPanel';
-import NearbyLocationDrawer from './components/NearbyLocationDrawer';
-import PoiDetailDrawer from './components/PoiDetailDrawer';
-import QuakeVolcanoDrawer from './components/QuakeVolcanoDrawer';
-import RouteSearchDrawer from './components/RouteSearchDrawer';
-import ShinkansenDrawer from './components/ShinkansenDrawer';
-import SkiSnowMarineDrawer from './components/SkiSnowMarineDrawer';
-import SmartFinderView from './components/SmartFinderView';
-import SmartOutdoorDrawer from './components/SmartOutdoorDrawer';
 import ToolsHubSheet from './components/ToolsHubSheet';
 import TopBar from './components/TopBar';
-import TravelToolkitDrawer from './components/TravelToolkitDrawer';
-import WeatherForecastDrawer from './components/WeatherForecastDrawer';
 import { APP_VERSION } from './data/changelogData';
 import { JP_PREFECTURES, JP_REGIONS } from './data/jpData';
 import { JP_MARINE_POINTS } from './data/jpExtendedData';
@@ -40,6 +21,14 @@ import {
   fetchLiveJpyRates,
 } from './services/jpRealtimeApi';
 import { tr } from './utils/i18n';
+import {
+  createVisitWithCanonicalSync,
+  readCheckins,
+  readRailTravel,
+  writeCheckins,
+  writeRailTravel,
+} from './utils/jpCheckinStore';
+import { deleteCheckinPhoto } from './utils/photoDb';
 import { SHINKANSEN_FULL_CORRIDORS } from './utils/jpRailTimetable';
 import {
   decodeAllRailways,
@@ -50,8 +39,37 @@ import {
   sliceTrackBetween,
 } from './utils/polylineCodec';
 
-// All 63 map overlays strictly default to false (Clean-Start Invariant)
+// Lazy-loaded full-page views, secondary drawers & modals (code-split via Vite manualChunks)
+const CheckinHubView = lazy(() => import('./components/CheckinHubView'));
+const DisasterCommandView = lazy(() => import('./components/DisasterCommandView'));
+const ComparisonView = lazy(() => import('./components/ComparisonView'));
+const SmartFinderView = lazy(() => import('./components/SmartFinderView'));
+const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
+const CommandPalette = lazy(() => import('./components/CommandPalette'));
+const CheckinModal = lazy(() => import('./components/CheckinModal'));
+const RideRecordModal = lazy(() => import('./components/RideRecordModal'));
+const ExportReportModal = lazy(() => import('./components/ExportReportModal'));
+const ChangelogModal = lazy(() => import('./components/ChangelogModal'));
+const AirportDrawer = lazy(() => import('./components/AirportDrawer'));
+const CityAlertsDrawer = lazy(() => import('./components/CityAlertsDrawer'));
+const EventsDrawer = lazy(() => import('./components/EventsDrawer'));
+const ExpresswaysDrawer = lazy(() => import('./components/ExpresswaysDrawer'));
+const InspectorDrawer = lazy(() => import('./components/InspectorDrawer'));
+const JourneyPlannerDrawer = lazy(() => import('./components/JourneyPlannerDrawer'));
+const NearbyLocationDrawer = lazy(() => import('./components/NearbyLocationDrawer'));
+const PoiDetailDrawer = lazy(() => import('./components/PoiDetailDrawer'));
+const QuakeVolcanoDrawer = lazy(() => import('./components/QuakeVolcanoDrawer'));
+const RouteSearchDrawer = lazy(() => import('./components/RouteSearchDrawer'));
+const ShinkansenDrawer = lazy(() => import('./components/ShinkansenDrawer'));
+const SkiSnowMarineDrawer = lazy(() => import('./components/SkiSnowMarineDrawer'));
+const SmartOutdoorDrawer = lazy(() => import('./components/SmartOutdoorDrawer'));
+const TravelToolkitDrawer = lazy(() => import('./components/TravelToolkitDrawer'));
+const WeatherForecastDrawer = lazy(() => import('./components/WeatherForecastDrawer'));
+
+// All 65 map overlays strictly default to false (Clean-Start Invariant)
 const DEFAULT_OVERLAYS = {
+  checkin_castles: false,
+  checkin_visited: false,
   geology_map: false,
   ground_amplification: false,
   active_faults: false,
@@ -236,6 +254,176 @@ export default function App() {
       return true;
     }
   });
+
+  // ── Japan Travel Check-in & Personal Rail Travel Footprint State (v4.0.0) ───
+  const [checkinVisits, setCheckinVisits] = useState(() => readCheckins());
+  const [railTravel, setRailTravel] = useState(() => readRailTravel());
+  const [checkinCatalog, setCheckinCatalog] = useState(null);
+  const [loadingCheckinCatalog, setLoadingCheckinCatalog] = useState(false);
+  const checkinCatalogLoadedRef = useRef(false);
+  const [checkinSubTab, setCheckinSubTab] = useState('overview');
+  const [checkinActiveModule, setCheckinActiveModule] = useState(null);
+  const [checkinModal, setCheckinModal] = useState({ open: false, spot: null, existingVisit: null });
+  const [rideModal, setRideModal] = useState({ open: false, initialLine: null });
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [cmdkOpen, setCmdkOpen] = useState(false);
+
+  useEffect(() => {
+    writeCheckins(checkinVisits);
+  }, [checkinVisits]);
+
+  useEffect(() => {
+    writeRailTravel(railTravel);
+  }, [railTravel]);
+
+  const ensureCheckinCatalogLoaded = useCallback(() => {
+    if (checkinCatalogLoadedRef.current) return;
+    checkinCatalogLoadedRef.current = true;
+    setLoadingCheckinCatalog(true);
+    fetch('./data/jp-checkin-catalog.json?v=1')
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((json) => {
+        setCheckinCatalog(json);
+      })
+      .catch((err) => {
+        console.error('Failed to load JP check-in catalog JSON:', err);
+        checkinCatalogLoadedRef.current = false;
+      })
+      .finally(() => setLoadingCheckinCatalog(false));
+  }, []);
+
+  // Load check-in catalog lazily when entering check-in hub, toggling castle/visit overlays, or opening ⌘K/export
+  useEffect(() => {
+    if (
+      activeView === 'checkin' ||
+      overlays.checkin_castles ||
+      overlays.checkin_visited ||
+      cmdkOpen ||
+      exportModalOpen
+    ) {
+      ensureCheckinCatalogLoaded();
+    }
+  }, [activeView, overlays.checkin_castles, overlays.checkin_visited, cmdkOpen, exportModalOpen, ensureCheckinCatalogLoaded]);
+
+  // Global ⌘K / Ctrl+K shortcut for Command Palette
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdkOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleOpenCheckinModal = useCallback((spot, existingVisit = null) => {
+    if (!spot) return;
+    ensureCheckinCatalogLoaded();
+    setCheckinModal({ open: true, spot, existingVisit });
+  }, [ensureCheckinCatalogLoaded]);
+
+  const handleSaveCheckinVisit = useCallback(
+    (payload, existingVisit) => {
+      if (existingVisit?.id) {
+        setCheckinVisits((prev) =>
+          prev.map((v) =>
+            v.id === existingVisit.id
+              ? {
+                  ...v,
+                  visitedDate: payload.visitedDate,
+                  companions: payload.companions,
+                  notes: payload.notes,
+                  rating: payload.rating,
+                  photoId: payload.photoId,
+                }
+              : v
+          )
+        );
+        return { syncedCount: 0 };
+      }
+      const res = createVisitWithCanonicalSync(checkinVisits, payload, checkinCatalog);
+      setCheckinVisits(res.nextVisits);
+      return { syncedCount: res.syncedCount };
+    },
+    [checkinVisits, checkinCatalog]
+  );
+
+  const handleDeleteCheckinVisit = useCallback(
+    (visitId) => {
+      const target = checkinVisits.find((v) => v.id === visitId);
+      if (target?.photoId) {
+        deleteCheckinPhoto(target.photoId).catch(() => {});
+      }
+      setCheckinVisits((prev) => prev.filter((v) => v.id !== visitId));
+      toast.info(tr(lang, '已移除打卡紀錄', 'チェックイン記録を削除しました', 'Check-in record deleted'));
+    },
+    [checkinVisits, lang]
+  );
+
+  const handleSaveRailRide = useCallback((ride) => {
+    setRailTravel((prev) => ({
+      ...prev,
+      rides: [ride, ...(prev.rides || [])],
+    }));
+  }, []);
+
+  const handleDeleteRailRide = useCallback((rideId) => {
+    setRailTravel((prev) => ({
+      ...prev,
+      rides: (prev.rides || []).filter((r) => r.id !== rideId),
+    }));
+  }, []);
+
+  const handleToggleFavoriteLine = useCallback((lineKey) => {
+    setRailTravel((prev) => {
+      const favs = prev.favorites || [];
+      const next = favs.includes(lineKey) ? favs.filter((k) => k !== lineKey) : [lineKey, ...favs];
+      return { ...prev, favorites: next };
+    });
+  }, []);
+
+  const handleImportCheckinBackup = useCallback((visitsOrObj, maybeRail) => {
+    const nextVisits = Array.isArray(visitsOrObj) ? visitsOrObj : visitsOrObj?.visits;
+    const nextRail = Array.isArray(visitsOrObj) ? maybeRail : visitsOrObj?.railTravel;
+    if (Array.isArray(nextVisits)) setCheckinVisits(nextVisits);
+    if (nextRail && typeof nextRail === 'object') {
+      setRailTravel({
+        rides: Array.isArray(nextRail.rides) ? nextRail.rides : [],
+        favorites: Array.isArray(nextRail.favorites) ? nextRail.favorites : [],
+      });
+    }
+  }, []);
+
+  const visitCountsByModule = useMemo(() => {
+    const sets = {};
+    for (const v of checkinVisits) {
+      if (!sets[v.module]) sets[v.module] = new Set();
+      sets[v.module].add(v.spotId);
+    }
+    return Object.fromEntries(Object.entries(sets).map(([k, s]) => [k, s.size]));
+  }, [checkinVisits]);
+
+  const uniqueCheckinCount = useMemo(
+    () => Object.values(visitCountsByModule).reduce((a, b) => a + b, 0),
+    [visitCountsByModule]
+  );
+
+  const checkinModuleCounts = useMemo(() => {
+    const out = {};
+    if (checkinCatalog?.modules) {
+      for (const [k, arr] of Object.entries(checkinCatalog.modules)) out[k] = arr.length;
+    }
+    out.volcanoes = liveData?.volcanoes?.length || 117;
+    out.railway_stations = allStationsData?.stations?.length || 9257;
+    out.michi_no_eki = amenityData?.michi_no_eki?.s?.length || 1100;
+    out.fuel_stations = amenityData?.fuel_stations?.s?.length || 15000;
+    out.ev_charging = amenityData?.ev_chargers?.s?.length || 1000;
+    return out;
+  }, [checkinCatalog, liveData, allStationsData, amenityData]);
 
   const closeAllDrawers = useCallback(() => {
     setSelectedPrefId(null);
@@ -1093,6 +1281,9 @@ export default function App() {
           setSelectedPoi(null);
           setPoiExpanded(false);
         }}
+        checkinVisits={checkinVisits}
+        onOpenCheckinModal={handleOpenCheckinModal}
+        onOpenRideModal={(initLine) => setRideModal({ open: true, initialLine: initLine || null })}
       />
     );
   } else if (!selectedPoi && selectedStationId && poiExpanded) {
@@ -1124,6 +1315,9 @@ export default function App() {
           setSelectedStationId(null);
           setPoiExpanded(false);
         }}
+        checkinVisits={checkinVisits}
+        onOpenCheckinModal={handleOpenCheckinModal}
+        onOpenRideModal={(initLine) => setRideModal({ open: true, initialLine: initLine || null })}
       />
     );
   } else if (showAlertsDrawer) {
@@ -1347,17 +1541,71 @@ export default function App() {
   }
 
   const isAnalyticsActive = ['command', 'compare', 'finder', 'analytics'].includes(activeView);
-  const transitTabActive =
+  const toolsTabActive =
     activeView === 'map' &&
-    (toolsHubMode === 'transit' ||
-      ['journey', 'route_search', 'expressways', 'airport', 'nearby', 'shinkansen'].includes(activeDrawerName));
-  const lifeTabActive =
-    activeView === 'map' &&
-    (toolsHubMode === 'life' ||
-      ['alerts', 'quake', 'weather', 'events', 'toolkit', 'outdoor', 'ski_marine'].includes(activeDrawerName));
+    (Boolean(toolsHubMode) ||
+      [
+        'journey',
+        'route_search',
+        'expressways',
+        'airport',
+        'nearby',
+        'shinkansen',
+        'alerts',
+        'quake',
+        'weather',
+        'events',
+        'toolkit',
+        'outdoor',
+        'ski_marine',
+      ].includes(activeDrawerName));
+
+  const handleFlyToCheckinSpot = useCallback(
+    (spot) => {
+      if (!spot) return;
+      switchView('map');
+      closeAllDrawers();
+      if (spot.module === 'castles') {
+        handleSetOverlays((p) => ({ ...p, checkin_castles: true }));
+      } else if (spot.module === 'michi_no_eki') {
+        ensureAmenityLoaded('michi_no_eki');
+        handleSetOverlays((p) => ({ ...p, michi_no_eki: true }));
+      } else if (spot.module === 'fuel_stations') {
+        ensureAmenityLoaded('fuel_stations');
+        handleSetOverlays((p) => ({ ...p, fuel_stations: true }));
+      } else if (spot.module === 'ev_charging') {
+        ensureAmenityLoaded('ev_chargers');
+        handleSetOverlays((p) => ({ ...p, ev_chargers: true }));
+      } else if (spot.module === 'volcanoes') {
+        handleSetOverlays((p) => ({ ...p, volcanoes: true }));
+      }
+      if (Number.isFinite(spot.lat) && Number.isFinite(spot.lng)) {
+        setFlyTarget({ lat: spot.lat, lng: spot.lng, zoom: 13, forceZoom: true, ts: Date.now() });
+      }
+      handleSelectPoi(
+        {
+          ...spot,
+          category: spot.module === 'castles' ? 'checkin_castles' : 'checkin_visited',
+          zh: spot.name_zh || spot.zh || '',
+          ja: spot.name_ja || spot.ja || '',
+          en: spot.name_en || spot.en || '',
+        },
+        true
+      );
+    },
+    [switchView, closeAllDrawers, handleSetOverlays, ensureAmenityLoaded, handleSelectPoi]
+  );
+
+  const lazyFallback = (
+    <div className="lazy-view-fallback">
+      <div className="lazy-spinner" />
+      <span>{tr(lang, '載入模組中…', 'モジュール読込中…', 'Loading workspace…')}</span>
+    </div>
+  );
 
   return (
     <div className="app-shell">
+      <Toaster richColors position="top-center" />
       <TopBar
         lang={lang}
         onSetLang={setLang}
@@ -1365,6 +1613,8 @@ export default function App() {
         activeView={activeView}
         setActiveView={switchView}
         compareCount={compareIds.length}
+        checkinCount={uniqueCheckinCount}
+        onOpenCommandPalette={() => setCmdkOpen(true)}
         activeDrawer={activeDrawerName}
         sidebarOpen={sidebarOpen}
         desktopSidebarCollapsed={desktopSidebarCollapsed}
@@ -1548,6 +1798,8 @@ export default function App() {
               setSidebarOpen(true);
               setSidebarSearchSignal((n) => n + 1);
             }}
+            checkinCatalog={checkinCatalog}
+            checkinVisits={checkinVisits}
           />
 
           {rightDrawerNode && (
@@ -1558,10 +1810,60 @@ export default function App() {
               setSheetMode={setDrawerSheetMode}
               onClose={closeAllDrawers}
             >
-              {rightDrawerNode}
+              <Suspense fallback={lazyFallback}>{rightDrawerNode}</Suspense>
             </DrawerStage>
           )}
         </main>
+      )}
+
+      {activeView === 'checkin' && (
+        <Suspense fallback={lazyFallback}>
+          <CheckinHubView
+            lang={lang}
+            subTab={checkinSubTab}
+            setSubTab={setCheckinSubTab}
+            activeModule={checkinActiveModule}
+            setActiveModule={setCheckinActiveModule}
+            checkinCatalog={checkinCatalog}
+            loadingCatalog={loadingCheckinCatalog}
+            visits={checkinVisits}
+            railTravel={railTravel}
+            prefGeoJson={prefGeoJson}
+            liveData={liveData}
+            amenityData={amenityData}
+            allRailwaysData={allRailwaysData}
+            allStationsData={allStationsData}
+            onEnsureAmenityLoaded={ensureAmenityLoaded}
+            onEnsureAllRailLoaded={ensureAllRailLoaded}
+            onOpenCheckinModal={handleOpenCheckinModal}
+            onDeleteVisit={handleDeleteCheckinVisit}
+            onOpenExportModal={() => setExportModalOpen(true)}
+            onOpenRideModal={(initLine) => setRideModal({ open: true, initialLine: initLine || null })}
+            onDeleteRide={handleDeleteRailRide}
+            onToggleFavoriteLine={handleToggleFavoriteLine}
+            onFlyToSpotOnMap={handleFlyToCheckinSpot}
+            onSelectRailStationOnMap={(st) => {
+              switchView('map');
+              ensureAllRailLoaded();
+              handleSelectRailStation(st, true);
+            }}
+            onSelectShinkansenStationOnMap={(id) => {
+              switchView('map');
+              handleSetOverlays((p) => ({ ...p, shinkansen: true }));
+              handleSelectShinkansenStation(id, true);
+              const st = SHINKANSEN_STATIONS[id];
+              if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
+            }}
+            onFocusRailLineOnMap={(ln) => {
+              switchView('map');
+              ensureAllRailLoaded();
+              if (ln?.s) {
+                setActiveTrailOverlay({ segments: ln.s, color: ln.col, lineName: ln.n, lineObj: ln });
+              }
+            }}
+            onBackToMap={() => switchView('map')}
+          />
+        </Suspense>
       )}
 
       {isAnalyticsActive && (
@@ -1573,75 +1875,77 @@ export default function App() {
             compareCount={compareIds.length}
           />
 
-          {activeView === 'command' && (
-            <DisasterCommandView
-              lang={lang}
-              prefectures={enrichedPrefectures}
-              liveData={liveData}
-              geoSeismicData={geoSeismicData}
-              cityLive={cityLive}
-              onInspectOnMap={(pid) => {
-                switchView('map');
-                handleSelectPrefecture(pid);
-                const target = enrichedPrefectures.find((p) => p.id === pid);
-                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
-              }}
-              onOpenHazardMap={(layerKey) => {
-                switchView('map');
-                setOverlays((p) => ({ ...p, [layerKey]: true }));
-              }}
-            />
-          )}
+          <Suspense fallback={lazyFallback}>
+            {activeView === 'command' && (
+              <DisasterCommandView
+                lang={lang}
+                prefectures={enrichedPrefectures}
+                liveData={liveData}
+                geoSeismicData={geoSeismicData}
+                cityLive={cityLive}
+                onInspectOnMap={(pid) => {
+                  switchView('map');
+                  handleSelectPrefecture(pid);
+                  const target = enrichedPrefectures.find((p) => p.id === pid);
+                  if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
+                }}
+                onOpenHazardMap={(layerKey) => {
+                  switchView('map');
+                  setOverlays((p) => ({ ...p, [layerKey]: true }));
+                }}
+              />
+            )}
 
-          {activeView === 'compare' && (
-            <ComparisonView
-              lang={lang}
-              prefectures={enrichedPrefectures}
-              compareIds={compareIds}
-              setCompareIds={setCompareIds}
-              onInspectOnMap={(pid) => {
-                switchView('map');
-                handleSelectPrefecture(pid);
-                const target = enrichedPrefectures.find((p) => p.id === pid);
-                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
-              }}
-            />
-          )}
+            {activeView === 'compare' && (
+              <ComparisonView
+                lang={lang}
+                prefectures={enrichedPrefectures}
+                compareIds={compareIds}
+                setCompareIds={setCompareIds}
+                onInspectOnMap={(pid) => {
+                  switchView('map');
+                  handleSelectPrefecture(pid);
+                  const target = enrichedPrefectures.find((p) => p.id === pid);
+                  if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
+                }}
+              />
+            )}
 
-          {activeView === 'finder' && (
-            <SmartFinderView
-              lang={lang}
-              prefectures={enrichedPrefectures}
-              onInspectOnMap={(pid) => {
-                switchView('map');
-                handleSelectPrefecture(pid);
-                const target = enrichedPrefectures.find((p) => p.id === pid);
-                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
-              }}
-              onCompareTop={(ids) => {
-                setCompareIds(ids);
-                switchView('compare');
-              }}
-            />
-          )}
+            {activeView === 'finder' && (
+              <SmartFinderView
+                lang={lang}
+                prefectures={enrichedPrefectures}
+                onInspectOnMap={(pid) => {
+                  switchView('map');
+                  handleSelectPrefecture(pid);
+                  const target = enrichedPrefectures.find((p) => p.id === pid);
+                  if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
+                }}
+                onCompareTop={(ids) => {
+                  setCompareIds(ids);
+                  switchView('compare');
+                }}
+              />
+            )}
 
-          {activeView === 'analytics' && (
-            <AnalyticsView
-              lang={lang}
-              regions={JP_REGIONS}
-              prefectures={enrichedPrefectures}
-              onInspectOnMap={(pid) => {
-                switchView('map');
-                handleSelectPrefecture(pid);
-                const target = enrichedPrefectures.find((p) => p.id === pid);
-                if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
-              }}
-              onAddToCompare={(pid) => {
-                setCompareIds((prev) => (prev.includes(pid) ? prev : [...prev.slice(0, 3), pid]));
-                switchView('compare');
-              }}
-            />
-          )}
+            {activeView === 'analytics' && (
+              <AnalyticsView
+                lang={lang}
+                regions={JP_REGIONS}
+                prefectures={enrichedPrefectures}
+                onInspectOnMap={(pid) => {
+                  switchView('map');
+                  handleSelectPrefecture(pid);
+                  const target = enrichedPrefectures.find((p) => p.id === pid);
+                  if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
+                }}
+                onAddToCompare={(pid) => {
+                  setCompareIds((prev) => (prev.includes(pid) ? prev : [...prev.slice(0, 3), pid]));
+                  switchView('compare');
+                }}
+              />
+            )}
+          </Suspense>
         </div>
       )}
 
@@ -1654,6 +1958,7 @@ export default function App() {
         liveData={liveData}
         cityLive={cityLive}
         jpyRates={jpyRates}
+        onOpenCommandPalette={() => setCmdkOpen(true)}
         onOpenJourneyPlanner={() => {
           closeAllDrawers();
           setShowJourneyDrawer(true);
@@ -1704,7 +2009,7 @@ export default function App() {
         onOpenChangelog={handleOpenChangelog}
       />
 
-      {/* Mobile & Tablet Bottom 5-Tab Navigation */}
+      {/* Mobile & Tablet Bottom 5-Tab Navigation: 地圖 · 探索 · 打卡 · 工具 · 戰情 */}
       <nav className="mobile-bottom-nav" aria-label={tr(lang, '行動導航列', 'モバイルナビ', 'Mobile Navigation')}>
         <button
           id="mnav-map"
@@ -1736,41 +2041,40 @@ export default function App() {
         </button>
 
         <button
-          id="mnav-transit"
+          id="mnav-checkin"
           type="button"
-          className={`mobile-nav-btn ${transitTabActive ? 'active' : ''}`}
+          className={`mobile-nav-btn ${activeView === 'checkin' ? 'active' : ''}`}
           onClick={() => {
-            setActiveView('map');
-            setSidebarOpen(false);
-            if (toolsHubMode === 'transit') {
-              setToolsHubMode(null);
-            } else {
-              closeAllDrawers();
-              setToolsHubMode('transit');
-            }
+            closeAllDrawers();
+            switchView('checkin');
           }}
         >
-          <TrainFront size={18} />
-          <span>{tr(lang, '交通', '交通', 'Transit')}</span>
+          <MapPin size={18} />
+          <span>{tr(lang, '打卡', 'チェックイン', 'Check-in')}</span>
+          {uniqueCheckinCount > 0 && (
+            <span className="mobile-nav-badge" style={{ background: '#059669' }}>
+              {uniqueCheckinCount}
+            </span>
+          )}
         </button>
 
         <button
-          id="mnav-life"
+          id="mnav-tools"
           type="button"
-          className={`mobile-nav-btn ${lifeTabActive ? 'active' : ''}`}
+          className={`mobile-nav-btn ${toolsTabActive ? 'active' : ''}`}
           onClick={() => {
             setActiveView('map');
             setSidebarOpen(false);
-            if (toolsHubMode === 'life') {
+            if (toolsHubMode) {
               setToolsHubMode(null);
             } else {
               closeAllDrawers();
-              setToolsHubMode('life');
+              setToolsHubMode('tools');
             }
           }}
         >
-          <Sparkles size={18} />
-          <span>{tr(lang, '資訊', '情報', 'Info')}</span>
+          <Wrench size={18} />
+          <span>{tr(lang, '工具', 'ツール', 'Tools')}</span>
           {liveNewsCount > 0 && (
             <span className="mobile-nav-badge" style={{ background: '#4f46e5' }}>
               {liveNewsCount}
@@ -1791,13 +2095,124 @@ export default function App() {
         </button>
       </nav>
 
-      <ChangelogModal
-        lang={lang}
-        isOpen={changelogModal.open}
-        initialTab={changelogModal.tab}
-        liveUpdatedAt={liveData?.status?.fetchedAt}
-        onClose={() => setChangelogModal((p) => ({ ...p, open: false }))}
-      />
+      {/* Global Lazy Modals & Command Palette */}
+      <Suspense fallback={null}>
+        {cmdkOpen && (
+          <CommandPalette
+            lang={lang}
+            open={cmdkOpen}
+            onClose={() => setCmdkOpen(false)}
+            overlays={overlays}
+            onToggleOverlay={(k) => {
+              switchView('map');
+              handleSetOverlays((p) => ({ ...p, [k]: !p[k] }));
+            }}
+            onSelectPrefecture={(pid) => {
+              switchView('map');
+              handleSelectPrefecture(pid);
+              const target = enrichedPrefectures.find((p) => p.id === pid);
+              if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 8, forceZoom: true, ts: Date.now() });
+            }}
+            onSelectShinkansenStation={(id) => {
+              switchView('map');
+              handleSetOverlays((p) => ({ ...p, shinkansen: true }));
+              handleSelectShinkansenStation(id, true);
+              const st = SHINKANSEN_STATIONS[id];
+              if (st) setFlyTarget({ lat: st.lat, lng: st.lng, zoom: 11, ts: Date.now() });
+            }}
+            onSelectRailStation={(st) => {
+              switchView('map');
+              ensureAllRailLoaded();
+              handleSelectRailStation(st, true);
+            }}
+            onFocusRailLine={(ln) => {
+              switchView('map');
+              if (ln?.isShk && ln.code) {
+                handleSetOverlays((p) => ({ ...p, shinkansen: true }));
+                setSelectedShinkansen((prev) => (prev.includes(ln.code) ? prev : [...prev, ln.code]));
+              } else if (ln?.s) {
+                ensureAllRailLoaded();
+                setActiveTrailOverlay({ segments: ln.s, color: ln.col, lineName: ln.n, lineObj: ln });
+              }
+            }}
+            onFocusCheckinSpot={handleFlyToCheckinSpot}
+            onOpenCheckinTab={(tab) => {
+              setCheckinActiveModule(null);
+              setCheckinSubTab(tab || 'overview');
+              switchView('checkin');
+            }}
+            onOpenCheckinModule={(modKey) => {
+              setCheckinSubTab(modKey === 'castles' ? 'castles' : 'overview');
+              setCheckinActiveModule(modKey === 'castles' ? null : modKey);
+              switchView('checkin');
+            }}
+            onOpenExportModal={() => setExportModalOpen(true)}
+            onOpenRideModal={(initLine) => setRideModal({ open: true, initialLine: initLine || null })}
+            onOpenJourneyPlanner={() => {
+              switchView('map');
+              closeAllDrawers();
+              setShowJourneyDrawer(true);
+            }}
+            onApplyScenario={(scId) => {
+              switchView('map');
+              handleApplyScenario(scId);
+            }}
+            onSwitchView={switchView}
+            onSetLang={setLang}
+            checkinCatalog={checkinCatalog}
+            allRailwaysData={allRailwaysData}
+            allStationsData={allStationsData}
+            onEnsureSearchDataLoaded={handleEnsureSearchDataLoaded}
+            onEnsureCheckinCatalogLoaded={ensureCheckinCatalogLoaded}
+          />
+        )}
+
+        {checkinModal.open && (
+          <CheckinModal
+            lang={lang}
+            open={checkinModal.open}
+            spot={checkinModal.spot}
+            existingVisit={checkinModal.existingVisit}
+            onClose={() => setCheckinModal({ open: false, spot: null, existingVisit: null })}
+            onSave={handleSaveCheckinVisit}
+          />
+        )}
+
+        {rideModal.open && (
+          <RideRecordModal
+            lang={lang}
+            open={rideModal.open}
+            initialLine={rideModal.initialLine}
+            allRailwaysData={allRailwaysData}
+            allStationsData={allStationsData}
+            onEnsureAllRailLoaded={ensureAllRailLoaded}
+            onClose={() => setRideModal({ open: false, initialLine: null })}
+            onSaveRide={handleSaveRailRide}
+          />
+        )}
+
+        {exportModalOpen && (
+          <ExportReportModal
+            lang={lang}
+            open={exportModalOpen}
+            visits={checkinVisits}
+            railTravel={railTravel}
+            moduleCounts={checkinModuleCounts}
+            visitCountsByModule={visitCountsByModule}
+            onImportBackup={handleImportCheckinBackup}
+            onClose={() => setExportModalOpen(false)}
+          />
+        )}
+        {changelogModal.open && (
+          <ChangelogModal
+            lang={lang}
+            isOpen={changelogModal.open}
+            initialTab={changelogModal.tab}
+            liveUpdatedAt={liveData?.status?.fetchedAt}
+            onClose={() => setChangelogModal((p) => ({ ...p, open: false }))}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

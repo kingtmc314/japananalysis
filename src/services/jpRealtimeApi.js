@@ -492,12 +492,12 @@ export async function fetchAllJpRealtimeData(snapshotFallback = null) {
   };
 }
 
-// Fetch 7-day forecast for a specific prefecture (Open-Meteo + optional JMA summary)
+// Fetch 9-day forecast + past 7-day history for a specific prefecture (Open-Meteo + JMA summary)
 export async function fetchPrefectureForecast(prefId) {
   const pref = PREF_BY_ID[prefId] || PREF_BY_ID[13];
   const [omRes, jmaRes] = await Promise.allSettled([
     fetchJsonSafe(
-      `https://api.open-meteo.com/v1/forecast?latitude=${pref.lat}&longitude=${pref.lng}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=Asia%2FTokyo&forecast_days=7`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${pref.lat}&longitude=${pref.lng}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=Asia%2FTokyo&past_days=7&forecast_days=9`,
       8000
     ),
     fetchJsonSafe(`https://www.jma.go.jp/bosai/forecast/data/forecast/${pref.jmaOfficeCode}.json`, 7000),
@@ -512,18 +512,23 @@ export async function fetchPrefectureForecast(prefId) {
     if (ts1?.pops?.[0] != null) jmaPopToday = ts1.pops[0];
   }
 
+  const todayJst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(new Date());
   const daily = [];
+  const history = [];
   if (omRes.status === 'fulfilled' && omRes.value?.daily?.time) {
     const d = omRes.value.daily;
     for (let i = 0; i < d.time.length; i++) {
-      daily.push({
+      const row = {
         date: d.time[i],
         weatherCode: d.weather_code?.[i] ?? 0,
         tMax: d.temperature_2m_max?.[i] ?? null,
         tMin: d.temperature_2m_min?.[i] ?? null,
+        rainSum: d.precipitation_sum?.[i] ?? null,
         popMax: d.precipitation_probability_max?.[i] ?? null,
         windMax: d.wind_speed_10m_max?.[i] ?? null,
-      });
+      };
+      if (row.date < todayJst) history.push(row);
+      else daily.push(row);
     }
   }
 
@@ -533,15 +538,45 @@ export async function fetchPrefectureForecast(prefId) {
     jmaHeadline,
     jmaPopToday,
     daily,
+    history: history.reverse(),
   };
 }
 
+// Fetch USGS Japan-region historical earthquakes (7d or 30d, M>=2.5, up to 200 events)
+export async function fetchUsgsJapanEarthquakes(days = 7) {
+  const safeDays = Math.min(31, Math.max(1, Number(days) || 7));
+  const end = new Date();
+  const start = new Date(end.getTime() - safeDays * 86400 * 1000);
+  const url =
+    `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson` +
+    `&starttime=${start.toISOString()}&endtime=${end.toISOString()}` +
+    `&minlatitude=20&maxlatitude=46&minlongitude=122&maxlongitude=154` +
+    `&minmagnitude=2.5&limit=150&orderby=time`;
+  const data = await fetchJsonSafe(url, 9000);
+  const feats = Array.isArray(data?.features) ? data.features : [];
+  return feats.map((f) => {
+    const p = f.properties || {};
+    const c = f.geometry?.coordinates || [];
+    return {
+      id: `usgs_${f.id}`,
+      time: p.time ? new Date(p.time).toISOString() : null,
+      hypocenter: p.place || 'Japan Region',
+      lat: Number(c[1]),
+      lng: Number(c[0]),
+      depthKm: Number.isFinite(Number(c[2])) ? Math.round(Number(c[2])) : 0,
+      magnitude: Number(p.mag ?? 0),
+      url: p.url || 'https://earthquake.usgs.gov/earthquakes/map/',
+      source: 'USGS',
+    };
+  });
+}
+
 export function wmoCodeLabel(code) {
-  if (code === 0) return { icon: '☀️', zh: '晴朗', en: 'Clear' };
-  if (code <= 3) return { icon: '⛅', zh: '晴時多雲', en: 'Partly Cloudy' };
-  if (code <= 48) return { icon: '🌫️', zh: '霧 / 陰', en: 'Foggy / Overcast' };
-  if (code <= 67) return { icon: '🌧️', zh: '降雨', en: 'Rain' };
-  if (code <= 77) return { icon: '❄️', zh: '降雪', en: 'Snow' };
-  if (code <= 86) return { icon: '🌨️', zh: '陣雨 / 陣雪', en: 'Showers / Snow' };
-  return { icon: '⛈️', zh: '雷暴', en: 'Thunderstorm' };
+  if (code === 0) return { icon: '☀️', zh: '晴朗', ja: '晴れ', en: 'Clear' };
+  if (code <= 3) return { icon: '⛅', zh: '晴時多雲', ja: '晴れ時々曇り', en: 'Partly Cloudy' };
+  if (code <= 48) return { icon: '🌫️', zh: '霧 / 陰', ja: '霧・曇り', en: 'Foggy / Overcast' };
+  if (code <= 67) return { icon: '🌧️', zh: '降雨', ja: '雨', en: 'Rain' };
+  if (code <= 77) return { icon: '❄️', zh: '降雪', ja: '雪', en: 'Snow' };
+  if (code <= 86) return { icon: '🌨️', zh: '陣雨 / 陣雪', ja: 'にわか雨・雪', en: 'Showers / Snow' };
+  return { icon: '⛈️', zh: '雷暴', ja: '雷雨', en: 'Thunderstorm' };
 }

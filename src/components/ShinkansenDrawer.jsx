@@ -23,6 +23,9 @@ export default function ShinkansenDrawer({
   onHighlightTrainRoute,
   onCollapseToMap,
   onClose,
+  checkinVisits = [],
+  onOpenCheckinModal,
+  onOpenRideModal,
 }) {
   const L = normalizeLang(lang);
   const station = SHINKANSEN_STATIONS[stationId];
@@ -124,6 +127,11 @@ export default function ShinkansenDrawer({
   };
 
   const stationLabel = L === 'en' ? station.en : `${pickName(station, L)}駅`;
+  const existingStationVisit = (checkinVisits || []).find(
+    (v) => v.module === 'railway_stations' && (v.spotId === `shk_${station.id}` || v.spotNameZh === `${station.zh}駅`)
+  ) || null;
+  const primaryShkCode = activeTtLine?.code || station.lines?.[0] || 'TOKAIDO';
+
   return (
     <aside className="inspector" aria-label={tr(L, '新幹線與鐵路樞紐詳情', '新幹線・鉄道ハブ詳細', 'Shinkansen Station Live Hub')}>
       <div className="sheet-handle" />
@@ -203,6 +211,56 @@ export default function ShinkansenDrawer({
                 );
               })}
         </div>
+
+        {(onOpenCheckinModal || onOpenRideModal) && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+            {onOpenCheckinModal && (
+              <button
+                type="button"
+                className={`btn btn-sm ${existingStationVisit ? '' : 'btn-primary'}`}
+                style={
+                  existingStationVisit
+                    ? { background: '#ecfdf5', borderColor: '#10b981', color: '#047857', fontWeight: 800 }
+                    : undefined
+                }
+                onClick={() =>
+                  onOpenCheckinModal(
+                    {
+                      id: `shk_${station.id}`,
+                      module: 'railway_stations',
+                      name_zh: `${station.zh}駅`,
+                      name_ja: `${station.ja || station.zh}駅`,
+                      name_en: `${station.en} Station`,
+                      prefecture: pref?.name_ja || pref?.name_zh || '',
+                      lat: station.lat,
+                      lng: station.lng,
+                    },
+                    existingStationVisit
+                  )
+                }
+              >
+                {existingStationVisit
+                  ? `✓ ${tr(L, '車站已打卡', '駅チェックイン済', 'Station Checked In')}`
+                  : `📍 ${tr(L, '車站打卡', '駅チェックイン', 'Station Check-in')}`}
+              </button>
+            )}
+            {onOpenRideModal && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() =>
+                  onOpenRideModal({
+                    lineKey: `SHK:${primaryShkCode}`,
+                    lineName: pickName(SHINKANSEN_LINE_BY_CODE[primaryShkCode], L) || primaryShkCode,
+                    color: SHINKANSEN_LINE_BY_CODE[primaryShkCode]?.color || '#0066cc',
+                  })
+                }
+              >
+                🚄 {tr(L, '記錄乘車里程', '乗車距離を記録', 'Log Rail Ride')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="inspector-body">

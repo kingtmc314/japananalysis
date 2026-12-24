@@ -1,9 +1,36 @@
 // 日脈通 JP Pulse Version & Trilingual Manual Data
 
-export const APP_VERSION = 'v3.2.0';
-export const APP_RELEASE_DATE = '2026-12-13';
+export const APP_VERSION = 'v4.0.0';
+export const APP_RELEASE_DATE = '2026-12-24';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v4.0.0',
+    date: '2026-12-24',
+    titleZh: '日脈通 JP Pulse v4.0.0 — 完整整合日本旅遊打卡系統（34 模組・100 名城・鐵路足跡・攝影教學）＋ 9 大 GitHub 開源核心全面升級',
+    titleJa: '日脈通 JP Pulse v4.0.0 — 日本旅行チェックイン完全統合（全34モジュール・100名城・鉄道ログ・撮影ガイド）＆9つのオープンソース技術で全面刷新',
+    titleEn: 'JP Pulse v4.0.0 — Full Japan Travel Check-in Hub (34 Modules, 100 Castles, Rail Footprint, Photo Guide) + 9 Open-Source Engine Upgrades',
+    items: [
+      {
+        type: 'feat',
+        zh: '【完整整合日本旅遊打卡系統 — 6 大領域 34 模組・27,300+ 可打卡據點（總計 65 圖層）】將 `japan-castle-checkin` 全數核心功能無縫整合至全新「📍 日本打卡」工作區及互動地圖（新增「日本 100 名城官方分布」與「我的日本打卡足跡」2 大圖層）：完整收錄日本 100 名城（5 級天守保存狀態分類、官方簡介、地址、開放時間、門票與實景圖片）、26 座世界遺產、17 組跨模組同點自動同步、旅遊攝影小教室（7 大場景 SVG 三分構圖＋男友／女友雙視角）、個人鐵路乘車足跡與里程紀錄、官方核實馬拉松日期、JMA 火山 Lv.2+ 安全防護閘、全日本區域探索、附近自駕補給 GPS、47 縣征服 SVG 地圖＋Chart.js 統計＋9 項成就徽章＋CSV、本機照片牆，以及成就報告 JPG／A4 PDF／1080×1080 IG 分享卡／JSON 備份還原。',
+        ja: '【日本旅行チェックインシステム完全統合 — 6分野34モジュール・27,300+スポット（全65レイヤー）】全新「📍 日本チェックイン」ハブおよび地図レイヤー（「日本100名城公式分布」「マイチェックイン足跡」の2層追加）を統合。日本100名城（現存天守・復元・復興など5分類、公式解説・住所・営業時間・料金・写真完備）、世界遺産26件、17組のモジュール横断自動同期、旅行撮影ミニ講座（7シーンSVG構図ガイド＋彼氏/彼女視点切替）、個人鉄道乗車ログ、公式マラソン日程、気象庁火山レベル2以上の安全ガード、全国エリア探索、近くの補給GPS、47都道府県制覇SVGマップ・Chart.js統計・9種実績バッジ・CSV、ローカル写真館、達成レポートJPG/A4 PDF/IGシェアカード/JSONバックアップを完備しました。',
+        en: 'Fully integrated all 34 modules of Japan Travel Check-in (27,300+ spots across 6 categories) into a dedicated Check-in Hub + 2 new map layers (65 layers total): 100 Famous Castles with 5-tier preservation breakdown, 26 UNESCO Heritage sites, 17 cross-module canonical sync groups, 7-scene SVG Photography Guide, Personal Rail Ride Logger, Official Race Dates, JMA Volcano Lv.2+ safety guard, Nationwide Area Explorer, GPS Driving Stops, 47-Prefecture SVG Conquest Map + Chart.js Stats + 9 Achievements + CSV, Photo Wall, and JPG/PDF/IG Card/JSON Export.',
+      },
+      {
+        type: 'feat',
+        zh: '【9 大 GitHub 開源技術核心升級與效能優化】導入 `mapbox/supercluster` KD-Tree 空間聚合引擎，令 335,000+ 筆 OSM 餐飲／便利店／油站／公廁／酒店在任意縮放比例皆可毫秒級呈現並點擊展開；整合 `pacocoursey/cmdk`＋`krisk/Fuse` 全站 `⌘K / Ctrl+K` 模糊搜尋面板（橫跨 47 縣、65 圖層、34 模組、100 名城、997 鐵路與 9,257 車站）；升級 `jakearchibald/idb-keyval` IndexedDB 壓縮相片儲存、`@tanstack/react-virtual` 60fps 虛擬捲動清單、`parallax/jsPDF` 懶載入 A4 PDF、`emilkowalski/sonner` 提示通知＋`catdad/canvas-confetti` 打卡彩帶特效，以及 `vite-plugin-pwa` 離線快取 PWA 與 React.lazy 分包載入。',
+        ja: '【9つのGitHubオープンソース技術による高速化・最適化】`mapbox/supercluster` KD木クラスタリングを導入し、335,000件超のOSM施設を全ズーム域で高速描画・クリック展開可能に刷新。`pacocoursey/cmdk`＋`krisk/Fuse` による `⌘K / Ctrl+K` クイックあいまい検索（47都道府県・65レイヤー・34モジュール・100名城・997路線・9,257駅横断）、`idb-keyval` IndexedDB圧縮写真保存、`@tanstack/react-virtual` 仮想スクロール、`jsPDF` 遅延PDF出力、`sonner`＋`canvas-confetti`、さらに `vite-plugin-pwa` オフライン対応PWAとコード分割を導入しました。',
+        en: 'Upgraded the entire platform with 9 battle-tested GitHub OSS libraries: mapbox/supercluster spatial KD-tree clustering for 335k+ OSM POIs, pacocoursey/cmdk + Fuse.js ⌘K fuzzy Command Palette, idb-keyval IndexedDB compressed photo storage, @tanstack/react-virtual 60fps lists, lazy jsPDF A4 export, Sonner toasts + canvas-confetti celebrations, and vite-plugin-pwa + React.lazy code-splitting.',
+      },
+      {
+        type: 'feat',
+        zh: '【氣象與地震觀測延伸：9 日預報＋過去 7 日實況＋USGS 7d/30d 地震紀錄】天氣預報抽屜升級支援未來 9 天預報與過去 7 天歷史觀測切換，並明確區分 JMA AMeDAS 實測站點與 Open-Meteo 預報模型；地震與火山抽屜新增「實時 P2P（震度）／USGS 7天（M2.5+）／USGS 30天（M2.5+）」三段時間窗自由切換。',
+        ja: '【気象・地震観測を拡張：9日間予報＋過去7日履歴＋USGS 7日/30日アーカイブ】天気ドロワーに9日間予報と過去7日履歴切替を追加し、アメダス実測値とモデル予報を明示分離。地震・火山ドロワーでは「リアルタイムP2P（震度）／USGS 7日間（M2.5+）／USGS 30日間（M2.5+）」の3モードを切り替え可能になりました。',
+        en: 'Extended weather & seismic observations: 9-day forecast + past 7-day history toggle with clear JMA AMeDAS vs Open-Meteo labeling, plus Live P2P / USGS 7d / USGS 30d earthquake archive modes.',
+      },
+    ],
+  },
   {
     version: 'v3.2.0',
     date: '2026-12-13',

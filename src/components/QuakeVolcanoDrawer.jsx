@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Activity, Flame, Layers, MapPin, Search, ShieldAlert, X } from 'lucide-react';
 import { PREF_BY_ID } from '../data/jpData';
 import { JP_NUCLEAR_PLANTS } from '../data/jpPoisData';
 import { getShindoMeta, getVolcanoLevelStyle } from '../utils/metrics';
 import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 import { formatIsoToJst } from '../utils/jpRailTimetable';
+import { fetchUsgsJapanEarthquakes } from '../services/jpRealtimeApi';
 import {
   formatFaultProb,
   getArvMeta,
@@ -24,10 +25,24 @@ export default function QuakeVolcanoDrawer({
 }) {
   const L = normalizeLang(lang);
   const [tab, setTab] = useState('quakes'); // 'quakes' | 'volcanoes' | 'nuclear' | 'prob_faults'
+  const [quakeRange, setQuakeRange] = useState('live'); // 'live' | 'usgs7' | 'usgs30'
+  const [usgsQuakes, setUsgsQuakes] = useState([]);
+  const [loadingUsgs, setLoadingUsgs] = useState(false);
   const [minShindo, setMinShindo] = useState(0);
   const [volcLevelOnly, setVolcLevelOnly] = useState(false);
   const [faultRankFilter, setFaultRankFilter] = useState('ALL');
   const [faultQuery, setFaultQuery] = useState('');
+
+  useEffect(() => {
+    if (quakeRange === 'live') return;
+    let active = true;
+    setLoadingUsgs(true);
+    fetchUsgsJapanEarthquakes(quakeRange === 'usgs30' ? 30 : 7)
+      .then((list) => { if (active) setUsgsQuakes(list); })
+      .catch(() => { if (active) setUsgsQuakes([]); })
+      .finally(() => { if (active) setLoadingUsgs(false); });
+    return () => { active = false; };
+  }, [quakeRange]);
 
   const quakes = useMemo(
     () => (liveData?.quakes || []).filter((q) => (q.maxScale || 0) >= minShindo),
@@ -73,7 +88,7 @@ export default function QuakeVolcanoDrawer({
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#dc2626', fontWeight: 700 }}>
             <Activity size={13} />
-            {tr(L, 'P2P地震情報 · 氣象廳火山 & 核電監測', 'P2P地震情報・気象庁火山・原発監視', 'P2PQuake · JMA Volcanoes & Nuclear')}
+            {tr(L, 'P2P地震情報 · USGS歷史目錄 · 氣象廳火山', 'P2P地震情報・USGS履歴・気象庁火山', 'P2PQuake · USGS Archive · JMA Volcanoes')}
           </span>
           <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
             <X size={14} />
@@ -126,88 +141,147 @@ export default function QuakeVolcanoDrawer({
 
         {tab === 'quakes' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', gap: 4 }}>
-                {[
-                  { val: 0, zh: '全部', ja: 'すべて', en: 'All' },
-                  { val: 20, zh: '震度 2+', ja: '震度 2+', en: '2+' },
-                  { val: 30, zh: '震度 3+', ja: '震度 3+', en: '3+' },
-                  { val: 40, zh: '震度 4+', ja: '震度 4+', en: '4+' },
-                ].map((f) => (
-                  <button
-                    key={f.val}
-                    type="button"
-                    className={`pill-btn ${minShindo === f.val ? 'active' : ''}`}
-                    onClick={() => setMinShindo(f.val)}
-                    style={{ fontSize: 10.5, padding: '2px 7px' }}
-                  >
-                    {tr(L, f.zh, f.ja, f.en)}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ fontSize: 10.5, padding: '2px 8px' }}
-                onClick={() => onEnableLayer?.('earthquakes')}
-              >
-                {tr(L, '在地圖顯示全部震央', '震源を地図表示', 'Show on Map')}
-              </button>
+            {/* Source / Timeframe Toggle: Live P2P vs USGS 7d / 30d */}
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              {[
+                { id: 'live', zh: '即時 P2P (含震度)', ja: '即時 P2P (震度付)', en: 'Live P2P (Shindo)' },
+                { id: 'usgs7', zh: 'USGS 近 7 日 (M2.5+)', ja: 'USGS 過去7日 (M2.5+)', en: 'USGS 7d (M2.5+)' },
+                { id: 'usgs30', zh: 'USGS 近 30 日 (M2.5+)', ja: 'USGS 過去30日 (M2.5+)', en: 'USGS 30d (M2.5+)' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`pill-btn ${quakeRange === m.id ? 'active' : ''}`}
+                  onClick={() => setQuakeRange(m.id)}
+                  style={{ fontSize: 10.5, padding: '2px 7px' }}
+                >
+                  {tr(L, m.zh, m.ja, m.en)}
+                </button>
+              ))}
             </div>
 
-            {quakes.length === 0 ? (
-              <div className="stat-card" style={{ fontSize: 12, textAlign: 'center', color: 'var(--text-muted)' }}>
-                {tr(L, '無符合此震度門檻的近期地震', '該当する震度の最近の地震はありません', 'No recent earthquakes matching filter')}
-              </div>
-            ) : (
-              quakes.map((q) => {
-                const sm = getShindoMeta(q.maxScale);
-                return (
-                  <div key={q.id} className="stat-card" style={{ padding: '9px 10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                      <span style={{ background: sm.bg, color: sm.color, fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
-                        {tr(L, sm.zh, sm.ja || sm.zh, sm.en)}
-                      </span>
-                      <span className="num" style={{ fontSize: 10.5, color: '#64748b' }}>
-                        {formatIsoToJst(q.time, { withDate: true })}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 5, color: '#0f172a' }}>
-                      {q.hypocenter} <span className="num" style={{ color: '#dc2626' }}>M{q.magnitude?.toFixed(1)}</span>
-                    </div>
-                    <div style={{ fontSize: 11.2, color: '#475569', marginTop: 2 }}>
-                      {tr(
-                        L,
-                        `震源深度 ${q.depthKm} km · 海嘯風險: ${q.tsunami === 'None' ? '無海嘯顧慮' : q.tsunami}`,
-                        `震源の深さ ${q.depthKm} km · 津波の心配: ${q.tsunami === 'None' ? 'なし' : q.tsunami}`,
-                        `Depth ${q.depthKm} km · Tsunami: ${q.tsunami}`
-                      )}
-                    </div>
-                    {q.points?.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
-                        {q.points.slice(0, 4).map((pt, idx) => (
-                          <span key={idx} style={{ fontSize: 10, background: '#f1f5f9', padding: '1px 5px', borderRadius: 4, color: '#334155' }}>
-                            {pt.addr} ({getShindoMeta(pt.scale).label})
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+            {quakeRange === 'live' ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {[
+                      { val: 0, zh: '全部', ja: 'すべて', en: 'All' },
+                      { val: 20, zh: '震度 2+', ja: '震度 2+', en: '2+' },
+                      { val: 30, zh: '震度 3+', ja: '震度 3+', en: '3+' },
+                      { val: 40, zh: '震度 4+', ja: '震度 4+', en: '4+' },
+                    ].map((f) => (
                       <button
+                        key={f.val}
                         type="button"
-                        className="btn btn-sm"
-                        style={{ padding: '2px 8px', fontSize: 10.5 }}
-                        onClick={() => {
-                          onEnableLayer?.('earthquakes');
-                          onFocusPoi({ ...q, category: 'earthquakes', zh: `${q.hypocenter} M${q.magnitude}` }, 'earthquakes');
-                        }}
+                        className={`pill-btn ${minShindo === f.val ? 'active' : ''}`}
+                        onClick={() => setMinShindo(f.val)}
+                        style={{ fontSize: 10.5, padding: '2px 7px' }}
                       >
-                        <MapPin size={10} /> {tr(L, '飛往震央', '震源へ移動', 'Fly to Epicenter')}
+                        {tr(L, f.zh, f.ja, f.en)}
                       </button>
-                    </div>
+                    ))}
                   </div>
-                );
-              })
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ fontSize: 10.5, padding: '2px 8px' }}
+                    onClick={() => onEnableLayer?.('earthquakes')}
+                  >
+                    {tr(L, '在地圖顯示全部震央', '震源を地図表示', 'Show on Map')}
+                  </button>
+                </div>
+
+                {quakes.length === 0 ? (
+                  <div className="stat-card" style={{ fontSize: 12, textAlign: 'center', color: 'var(--text-muted)' }}>
+                    {tr(L, '無符合此震度門檻的近期地震', '該当する震度の最近の地震はありません', 'No recent earthquakes matching filter')}
+                  </div>
+                ) : (
+                  quakes.map((q) => {
+                    const sm = getShindoMeta(q.maxScale);
+                    return (
+                      <div key={q.id} className="stat-card" style={{ padding: '9px 10px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <span style={{ background: sm.bg, color: sm.color, fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999 }}>
+                            {tr(L, sm.zh, sm.ja || sm.zh, sm.en)}
+                          </span>
+                          <span className="num" style={{ fontSize: 10.5, color: '#64748b' }}>
+                            {formatIsoToJst(q.time, { withDate: true })}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 5, color: '#0f172a' }}>
+                          {q.hypocenter} <span className="num" style={{ color: '#dc2626' }}>M{q.magnitude?.toFixed(1)}</span>
+                        </div>
+                        <div style={{ fontSize: 11.2, color: '#475569', marginTop: 2 }}>
+                          {tr(
+                            L,
+                            `震源深度 ${q.depthKm} km · 海嘯風險: ${q.tsunami === 'None' ? '無海嘯顧慮' : q.tsunami}`,
+                            `震源の深さ ${q.depthKm} km · 津波の心配: ${q.tsunami === 'None' ? 'なし' : q.tsunami}`,
+                            `Depth ${q.depthKm} km · Tsunami: ${q.tsunami}`
+                          )}
+                        </div>
+                        {q.points?.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
+                            {q.points.slice(0, 4).map((pt, idx) => (
+                              <span key={idx} style={{ fontSize: 10, background: '#f1f5f9', padding: '1px 5px', borderRadius: 4, color: '#334155' }}>
+                                {pt.addr} ({getShindoMeta(pt.scale).label})
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ padding: '2px 8px', fontSize: 10.5 }}
+                            onClick={() => {
+                              onEnableLayer?.('earthquakes');
+                              onFocusPoi({ ...q, category: 'earthquakes', zh: `${q.hypocenter} M${q.magnitude}` }, 'earthquakes');
+                            }}
+                          >
+                            <MapPin size={10} /> {tr(L, '飛往震央', '震源へ移動', 'Fly to Epicenter')}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </>
+            ) : (
+              <>
+                <div style={{ fontSize: 10.8, color: '#475569', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '6px 9px' }}>
+                  🌐 {tr(L, 'USGS 日本範圍規模 M≥2.5 歷史地震目錄（不代表 JMA 實測震度或海嘯警報）', 'USGS 日本周辺 M2.5以上 履歴カタログ（気象庁実測震度ではありません）', 'USGS Japan M≥2.5 archive (catalog magnitude, not observed JMA Shindo)')}
+                </div>
+                {loadingUsgs ? (
+                  <div className="stat-card" style={{ fontSize: 12, textAlign: 'center', color: '#64748b' }}>
+                    {tr(L, '正在查詢 USGS 地震目錄…', 'USGSカタログを取得中…', 'Fetching USGS catalog…')}
+                  </div>
+                ) : (
+                  usgsQuakes.slice(0, 80).map((uq) => (
+                    <div key={uq.id} className="stat-card" style={{ padding: '8px 10px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span className="num" style={{ background: uq.magnitude >= 5 ? '#fef2f2' : '#f1f5f9', color: uq.magnitude >= 5 ? '#dc2626' : '#0f172a', fontWeight: 800, fontSize: 11, padding: '2px 7px', borderRadius: 999 }}>
+                          M{uq.magnitude.toFixed(1)} · USGS
+                        </span>
+                        <span className="num" style={{ fontSize: 10.5, color: '#64748b' }}>
+                          {uq.time ? formatIsoToJst(uq.time, { withDate: true }) : ''}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12.8, fontWeight: 700, color: '#0f172a', marginTop: 4 }}>{uq.hypocenter}</div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                        <span style={{ fontSize: 11, color: '#64748b' }}>{tr(L, `深度 ${uq.depthKm} km`, `深さ ${uq.depthKm} km`, `Depth ${uq.depthKm} km`)}</span>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '2px 7px', fontSize: 10.5 }}
+                          onClick={() => onFocusPoi({ ...uq, category: 'earthquakes', zh: `${uq.hypocenter} M${uq.magnitude.toFixed(1)}` }, 'earthquakes')}
+                        >
+                          <MapPin size={10} /> {tr(L, '定位', '地図表示', 'Locate')}
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </>
             )}
           </div>
         )}

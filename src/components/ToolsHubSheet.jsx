@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Activity,
   Bike,
@@ -27,6 +28,7 @@ export default function ToolsHubSheet({
   liveData,
   cityLive,
   jpyRates,
+  onOpenCommandPalette,
   onOpenJourneyPlanner,
   onOpenRouteSearch,
   onOpenExpresswaysDrawer,
@@ -42,7 +44,10 @@ export default function ToolsHubSheet({
   onOpenChangelog,
 }) {
   const L = normalizeLang(lang);
+  const [innerTab, setInnerTab] = useState('transit');
   if (!mode) return null;
+
+  const activeSection = mode === 'tools' ? innerTab : mode;
 
   const quakesCount = liveData?.quakes?.length || 0;
   const newsCount = cityLive?.liveNews?.length || 0;
@@ -66,7 +71,7 @@ export default function ToolsHubSheet({
         role="dialog"
         aria-modal="true"
         aria-label={
-          mode === 'transit'
+          activeSection === 'transit'
             ? tr(L, '交通工具中心', '交通ツールハブ', 'Transit Tools Hub')
             : tr(L, '防災・生活資訊中心', '防災・生活ハブ', 'Hazard & Life Hub')
         }
@@ -76,17 +81,17 @@ export default function ToolsHubSheet({
         </div>
         <header className="tools-hub-hdr">
           <div className="tools-hub-title-wrap">
-            {mode === 'transit' ? <TrainFront size={18} color="#1d4ed8" /> : <Sparkles size={18} color="#ea580c" />}
+            {activeSection === 'transit' ? <TrainFront size={18} color="#1d4ed8" /> : <Sparkles size={18} color="#ea580c" />}
             <div>
               <h2 className="tools-hub-title">
-                {mode === 'transit'
+                {activeSection === 'transit'
                   ? tr(L, '交通工具與路線檢索', '交通・乗換ツール', 'Transit & Navigation')
                   : tr(L, '防災速報與生活觀光', '防災・気象・観光ツール', 'Hazards, Weather & Toolkit')}
               </h2>
               <p className="tools-hub-sub">
-                {mode === 'transit'
+                {activeSection === 'transit'
                   ? tr(L, '新幹線・在來線・高速道路・46機場・乘換案內', '新幹線・在来線・高速・46空港・乗換案内', 'Shinkansen, OSM Rail, Expressways, Airports & Routing')
-                  : tr(L, '即時地震警報・一週預報・匯率免稅・四季祭典粉雪', '地震速報・週間予報・為替免税・祭り・積雪波浪', 'Quakes, Warnings, Forecasts, JPY FX, Events & Outdoor')}
+                  : tr(L, '即時地震警報・9日預報・匯率免稅・四季祭典粉雪', '地震速報・9日間予報・為替免税・祭り・積雪波浪', 'Quakes, Warnings, Forecasts, JPY FX, Events & Outdoor')}
               </p>
             </div>
           </div>
@@ -95,8 +100,40 @@ export default function ToolsHubSheet({
           </button>
         </header>
 
+        {mode === 'tools' && (
+          <div style={{ display: 'flex', gap: 6, padding: '0 14px 10px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${activeSection === 'transit' ? 'btn-primary' : ''}`}
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => setInnerTab('transit')}
+            >
+              <TrainFront size={13} /> {tr(L, '交通工具', '交通ツール', 'Transit')}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${activeSection === 'life' ? 'btn-primary' : ''}`}
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => setInnerTab('life')}
+            >
+              <Sparkles size={13} /> {tr(L, '防災・生活', '防災・生活', 'Hazard & Life')}
+              {newsCount > 0 && <span className="tab-badge" style={{ marginLeft: 4 }}>{newsCount}</span>}
+            </button>
+            {onOpenCommandPalette && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => runAction(onOpenCommandPalette)}
+                title={tr(L, '開啟全站模糊搜尋 (⌘K)', 'サイト全体検索 (⌘K)', 'Open Global Fuzzy Search')}
+              >
+                <Search size={13} /> ⌘K
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="tools-hub-body">
-          {mode === 'transit' ? (
+          {activeSection === 'transit' ? (
             <>
               <button
                 type="button"

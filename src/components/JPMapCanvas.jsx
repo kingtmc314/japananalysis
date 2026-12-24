@@ -110,6 +110,8 @@ import {
   computeVehicleTelemetry,
 } from '../utils/jpLiveTransit';
 import { computeParallelLineOffsets, createParallelPolyline } from '../utils/parallelLines';
+import { getAmenityClusterIndex, queryAmenityClusters, formatClusterCount } from '../utils/spatialCluster';
+import { CASTLE_PRESERVATION_TIERS, CHECKIN_MODULE_BY_KEY } from '../utils/jpCheckinStore';
 import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 
 const BASEMAP_QUICK_OPTIONS = [
@@ -210,6 +212,8 @@ export default function JPMapCanvas({
   desktopSidebarCollapsed = false,
   onExpandSidebar,
   onOpenMobileSearch,
+  checkinCatalog = null,
+  checkinVisits = [],
 }) {
   const langCode = normalizeLang(lang);
   const mapElRef = useRef(null);
@@ -469,6 +473,7 @@ export default function JPMapCanvas({
       'public_toilets', 'water_stations', 'shopping_malls', 'hotels_stays', 'convenience_stores', 'restaurants_dining', 'cafes_sweets', 'supermarkets_drugs',
       'live_news', 'live_webcams', 'universities', 'shopping_districts', 'gourmet_markets',
       'attractions', 'onsen_ski', 'mountains', 'events', 'outdoor_trails', 'sakura_koyo',
+      'checkin_castles', 'checkin_visited',
     ];
     keys.forEach((k) => {
       layersRef.current[k] = L.layerGroup().addTo(map);
@@ -2649,7 +2654,7 @@ export default function JPMapCanvas({
     }
   }, [overlays, railGeo, expresswaysGeo, liveData, cityLive, marineLive, skiSnowLive, langCode, onSelectPoi]);
 
-  // 12b. Viewport-Culled Dense OSM POIs (Michi-no-Eki, Fuel Stations, EV Chargers, Public Toilets, Water Stations)
+  // 12b. Supercluster KD-Tree Spatial Indexed Dense OSM POIs (335,000+ POIs at all zoom levels)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return undefined;
@@ -2657,7 +2662,9 @@ export default function JPMapCanvas({
     const DENSE_CFGS = [
       {
         key: 'shopping_malls',
-        minZoom: 8,
+        clusterBg: '#db2777',
+        clusterRadius: 56,
+        clusterMaxZoom: 13,
         caps: [80, 140, 220],
         zMid: 11,
         zHigh: 14,
@@ -2669,7 +2676,9 @@ export default function JPMapCanvas({
       },
       {
         key: 'hotels_stays',
-        minZoom: 11,
+        clusterBg: '#4f46e5',
+        clusterRadius: 56,
+        clusterMaxZoom: 14,
         caps: [70, 120, 200],
         zMid: 13,
         zHigh: 15,
@@ -2681,7 +2690,9 @@ export default function JPMapCanvas({
       },
       {
         key: 'michi_no_eki',
-        minZoom: 4,
+        clusterBg: '#d97706',
+        clusterRadius: 48,
+        clusterMaxZoom: 10,
         caps: [120, 200, 320],
         zMid: 8,
         zHigh: 11,
@@ -2693,7 +2704,9 @@ export default function JPMapCanvas({
       },
       {
         key: 'supermarkets_drugs',
-        minZoom: 12,
+        clusterBg: '#0284c7',
+        clusterRadius: 58,
+        clusterMaxZoom: 14,
         caps: [60, 110, 180],
         zMid: 14,
         zHigh: 16,
@@ -2705,7 +2718,9 @@ export default function JPMapCanvas({
       },
       {
         key: 'convenience_stores',
-        minZoom: 13,
+        clusterBg: '#16a34a',
+        clusterRadius: 58,
+        clusterMaxZoom: 14,
         caps: [60, 110, 180],
         zMid: 15,
         zHigh: 16,
@@ -2717,7 +2732,9 @@ export default function JPMapCanvas({
       },
       {
         key: 'restaurants_dining',
-        minZoom: 14,
+        clusterBg: '#ea580c',
+        clusterRadius: 60,
+        clusterMaxZoom: 15,
         caps: [60, 110, 180],
         zMid: 15,
         zHigh: 17,
@@ -2729,7 +2746,9 @@ export default function JPMapCanvas({
       },
       {
         key: 'cafes_sweets',
-        minZoom: 14,
+        clusterBg: '#b45309',
+        clusterRadius: 58,
+        clusterMaxZoom: 15,
         caps: [60, 110, 180],
         zMid: 15,
         zHigh: 17,
@@ -2741,7 +2760,9 @@ export default function JPMapCanvas({
       },
       {
         key: 'fuel_stations',
-        minZoom: 10,
+        clusterBg: '#ea580c',
+        clusterRadius: 56,
+        clusterMaxZoom: 13,
         caps: [120, 190, 260],
         zMid: 12,
         zHigh: 14,
@@ -2753,7 +2774,9 @@ export default function JPMapCanvas({
       },
       {
         key: 'ev_chargers',
-        minZoom: 7,
+        clusterBg: '#10b981',
+        clusterRadius: 50,
+        clusterMaxZoom: 12,
         caps: [100, 170, 260],
         zMid: 10,
         zHigh: 13,
@@ -2765,7 +2788,9 @@ export default function JPMapCanvas({
       },
       {
         key: 'public_toilets',
-        minZoom: 12,
+        clusterBg: '#0284c7',
+        clusterRadius: 56,
+        clusterMaxZoom: 14,
         caps: [90, 150, 220],
         zMid: 14,
         zHigh: 16,
@@ -2777,7 +2802,9 @@ export default function JPMapCanvas({
       },
       {
         key: 'water_stations',
-        minZoom: 9,
+        clusterBg: '#06b6d4',
+        clusterRadius: 52,
+        clusterMaxZoom: 13,
         caps: [100, 170, 240],
         zMid: 12,
         zHigh: 14,
@@ -2818,40 +2845,60 @@ export default function JPMapCanvas({
       }
       const activeMap = densePoiMapsRef.current[cfg.key];
       const z = map.getZoom();
-      if (z < cfg.minZoom) {
-        clearOne(cfg.key);
-        return;
-      }
+      const sc = getAmenityClusterIndex(ds, cfg.getLatLng, {
+        radius: cfg.clusterRadius,
+        maxZoom: cfg.clusterMaxZoom,
+        minPoints: 3,
+      });
+      if (!sc) return;
 
       const bounds = map.getBounds().pad(0.15);
+      const features = queryAmenityClusters(sc, bounds, z);
       const cap = z < cfg.zMid ? cfg.caps[0] : z < cfg.zHigh ? cfg.caps[1] : cfg.caps[2];
       const rows = ds.s;
-      const cands = [];
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i];
-        const [lat, lng] = cfg.getLatLng(r);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-        if (!bounds.contains([lat, lng])) continue;
-        cands.push([i, r, cfg.score(r), lat, lng]);
+
+      const clusterItems = [];
+      const leafCands = [];
+      for (let i = 0; i < features.length; i++) {
+        const f = features[i];
+        const [lng, lat] = f.geometry.coordinates;
+        if (f.properties?.cluster) {
+          clusterItems.push({
+            key: `c_${f.properties.cluster_id}_${Math.floor(z)}`,
+            clusterId: f.properties.cluster_id,
+            count: f.properties.point_count,
+            lat,
+            lng,
+          });
+        } else {
+          const idx = f.properties.idx;
+          const r = rows[idx];
+          if (!r) continue;
+          leafCands.push([idx, r, cfg.score(r), lat, lng]);
+        }
       }
-      cands.sort((a, b) => b[2] - a[2]);
-      const chosen = [];
-      for (let j = 0; j < cands.length && chosen.length < cap; j++) {
-        const cand = cands[j];
-        const k = String(cand[0]);
+
+      leafCands.sort((a, b) => b[2] - a[2]);
+      const chosenLeaves = [];
+      for (let j = 0; j < leafCands.length && chosenLeaves.length < cap; j++) {
+        const cand = leafCands[j];
+        const k = `p_${cand[0]}`;
         const existing = activeMap.get(k);
         const pt = map.latLngToLayerPoint([cand[3], cand[4]]);
         const cellKey = `${Math.floor(pt.x / cellPx)}_${Math.floor(pt.y / cellPx)}`;
         if (existing?.isPopupOpen?.()) {
           occupiedCells.add(cellKey);
-          chosen.push(cand);
+          chosenLeaves.push(cand);
           continue;
         }
         if (occupiedCells.has(cellKey)) continue;
         occupiedCells.add(cellKey);
-        chosen.push(cand);
+        chosenLeaves.push(cand);
       }
-      const desired = new Set(chosen.map(([idx]) => String(idx)));
+
+      const desired = new Set();
+      clusterItems.forEach((c) => desired.add(c.key));
+      chosenLeaves.forEach(([idx]) => desired.add(`p_${idx}`));
 
       for (const [k, marker] of activeMap.entries()) {
         if (!desired.has(k) && !marker.isPopupOpen()) {
@@ -2860,8 +2907,36 @@ export default function JPMapCanvas({
         }
       }
 
-      chosen.forEach(([idx, r]) => {
-        const k = String(idx);
+      // Render Supercluster badges (click zooms smoothly to expansion level)
+      clusterItems.forEach((c) => {
+        if (activeMap.has(c.key)) return;
+        const label = formatClusterCount(c.count);
+        const sz = c.count >= 1000 ? 38 : c.count >= 100 ? 34 : 30;
+        const m = L.marker([c.lat, c.lng], {
+          pane: 'poiPane',
+          icon: L.divIcon({
+            className: 'jp-cluster-pin-icon',
+            iconSize: [sz, sz],
+            iconAnchor: [sz / 2, sz / 2],
+            html: `<div class="jp-cluster-pin" style="width:${sz}px;height:${sz}px;background:${cfg.clusterBg};">${label}</div>`,
+          }),
+        });
+        m.bindTooltip(
+          `${c.count.toLocaleString()} ${tr(langCode, '處設施（點擊展開放大）', '件の施設（クリックで拡大）', 'places (click to zoom)')}`,
+          { direction: 'top', offset: [0, -Math.round(sz / 2)] }
+        );
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          const nextZ = Math.min(16, Math.max(Math.floor(map.getZoom()) + 2, sc.getClusterExpansionZoom(c.clusterId)));
+          map.flyTo([c.lat, c.lng], nextZ, { duration: 0.45 });
+        });
+        m.addTo(grp);
+        activeMap.set(c.key, m);
+      });
+
+      // Render individual leaf POIs
+      chosenLeaves.forEach(([idx, r]) => {
+        const k = `p_${idx}`;
         if (activeMap.has(k)) return;
         const poi = parseAmenityRow(cfg.key, r, ds, idx);
         if (!poi) return;
@@ -2891,7 +2966,7 @@ export default function JPMapCanvas({
     let timer = null;
     const onViewChange = () => {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(syncAll, 80);
+      timer = setTimeout(syncAll, 70);
     };
     map.on('moveend', onViewChange);
     map.on('zoomend', onViewChange);
@@ -2917,6 +2992,136 @@ export default function JPMapCanvas({
     langCode,
     onSelectPoi,
   ]);
+
+  // 12c. Japan Check-in Map Layers: 100 Famous Castles (5-tier) & Personal Visited Footprint
+  useEffect(() => {
+    const castleGrp = layersRef.current.checkin_castles;
+    if (castleGrp) {
+      castleGrp.clearLayers();
+      const castles = checkinCatalog?.modules?.castles || [];
+      if (overlays.checkin_castles && castles.length > 0) {
+        const visitedSet = new Set(
+          (checkinVisits || []).filter((v) => v.module === 'castles').map((v) => v.spotId)
+        );
+        castles.forEach((c) => {
+          if (!Number.isFinite(c.lat) || !Number.isFinite(c.lng)) return;
+          const isVisited = visitedSet.has(c.id);
+          const tier = CASTLE_PRESERVATION_TIERS[c.preservation_key] || CASTLE_PRESERVATION_TIERS.ruins;
+          const bg = isVisited ? '#059669' : tier.color;
+          const badge = isVisited ? '✓' : '🏯';
+          const numStr = c.castle_no ? `No.${String(c.castle_no).padStart(2, '0')}` : '';
+          const title =
+            langCode === 'en'
+              ? c.name_en || c.name_zh
+              : langCode === 'ja'
+              ? c.name_ja || c.name_zh
+              : c.name_zh || c.name_ja;
+          const statusLabel = tr(langCode, tier.zh, tier.ja, tier.en);
+          const pin = L.marker([c.lat, c.lng], {
+            pane: 'poiPane',
+            icon: L.divIcon({
+              className: 'jp-checkin-pin-icon',
+              iconSize: [26, 26],
+              iconAnchor: [13, 13],
+              popupAnchor: [0, -14],
+              html: `<div class="jp-checkin-pin${isVisited ? ' visited' : ''}" style="background:${bg};">${badge}</div>`,
+            }),
+          });
+          pin.bindPopup(
+            `<div style="min-width:210px;font-family:system-ui,sans-serif">
+              <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+                <span style="background:${bg};color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">${numStr || '100名城'}</span>
+                <span style="font-size:10.5px;font-weight:700;color:${tier.color};">${statusLabel}</span>
+                ${isVisited ? `<span style="background:#d1fae5;color:#047857;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;">✓ ${tr(langCode, '已登城', '登城済', 'Visited')}</span>` : ''}
+              </div>
+              <div style="font-size:13.5px;font-weight:800;color:#0f172a;">🏯 ${title}</div>
+              <div style="font-size:11px;color:#64748b;margin-top:2px;">${c.prefecture || ''} · ${c.name_ja || ''}</div>
+              ${c.description_zh ? `<div style="font-size:11px;color:#334155;margin-top:5px;line-height:1.45;">${String(langCode === 'en' ? c.description_en || c.description_zh : langCode === 'ja' ? c.description_ja || c.description_zh : c.description_zh).slice(0, 90)}…</div>` : ''}
+            </div>`
+          );
+          pin.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            onSelectPoi(
+              {
+                ...c,
+                category: 'checkin_castles',
+                zh: c.name_zh,
+                ja: c.name_ja,
+                en: c.name_en,
+                isVisited,
+              },
+              false
+            );
+          });
+          pin.addTo(castleGrp);
+        });
+      }
+    }
+
+    const visGrp = layersRef.current.checkin_visited;
+    if (visGrp) {
+      visGrp.clearLayers();
+      if (overlays.checkin_visited && Array.isArray(checkinVisits) && checkinVisits.length > 0) {
+        const seen = new Set();
+        checkinVisits.forEach((v) => {
+          const uk = `${v.module}:${v.spotId}`;
+          if (seen.has(uk)) return;
+          seen.add(uk);
+          if (!Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return;
+          const mod = CHECKIN_MODULE_BY_KEY[v.module] || { emoji: '📍', zh: v.module, ja: v.module, en: v.module };
+          const title =
+            langCode === 'en'
+              ? v.spotNameEn || v.spotNameZh
+              : langCode === 'ja'
+              ? v.spotNameJa || v.spotNameZh
+              : v.spotNameZh || v.spotNameJa;
+          const stars = v.rating ? '★'.repeat(v.rating) : '';
+          const pin = L.marker([v.lat, v.lng], {
+            pane: 'poiPane',
+            icon: L.divIcon({
+              className: 'jp-checkin-pin-icon',
+              iconSize: [28, 28],
+              iconAnchor: [14, 14],
+              popupAnchor: [0, -14],
+              html: `<div class="jp-checkin-pin visited" style="background:#059669;">${mod.emoji}</div>`,
+            }),
+          });
+          pin.bindPopup(
+            `<div style="min-width:200px;font-family:system-ui,sans-serif">
+              <div style="font-size:10px;font-weight:800;color:#059669;margin-bottom:2px;">✓ ${tr(langCode, mod.zh, mod.ja, mod.en)}${v.visitedDate ? ` · ${v.visitedDate}` : ''}</div>
+              <div style="font-size:13.5px;font-weight:800;color:#0f172a;">${mod.emoji} ${title}</div>
+              <div style="font-size:11px;color:#64748b;margin-top:2px;">${v.prefecture || ''} ${stars ? `· <span style="color:#f59e0b">${stars}</span>` : ''}</div>
+              ${v.notes ? `<div style="font-size:11px;color:#334155;margin-top:4px;">${String(v.notes).slice(0, 90)}</div>` : ''}
+            </div>`
+          );
+          pin.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            onSelectPoi(
+              {
+                id: v.spotId,
+                module: v.module,
+                category: 'checkin_visited',
+                zh: v.spotNameZh,
+                ja: v.spotNameJa,
+                en: v.spotNameEn,
+                prefecture: v.prefecture,
+                lat: v.lat,
+                lng: v.lng,
+                visitedDate: v.visitedDate,
+                rating: v.rating,
+                notes: v.notes,
+                companions: v.companions,
+                image_url: v.imageUrl,
+                isVisited: true,
+              },
+              false
+            );
+          });
+          pin.addTo(visGrp);
+        });
+      }
+    }
+  }, [overlays.checkin_castles, overlays.checkin_visited, checkinCatalog, checkinVisits, langCode, onSelectPoi]);
 
   // 13. Active Journey Route Overlay & Trail Highlight Overlay
   useEffect(() => {
@@ -3337,7 +3542,9 @@ export default function JPMapCanvas({
     Boolean(overlays.rail_construction) ||
     Boolean(overlays.rail_planned) ||
     Boolean(overlays.road_construction) ||
-    Boolean(overlays.road_planned);
+    Boolean(overlays.road_planned) ||
+    Boolean(overlays.checkin_castles) ||
+    Boolean(overlays.checkin_visited);
 
   return (
     <div className={`map-stage${trackedVehicleId ? ' is-tracking-live' : ''}`} style={{ cursor: measureMode ? 'crosshair' : undefined }}>
@@ -3416,43 +3623,17 @@ export default function JPMapCanvas({
           </div>
         )}
 
-        {((overlays.restaurants_dining && mapZoom < 14) ||
-          (overlays.cafes_sweets && mapZoom < 14) ||
-          (overlays.convenience_stores && mapZoom < 13) ||
-          (overlays.supermarkets_drugs && mapZoom < 12) ||
-          (overlays.public_toilets && mapZoom < 12) ||
-          (overlays.hotels_stays && mapZoom < 11) ||
-          (overlays.fuel_stations && mapZoom < 10) ||
-          (overlays.water_stations && mapZoom < 9) ||
-          (overlays.shopping_malls && mapZoom < 8) ||
-          (overlays.ev_chargers && mapZoom < 7)) && (
-          <button
-            type="button"
-            className="hud-card btn btn-sm"
-            style={{ padding: '4px 10px', fontSize: 11, color: '#1d4ed8', fontWeight: 700, whiteSpace: 'nowrap' }}
-            onClick={() => {
-              const targetZ =
-                (overlays.restaurants_dining || overlays.cafes_sweets) && mapZoom < 14
-                  ? 15
-                  : overlays.convenience_stores && mapZoom < 13
-                  ? 14
-                  : (overlays.supermarkets_drugs || overlays.public_toilets) && mapZoom < 12
-                  ? 13
-                  : overlays.hotels_stays && mapZoom < 11
-                  ? 12
-                  : overlays.fuel_stations && mapZoom < 10
-                  ? 11
-                  : overlays.water_stations && mapZoom < 9
-                  ? 10
-                  : overlays.shopping_malls && mapZoom < 8
-                  ? 9
-                  : 8;
-              const map = mapRef.current;
-              if (map) map.flyTo(map.getCenter(), targetZ, { duration: 0.6 });
-            }}
+        {mapZoom < 12 &&
+          [
+            'restaurants_dining', 'cafes_sweets', 'convenience_stores', 'supermarkets_drugs',
+            'public_toilets', 'hotels_stays', 'fuel_stations', 'water_stations', 'shopping_malls', 'ev_chargers',
+          ].some((k) => overlays[k] && amenityData?.[k]?.s?.length) && (
+          <div
+            className="hud-card"
+            style={{ padding: '4px 10px', fontSize: 10.8, color: '#0369a1', fontWeight: 700, whiteSpace: 'nowrap' }}
           >
-            🔍 {tr(langCode, '請放大檢視密集設施 (點擊放大)', '拡大して周辺施設を表示 (タップ)', 'Zoom in for dense POIs (Click)')}
-          </button>
+            ⚡ {tr(langCode, 'Supercluster 聚合顯示中 · 點擊數字圓球放大展開', 'クラスタ表示中・数値ピンをタップで拡大展開', 'Clustered view · Click any cluster to zoom in')}
+          </div>
         )}
 
         {overlays.live_trains && (
@@ -3995,6 +4176,21 @@ export default function JPMapCanvas({
                   {overlays.hazard_tsunami ? tr(langCode, '海嘯 ', '津波 ', 'Tsunami ') : ''}
                   {overlays.hazard_flood ? tr(langCode, '洪水 ', '洪水 ', 'Flood ') : ''}
                   {overlays.hazard_landslide ? tr(langCode, '土石流', '土砂災害', 'Landslide') : ''}
+                </div>
+              )}
+
+              {(overlays.checkin_castles || overlays.checkin_visited) && (
+                <div style={{ marginTop: 5, paddingTop: 5, borderTop: '1px solid #e2e8f0', fontSize: 9.6, color: '#475569' }}>
+                  <div style={{ fontWeight: 800, color: '#92400e', marginBottom: 3 }}>
+                    🏯 {tr(langCode, '日本100名城與個人打卡足跡', '日本100名城・マイチェックイン', '100 Castles & Check-in Footprint')}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 7px' }}>
+                    <span style={{ color: '#059669', fontWeight: 800 }}>● {tr(langCode, '已打卡', '訪問済', 'Visited')}</span>
+                    <span style={{ color: '#b45309', fontWeight: 700 }}>● {tr(langCode, '現存天守', '現存天守', 'Original')}</span>
+                    <span style={{ color: '#2563eb', fontWeight: 700 }}>● {tr(langCode, '復元', '復元', 'Restored')}</span>
+                    <span style={{ color: '#7c3aed', fontWeight: 700 }}>● {tr(langCode, '復興/模擬', '復興/模擬', 'Rebuilt')}</span>
+                    <span style={{ color: '#475569', fontWeight: 700 }}>● {tr(langCode, '城跡', '城跡', 'Ruins')}</span>
+                  </div>
                 </div>
               )}
             </>

@@ -11,11 +11,13 @@ import {
   Globe,
   History,
   Map as MapIcon,
+  MapPin,
   Menu,
   Newspaper,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
+  Search,
   ShieldAlert,
   Sliders,
   Sparkles,
@@ -38,6 +40,8 @@ export default function TopBar({
   activeView,
   setActiveView,
   compareCount,
+  checkinCount = 0,
+  onOpenCommandPalette,
   activeDrawer,
   sidebarOpen,
   desktopSidebarCollapsed = false,
@@ -229,6 +233,20 @@ export default function TopBar({
             <span>{tr(lang, '互動地圖', '地図', 'Map')}</span>
           </button>
 
+          <button
+            id="tab-checkin"
+            type="button"
+            className={`nav-tab ${activeView === 'checkin' ? 'active' : ''}`}
+            onClick={() => {
+              setOpenMenu(null);
+              setActiveView('checkin');
+            }}
+          >
+            <MapPin size={14} color={activeView === 'checkin' ? '#ffffff' : '#d97706'} />
+            <span>{tr(lang, '日本打卡', '日本チェックイン', 'Check-in')}</span>
+            {checkinCount > 0 && <span className="tab-badge">{checkinCount}</span>}
+          </button>
+
           {/* 2. Transit Tools Dropdown (functional transit drawers only, zero overlay duplicates) */}
           <div className="nav-dropdown-wrap">
             <button
@@ -297,7 +315,7 @@ export default function TopBar({
                   {newsCount > 0 && <span className="nav-dropdown-badge on">{newsCount}</span>}
                 </button>
                 <button type="button" className={`nav-dropdown-item ${activeDrawer === 'weather' ? 'active' : ''}`} onClick={() => runNavAction(onOpenWeatherDrawer)}>
-                  <span>🌦️ {tr(lang, 'JMA 一週預報 · AMeDAS 極值', '気象庁 週間予報・アメダス極値', 'JMA 7-Day & AMeDAS')}</span>
+                  <span>🌦️ {tr(lang, 'JMA 9日預報・過去7日 · AMeDAS', '気象庁 9日間予報・過去7日・アメダス', 'JMA 9-Day & Past 7d / AMeDAS')}</span>
                   {warningPrefCount > 0 && <span className="nav-dropdown-badge alert">{tr(lang, `${warningPrefCount}縣`, `${warningPrefCount}`, `${warningPrefCount}`)}</span>}
                 </button>
 
@@ -399,6 +417,20 @@ export default function TopBar({
         </nav>
 
         <div className="topbar-actions">
+          {onOpenCommandPalette && (
+            <button
+              id="btn-command-palette"
+              type="button"
+              className="btn btn-sm cmdk-trigger-btn"
+              onClick={onOpenCommandPalette}
+              title={tr(lang, '全站即時模糊搜尋 (⌘K / Ctrl+K)', 'クイック検索 (⌘K / Ctrl+K)', 'Quick Search (⌘K / Ctrl+K)')}
+            >
+              <Search size={13} />
+              <span className="cmdk-trigger-label">{tr(lang, '搜尋', '検索', 'Search')}</span>
+              <kbd className="cmdk-kbd">⌘K</kbd>
+            </button>
+          )}
+
           <button
             id="btn-refresh-live"
             type="button"
