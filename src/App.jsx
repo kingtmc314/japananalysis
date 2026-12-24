@@ -1565,7 +1565,9 @@ export default function App() {
       if (!spot) return;
       switchView('map');
       closeAllDrawers();
-      if (spot.module === 'castles') {
+      if (spot.enableLayer) {
+        handleSetOverlays((p) => ({ ...p, [spot.enableLayer]: true }));
+      } else if (spot.module === 'castles') {
         handleSetOverlays((p) => ({ ...p, checkin_castles: true }));
       } else if (spot.module === 'michi_no_eki') {
         ensureAmenityLoaded('michi_no_eki');
@@ -1580,18 +1582,26 @@ export default function App() {
         handleSetOverlays((p) => ({ ...p, volcanoes: true }));
       }
       if (Number.isFinite(spot.lat) && Number.isFinite(spot.lng)) {
-        setFlyTarget({ lat: spot.lat, lng: spot.lng, zoom: 13, forceZoom: true, ts: Date.now() });
+        setFlyTarget({
+          lat: spot.lat,
+          lng: spot.lng,
+          zoom: spot.zoom || (spot.enableLayer ? 6 : 13),
+          forceZoom: true,
+          ts: Date.now(),
+        });
       }
-      handleSelectPoi(
-        {
-          ...spot,
-          category: spot.module === 'castles' ? 'checkin_castles' : 'checkin_visited',
-          zh: spot.name_zh || spot.zh || '',
-          ja: spot.name_ja || spot.ja || '',
-          en: spot.name_en || spot.en || '',
-        },
-        true
-      );
+      if (spot.id || spot.name_zh || spot.zh) {
+        handleSelectPoi(
+          {
+            ...spot,
+            category: spot.module === 'castles' ? 'checkin_castles' : 'checkin_visited',
+            zh: spot.name_zh || spot.zh || '',
+            ja: spot.name_ja || spot.ja || '',
+            en: spot.name_en || spot.en || '',
+          },
+          true
+        );
+      }
     },
     [switchView, closeAllDrawers, handleSetOverlays, ensureAmenityLoaded, handleSelectPoi]
   );

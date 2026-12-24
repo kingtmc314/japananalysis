@@ -474,6 +474,9 @@ export default function PoiDetailDrawer({
                 src={poi.image_url}
                 alt={poiMainTitle}
                 loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
                 style={{ width: '100%', height: 150, objectFit: 'cover', borderRadius: 8, marginBottom: 8 }}
               />
             )}
