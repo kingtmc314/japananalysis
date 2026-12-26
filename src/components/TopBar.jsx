@@ -20,7 +20,6 @@ import {
   Search,
   ShieldAlert,
   Sliders,
-  Sparkles,
   TrainFront,
 } from 'lucide-react';
 import { APP_VERSION } from '../data/changelogData';

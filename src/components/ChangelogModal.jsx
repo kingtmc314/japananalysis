@@ -23,12 +23,10 @@ export default function ChangelogModal({
   liveUpdatedAt,
 }) {
   const L = normalizeLang(lang);
-  const [tab, setTab] = useState(initialTab);
+  const [tabState, setTabState] = useState({ init: initialTab, val: initialTab || 'changelog' });
+  const tab = tabState.init === initialTab ? tabState.val : initialTab || 'changelog';
+  const setTab = (next) => setTabState({ init: initialTab, val: next });
   const [filterType, setFilterType] = useState('all');
-
-  useEffect(() => {
-    if (isOpen) setTab(initialTab || 'changelog');
-  }, [isOpen, initialTab]);
 
   useEffect(() => {
     if (!isOpen) return;

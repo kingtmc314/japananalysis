@@ -21,31 +21,21 @@ export default function RideRecordModal({
 }) {
   const L = normalizeLang(lang);
   const [lineQuery, setLineQuery] = useState('');
-  const [selectedLineKey, setSelectedLineKey] = useState('');
+  const [selectedLineKey, setSelectedLineKey] = useState(() => initialLine?.lineKey || 'SHK:TOKAIDO');
   const [originIdx, setOriginIdx] = useState('');
   const [destIdx, setDestIdx] = useState('');
   const [rodeOn, setRodeOn] = useState(() => getHongKongDateKey());
   const [notes, setNotes] = useState('');
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
     onEnsureAllRailLoaded?.();
-    if (initialLine?.lineKey) {
-      setSelectedLineKey(initialLine.lineKey);
-    } else {
-      setSelectedLineKey('SHK:TOKAIDO');
-    }
-    setLineQuery('');
-    setOriginIdx('');
-    setDestIdx('');
-    setRodeOn(getHongKongDateKey());
-    setNotes('');
     const onKey = (e) => {
       if (e.key === 'Escape') onClose?.();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, initialLine, onEnsureAllRailLoaded, onClose]);
+  }, [open, onEnsureAllRailLoaded, onClose]);
 
   const allLineChoices = useMemo(() => {
     const out = ALL_SHINKANSEN_LINES.map((sh) => ({

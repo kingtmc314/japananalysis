@@ -205,7 +205,7 @@ export function parseAmenityRow(layerKey, row, dataset, idx) {
       lng,
       flags,
       hours,
-      isFree: Boolean(flags & 1) || !Boolean(flags & 2),
+      isFree: Boolean(flags & 1) || !(flags & 2),
       isPaid: Boolean(flags & 2),
       hasWheelchair: Boolean(flags & 4),
       hasDiaper: Boolean(flags & 8),

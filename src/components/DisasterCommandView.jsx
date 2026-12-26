@@ -8,7 +8,6 @@ export default function DisasterCommandView({
   lang,
   prefectures,
   liveData,
-  geoSeismicData,
   cityLive,
   onInspectOnMap,
   onOpenHazardMap,

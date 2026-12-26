@@ -1,9 +1,36 @@
 // 日脈通 JP Pulse Version & Trilingual Manual Data
 
-export const APP_VERSION = 'v4.0.0';
-export const APP_RELEASE_DATE = '2026-12-24';
+export const APP_VERSION = 'v4.1.0';
+export const APP_RELEASE_DATE = '2026-12-26';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v4.1.0',
+    date: '2026-12-26',
+    titleZh: '日脈通 JP Pulse v4.1.0 — 全新 2D / 3D 立體地圖視覺化引擎（MapLibre WebGL 地形 DEM・3D 建築・地球儀・47 縣 3D 柱狀圖）＋ 效能整合優化',
+    titleJa: '日脈通 JP Pulse v4.1.0 — 新規 2D / 3D 立体マップ可視化エンジン（MapLibre WebGL 地形DEM・3D建物・地球儀・47都道府県3D柱状図）＆最適化',
+    titleEn: 'JP Pulse v4.1.0 — User-Selectable 2D / 3D WebGL Map Visualization Engine (MapLibre GL Terrain DEM, 3D Buildings, Globe & 3D Prefecture Prisms) + Codebase Optimizations',
+    items: [
+      {
+        type: 'feat',
+        zh: '【2D / 3D 自由切換立體地圖視覺化引擎（100% 開源免費免金鑰 API）】整合 `maplibre-gl` v6 WebGL2 3D 引擎，並採用 `React.lazy`＋獨立 `vendor-maplibre` 分包載入（2D 初始載入 0 KB 負擔）。用戶可隨時於地圖右上角「2D｜3D」膠囊、左側「地圖」分頁、`⌘K` 指令面板或行動端「工具中心」一鍵切換並無縫同步座標與縮放比例；提供 AWS Mapzen Terrarium 真實 3D 地形 DEM（支援 1.0×／1.6×／2.2× 起伏倍率）、OpenFreeMap 3D 擠出建築群與原生 3D 向量都市底圖、3D 地球儀／平面投影切換、360° 環繞自動旋轉、視角傾角與指北控制，以及 7 大日本 3D 經典實景視角快捷飛躍（富士山・東京 3D 建築・大阪梅田・姫路城・櫻島火山・立山阿爾卑斯・全日本 3D）。',
+        ja: '【2D / 3D 自由切替立体マップ可視化エンジン（完全オープンソース・無料API）】`maplibre-gl` v6 WebGL2 3Dエンジンを統合し、`React.lazy`＋独立 `vendor-maplibre` チャンク分割により2D初期読込への負荷ゼロを実現。地図右上の「2D｜3D」トグル、左パネル「地図」タブ、`⌘K` コマンドパレット、モバイル「ツール」から座標・ズームを維持したままシームレスに切替可能。AWS Mapzen Terrarium 実測3D地形DEM（1.0×/1.6×/2.2×強調）、OpenFreeMap 3D建物群・3Dベクター都市スタイル、3D地球儀/平面投影、360°自動旋回、チルト・方位リセット、さらに7つの日本名所3Dクイック視点（富士山・東京3D建物・大阪梅田・姫路城・桜島火山・立山アルプス・日本全国3D）を搭載しました。',
+        en: 'Added a user-selectable 2D / 3D WebGL Map Engine powered by 100% open-source keyless APIs (MapLibre GL v6 + AWS Mapzen Terrarium 3D Terrain DEM + OpenFreeMap 3D extruded buildings & vector city style), strictly code-split into a lazy vendor-maplibre chunk for zero 2D load overhead. Includes seamless bidirectional camera sync, Terrain exaggeration (1.0x/1.6x/2.2x), 3D Globe vs Mercator projection, auto-orbit, pitch/bearing controls, WebGL fallback, and 7 Japanese 3D landmark camera presets.',
+      },
+      {
+        type: 'feat',
+        zh: '【全 65 圖層與 47 縣 3D 柱狀數據立體整合】在 3D 模式下完整同步 47 都道府縣指標（開啟任何統計指標即自動呈現 3D 立體柱狀圖並支援點擊詳情）、國交省／GSI 洪水・海嘯・土石流警戒、GSJ 日本地質圖 V2、JMA 降水雷達與向日葵 9 號雲圖直接貼覆於 3D 山谷地形、新幹線與全國 997 條鐵路、4 項興建／規劃中淺灰虛線、活斷層、日本 100 名城與個人打卡足跡、即時動態列車飛機，以及 335,000+ 筆 OSM 生活設施原生 WebGL GPU 聚合。',
+        ja: '【全65レイヤー＆47都道府県3D柱状データ立体統合】3Dモードでも47都道府県の全指標（選択時は3D立体柱状図で高さ可視化）、国交省・GSIの洪水・津波・土砂ハザード、GSJ地質図V2、気象庁降水レーダー・ひまわり9号赤外画像を3D地形へ直接投影。新幹線・全国997路線・建設/計画中の薄灰破線4分類・活断層・日本100名城・マイチェックイン足跡・ライブ列車/航空機、さらに335,000件超のOSM生活施設のWebGL GPUクラスタリングまで完全同期します。',
+        en: 'Full 3D integration of JP Pulse data: 47-prefecture 3D extruded metric prisms, draped MLIT/GSI hazards, GSJ Geology V2, JMA Rain Radar & Himawari-9 clouds on 3D mountains, Shinkansen & 997 railways, 4 future dashed corridors, active faults, 100 Castles & personal check-ins, live animated vehicles, and native WebGL GPU clustering for 335k+ OSM amenities.',
+      },
+      {
+        type: 'fix',
+        zh: '【系統整合優化與程式碼健檢清理】新增 PWA Workbox 對 OpenFreeMap 與 AWS Terrarium DEM 圖磚離線快取策略；修復 `⌘K` 指令面板套用場景預設的字串 ID 解析；重構多處 React Modal 與 Drawer 狀態初始化與非同步載入模式，大幅消除靜態檢查警告並確保零重複渲染。',
+        ja: '【システム最適化・コード品質改善】PWA WorkboxにOpenFreeMapおよびAWS Terrarium DEMタイルのキャッシュ戦略を追加。`⌘K` コマンドパレットからのシナリオ適用ID解決を修正し、複数モーダル・ドロワーの状態初期化と非同期読込を整理してLint警告と不要な再描画を大幅に削減しました。',
+        en: 'Added PWA Workbox tile caching for OpenFreeMap & AWS Terrarium DEM, fixed ⌘K Command Palette scenario ID resolution, and refactored modal/drawer state initialization and hooks to eliminate React effect/purity/deps warnings and unnecessary re-renders.',
+      },
+    ],
+  },
   {
     version: 'v4.0.0',
     date: '2026-12-24',

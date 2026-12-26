@@ -47,22 +47,38 @@ export default defineConfig({
               expiration: { maxEntries: 250, maxAgeSeconds: 14 * 24 * 60 * 60 },
             },
           },
+          {
+            urlPattern: /^https:\/\/s3\.amazonaws\.com\/elevation-tiles-prod\/terrarium\//i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'jp-pulse-3d-dem-v4',
+              expiration: { maxEntries: 180, maxAgeSeconds: 14 * 24 * 60 * 60 },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/tiles\.openfreemap\.org\//i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'jp-pulse-openfreemap-v4',
+              expiration: { maxEntries: 200, maxAgeSeconds: 7 * 24 * 60 * 60 },
+            },
+          },
         ],
       },
     }),
   ],
   build: {
+    chunkSizeWarningLimit: 1100,
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (!id.includes('node_modules')) return undefined;
-          if (id.includes('leaflet')) return 'vendor-leaflet';
-          if (id.includes('chart.js') || id.includes('react-chartjs-2')) return 'vendor-charts';
-          if (id.includes('supercluster') || id.includes('kdbush')) return 'vendor-geo';
-          if (id.includes('fuse.js') || id.includes('cmdk')) return 'vendor-search';
-          if (id.includes('jspdf') || id.includes('html2canvas')) return 'vendor-export';
-          if (id.includes('lucide-react') || id.includes('sonner') || id.includes('canvas-confetti')) return 'vendor-ui';
-          if (id.includes('react-dom') || id.includes('/react/') || id.includes('@tanstack/react-virtual')) return 'vendor-react';
+          if (!id.includes('/node_modules/')) return undefined;
+          if (id.includes('/node_modules/maplibre-gl/')) return 'vendor-maplibre';
+          if (id.includes('/node_modules/leaflet/')) return 'vendor-leaflet';
+          if (id.includes('/node_modules/supercluster/') || id.includes('/node_modules/kdbush/')) return 'vendor-geo';
+          if (id.includes('/node_modules/fuse.js/') || id.includes('/node_modules/cmdk/')) return 'vendor-search';
+          if (id.includes('/node_modules/lucide-react/') || id.includes('/node_modules/sonner/') || id.includes('/node_modules/canvas-confetti/')) return 'vendor-ui';
+          if (id.includes('/node_modules/react-dom/') || id.includes('/node_modules/react/') || id.includes('/node_modules/scheduler/')) return 'vendor-react';
           return undefined;
         },
       },

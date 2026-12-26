@@ -6,6 +6,7 @@ import { Command } from 'cmdk';
 import Fuse from 'fuse.js';
 import {
   Award,
+  Box,
   Camera,
   CheckCircle2,
   Compass,
@@ -15,6 +16,7 @@ import {
   LocateFixed,
   Map as MapIcon,
   MapPin,
+  Mountain,
   Search,
   Sparkles,
   TrainFront,
@@ -24,6 +26,7 @@ import { JP_PREFECTURES } from '../data/jpData';
 import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
 import { normalizeLang, pickName, tr } from '../utils/i18n';
 import { ALL_CHECKIN_MODULES } from '../utils/jpCheckinStore';
+import { MAP_3D_PRESETS } from '../utils/map3dPresets';
 import { LAYER_META } from './LeftControlPanel';
 
 export default function CommandPalette({
@@ -45,6 +48,9 @@ export default function CommandPalette({
   onApplyScenario,
   onSwitchView,
   onSetLang,
+  mapMode = '2d',
+  onSetMapMode,
+  onFly3DPreset,
   checkinCatalog,
   allRailwaysData,
   allStationsData,
@@ -56,7 +62,6 @@ export default function CommandPalette({
 
   useEffect(() => {
     if (!open) return undefined;
-    setQuery('');
     onEnsureSearchDataLoaded?.();
     onEnsureCheckinCatalogLoaded?.();
     const onKey = (e) => {
@@ -257,6 +262,43 @@ export default function CommandPalette({
                     <Download size={14} color="#2563eb" />
                     <span>{tr(L, '📤 匯出成就報告（JPG / A4 PDF / IG 分享卡 / JSON 備份）', '📤 達成レポート出力（JPG / PDF / IGカード / JSON）', '📤 Export Report (JPG / PDF / IG Card / JSON Backup)')}</span>
                   </Command.Item>
+                </Command.Group>
+
+                <Command.Group heading={tr(L, '🧊 3D 立體地圖與實景視角 (Open Source WebGL)', '🧊 3D立体マップ・名所ビュー (Open Source WebGL)', '🧊 3D Map Engine & Landmark Views (WebGL)')}>
+                  {onSetMapMode && (
+                    <Command.Item
+                      onSelect={() =>
+                        run(() => {
+                          onSwitchView?.('map');
+                          onSetMapMode(mapMode === '3d' ? '2d' : '3d');
+                        })
+                      }
+                    >
+                      <Box size={14} color="#4f46e5" />
+                      <span>
+                        {mapMode === '3d'
+                          ? tr(L, '切換回 2D 平面高精度地圖 (Leaflet)', '2D平面地図へ切替 (Leaflet)', 'Switch Back to 2D Flat Map (Leaflet)')
+                          : tr(L, '啟用 3D 立體地形與都市建築地圖 (MapLibre WebGL)', '3D立体地形・建物マップを起動 (MapLibre WebGL)', 'Switch to 3D Terrain & Buildings Map (MapLibre WebGL)')}
+                      </span>
+                    </Command.Item>
+                  )}
+                  {onFly3DPreset &&
+                    MAP_3D_PRESETS.slice(0, 5).map((pr) => (
+                      <Command.Item
+                        key={pr.id}
+                        onSelect={() =>
+                          run(() => {
+                            onSwitchView?.('map');
+                            onFly3DPreset(pr);
+                          })
+                        }
+                      >
+                        <Mountain size={14} color="#0284c7" />
+                        <span>
+                          {pr.emoji} {tr(L, `3D 飛往 ${pr.zh}（${pr.descZh}）`, `3D移動：${pr.ja}（${pr.descJa}）`, `3D Fly to ${pr.en} (${pr.descEn})`)}
+                        </span>
+                      </Command.Item>
+                    ))}
                 </Command.Group>
 
                 <Command.Group heading={tr(L, '⚡ 快捷導覽與情境預設', '⚡ クイック操作・プリセット', '⚡ Quick Navigation & Scenarios')}>

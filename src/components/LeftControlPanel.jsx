@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  Box,
   CloudSun,
   Compass,
   Flame,
@@ -49,16 +50,10 @@ import { ALL_SHINKANSEN_LINES, SHINKANSEN_STATION_LIST, URBAN_RAIL_LINES } from 
 import { pickLocaleObj, pickName, tr } from '../utils/i18n';
 import { parseAmenityRow } from '../utils/jpAmenityPopups';
 import { jpSearchIncludes, jpStationMatchRank, normalizeJpSearch } from '../utils/jpSearch';
+import { BASEMAP_OPTIONS_ALL, MAP_3D_PRESETS } from '../utils/map3dPresets';
 import { METRICS, METRIC_BY_KEY } from '../utils/metrics';
 
-const BASEMAP_OPTIONS = [
-  { id: 'gsi_pale', zh: '地理院淡色', ja: '国土地理院 淡色', en: 'GSI Pale' },
-  { id: 'osm', zh: 'OSM 街道', ja: 'OSM 標準地図', en: 'OpenStreetMap' },
-  { id: 'gsi_std', zh: '地理院標準', ja: '国土地理院 標準', en: 'GSI Std' },
-  { id: 'gsi_aerial', zh: '衛星影像', ja: '航空写真', en: 'GSI Aerial' },
-  { id: 'gsi_relief', zh: '陰影地形', ja: '陰影起伏図', en: 'GSI Relief' },
-  { id: 'dark', zh: '暗黑模式', ja: 'ダークモード', en: 'Dark' },
-];
+const BASEMAP_OPTIONS = BASEMAP_OPTIONS_ALL;
 
 export const SCENARIOS = [
   {
@@ -582,6 +577,9 @@ export default function LeftControlPanel({
   setMeasureMode,
   geoSeismicData = null,
   totalLayerCount = 65,
+  mapMode = '2d',
+  setMapMode,
+  onFly3DPreset,
 }) {
   const [query, setQuery] = useState('');
   const [layerFilter, setLayerFilter] = useState('');
@@ -1723,6 +1721,57 @@ export default function LeftControlPanel({
 
         {sidebarTab === 'map_tools' && (
           <>
+            {setMapMode && (
+              <div className="sidebar-section">
+                <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Box size={13} color="#4f46e5" />
+                  <span>{tr(lang, '地圖視覺化引擎 (2D / 3D 自由切換)', '地図エンジン (2D / 3D 自由切替)', 'Map Rendering Engine (2D / 3D)')}</span>
+                </div>
+                <div className="map-engine-grid">
+                  <button
+                    type="button"
+                    className={`map-engine-card ${mapMode === '2d' ? 'active' : ''}`}
+                    onClick={() => {
+                      setMapMode('2d');
+                      onCloseSidebar?.();
+                    }}
+                  >
+                    <strong>🗺️ {tr(lang, '2D 平面地圖', '2D 平面地図', '2D Flat Map')}</strong>
+                    <span>{tr(lang, 'Leaflet 輕量高速・測距與地質探測', 'Leaflet 軽量高速・測距・地質調査', 'Fast Leaflet · Ruler & Geo Probe')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`map-engine-card ${mapMode === '3d' ? 'active' : ''}`}
+                    onClick={() => {
+                      setMapMode('3d');
+                      onCloseSidebar?.();
+                    }}
+                  >
+                    <strong>🧊 {tr(lang, '3D 立體視覺化', '3D 立体マップ', '3D WebGL Map')}</strong>
+                    <span>{tr(lang, 'MapLibre DEM 地形・3D 建築・球體', 'MapLibre 地形DEM・3D建物・地球儀', 'DEM Terrain · 3D Buildings · Globe')}</span>
+                  </button>
+                </div>
+                {onFly3DPreset && (
+                  <div className="map-engine-presets">
+                    {MAP_3D_PRESETS.slice(0, 6).map((pr) => (
+                      <button
+                        key={pr.id}
+                        type="button"
+                        className="pill-btn"
+                        style={{ fontSize: 10.6, padding: '3px 8px' }}
+                        onClick={() => {
+                          onFly3DPreset(pr);
+                          onCloseSidebar?.();
+                        }}
+                      >
+                        {pr.emoji} {tr(lang, pr.zh, pr.ja, pr.en)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="sidebar-section">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <div className="section-title" style={{ margin: 0 }}>
@@ -1780,8 +1829,17 @@ export default function LeftControlPanel({
                     key={b.id}
                     type="button"
                     className={`btn btn-sm ${basemap === b.id ? 'btn-active' : ''}`}
-                    onClick={() => setBasemap(b.id)}
-                    style={{ justifyContent: 'center', fontSize: 11.2 }}
+                    onClick={() => {
+                      setBasemap(b.id);
+                      if (b.is3DPreferred && setMapMode && mapMode !== '3d') {
+                        setMapMode('3d');
+                      }
+                    }}
+                    style={{
+                      justifyContent: 'center',
+                      fontSize: 11.2,
+                      gridColumn: b.is3DPreferred ? '1 / -1' : undefined,
+                    }}
                   >
                     {pickLocaleObj(b, lang)}
                   </button>

@@ -69,6 +69,7 @@ export default function ExportReportModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const [mountDate] = useState(() => new Date());
   if (!open) return null;
 
   const totalUniqueVisited = Object.values(visitCountsByModule).reduce((a, b) => a + b, 0);
@@ -77,7 +78,7 @@ export default function ExportReportModal({
   const visitedPrefs = new Set(visits.map((v) => v.prefecture).filter(Boolean)).size;
   const totalRailKm = (railTravel?.rides || []).reduce((acc, r) => acc + (Number(r.distanceKm) || 0), 0);
 
-  const todayLabel = new Date().toLocaleDateString(
+  const todayLabel = mountDate.toLocaleDateString(
     L === 'ja' ? 'ja-JP' : L === 'en' ? 'en-US' : 'zh-TW',
     { timeZone: 'Asia/Hong_Kong', year: 'numeric', month: 'long', day: 'numeric' }
   );

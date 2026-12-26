@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
+  Box,
   ChevronDown,
   ChevronUp,
   Compass,
@@ -214,6 +215,9 @@ export default function JPMapCanvas({
   onOpenMobileSearch,
   checkinCatalog = null,
   checkinVisits = [],
+  initialView = null,
+  onViewChange,
+  onSetMapMode,
 }) {
   const langCode = normalizeLang(lang);
   const mapElRef = useRef(null);
@@ -242,6 +246,7 @@ export default function JPMapCanvas({
   const userLayerRef = useRef(null);
   const measureLayerRef = useRef(null);
   const basemapRef = useRef(null);
+  const initialViewRef = useRef(initialView);
 
   const langRef = useRef(langCode);
   const onExpandPoiRef = useRef(onExpandPoi);
@@ -251,6 +256,7 @@ export default function JPMapCanvas({
   const followVehicleRef = useRef(followVehicle);
   const onTrackVehicleRef = useRef(onTrackVehicle);
   const onSelectPoiRef = useRef(onSelectPoi);
+  const onViewChangeRef = useRef(onViewChange);
   useEffect(() => {
     langRef.current = langCode;
     onExpandPoiRef.current = onExpandPoi;
@@ -260,7 +266,8 @@ export default function JPMapCanvas({
     followVehicleRef.current = followVehicle;
     onTrackVehicleRef.current = onTrackVehicle;
     onSelectPoiRef.current = onSelectPoi;
-  }, [langCode, onExpandPoi, onSelectPrefecture, measureMode, trackedVehicleId, followVehicle, onTrackVehicle, onSelectPoi]);
+    onViewChangeRef.current = onViewChange;
+  }, [langCode, onExpandPoi, onSelectPrefecture, measureMode, trackedVehicleId, followVehicle, onTrackVehicle, onSelectPoi, onViewChange]);
 
   const [hoveredPref, setHoveredPref] = useState(null);
   const [mapZoom, setMapZoom] = useState(5.5);
@@ -331,9 +338,10 @@ export default function JPMapCanvas({
     if (!mapElRef.current || mapRef.current) return;
 
     const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    const initV = initialViewRef.current;
     const map = L.map(mapElRef.current, {
-      center: [36.4, 137.8],
-      zoom: 5.5,
+      center: initV && Number.isFinite(initV.lat) && Number.isFinite(initV.lng) ? [initV.lat, initV.lng] : [36.4, 137.8],
+      zoom: initV && Number.isFinite(initV.zoom) ? initV.zoom : 5.5,
       minZoom: 4,
       maxZoom: 18,
       zoomControl: false,
@@ -455,6 +463,14 @@ export default function JPMapCanvas({
       }
     };
     const onZoomChange = () => setMapZoom(map.getZoom());
+    const onMoveEndSync = () => {
+      const c = map.getCenter();
+      onViewChangeRef.current?.({
+        lat: Number(c.lat.toFixed(5)),
+        lng: Number(c.lng.toFixed(5)),
+        zoom: Number(map.getZoom().toFixed(2)),
+      });
+    };
 
     const isCompactViewport = typeof window !== 'undefined' && window.innerWidth <= 820;
     L.Popup.prototype.options.autoPanPaddingTopLeft = L.point(12, isCompactViewport ? 104 : 96);
@@ -464,6 +480,7 @@ export default function JPMapCanvas({
     map.on('popupclose', onPopupClose);
     map.on('click', onMapClick);
     map.on('zoomend', onZoomChange);
+    map.on('moveend', onMoveEndSync);
 
     const keys = [
       'earthquakes', 'volcanoes', 'jma_warnings', 'nuclear', 'hospitals', 'evacuation_shelters', 'power_grid', 'active_faults',
@@ -505,6 +522,7 @@ export default function JPMapCanvas({
       map.off('popupclose', onPopupClose);
       map.off('click', onMapClick);
       map.off('zoomend', onZoomChange);
+      map.off('moveend', onMoveEndSync);
       if (popupObs) popupObs.disconnect();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
@@ -2832,11 +2850,25 @@ export default function JPMapCanvas({
       }
     };
 
+    const activeDenseFlags = {
+      michi_no_eki: Boolean(overlays.michi_no_eki),
+      fuel_stations: Boolean(overlays.fuel_stations),
+      ev_chargers: Boolean(overlays.ev_chargers),
+      public_toilets: Boolean(overlays.public_toilets),
+      water_stations: Boolean(overlays.water_stations),
+      shopping_malls: Boolean(overlays.shopping_malls),
+      hotels_stays: Boolean(overlays.hotels_stays),
+      convenience_stores: Boolean(overlays.convenience_stores),
+      restaurants_dining: Boolean(overlays.restaurants_dining),
+      cafes_sweets: Boolean(overlays.cafes_sweets),
+      supermarkets_drugs: Boolean(overlays.supermarkets_drugs),
+    };
+
     const syncDenseLayer = (cfg, occupiedCells, cellPx) => {
       const grp = layersRef.current[cfg.key];
       if (!grp) return;
       const ds = amenityData?.[cfg.key];
-      if (!overlays[cfg.key] || !ds?.s?.length) {
+      if (!activeDenseFlags[cfg.key] || !ds?.s?.length) {
         clearOne(cfg.key);
         return;
       }
@@ -3683,8 +3715,30 @@ export default function JPMapCanvas({
         )}
       </div>
 
-      {/* Top-Right Compact Basemap Switcher + Vertical Map Utility Dock */}
+      {/* Top-Right 2D/3D Engine Switcher + Basemap Switcher + Vertical Map Utility Dock */}
       <div className="map-right-controls">
+        {onSetMapMode && (
+          <div className="hud-card map-mode-switch" role="group" aria-label={tr(langCode, '地圖 2D/3D 模式切換', '2D/3D地図切替', '2D/3D Map Mode')}>
+            <button
+              type="button"
+              id="btn-map-mode-2d"
+              className="map-mode-btn active"
+              onClick={() => onSetMapMode('2d')}
+            >
+              2D
+            </button>
+            <button
+              type="button"
+              id="btn-map-mode-3d"
+              className="map-mode-btn"
+              onClick={() => onSetMapMode('3d')}
+              title={tr(langCode, '切換至 3D 立體地形與建築地圖 (MapLibre WebGL)', '3D立体地形・建物マップへ切替 (MapLibre WebGL)', 'Switch to 3D Terrain & Buildings Map (MapLibre WebGL)')}
+            >
+              <Box size={12} /> 3D
+            </button>
+          </div>
+        )}
+
         {setBasemap && (
           <div className="map-basemap-switcher" ref={basemapRef}>
             <button

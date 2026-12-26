@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -33,12 +33,10 @@ export default function CityAlertsDrawer({
   onClose,
 }) {
   const L = normalizeLang(lang);
-  const [tab, setTab] = useState(initialTab || 'news'); // 'news' | 'quakes' | 'rail' | 'warnings' | 'volcanoes'
+  const [tabState, setTabState] = useState({ init: initialTab, val: initialTab || 'news' });
+  const tab = tabState.init === initialTab ? tabState.val : initialTab || 'news';
+  const setTab = (next) => setTabState({ init: initialTab, val: next });
   const [newsLocOnly, setNewsLocOnly] = useState(false);
-
-  useEffect(() => {
-    if (initialTab) setTab(initialTab);
-  }, [initialTab]);
 
   const liveNews = cityLive?.liveNews || [];
   const geoNewsCount = liveNews.filter((n) => n.hasLocation && Number.isFinite(n.lat)).length;

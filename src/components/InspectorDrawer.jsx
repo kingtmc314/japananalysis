@@ -12,9 +12,7 @@ import { SHINKANSEN_STATION_LIST } from '../data/shinkansenData';
 import { normalizeLang, pickName, tr, zhToJaText } from '../utils/i18n';
 import { formatJpy, getAqiBadgeStyle, getShindoMeta } from '../utils/metrics';
 import {
-  formatFaultProb,
   getArvMeta,
-  getFaultRankMeta,
   getProbColor,
 } from '../services/jpGeoSeismicApi';
 

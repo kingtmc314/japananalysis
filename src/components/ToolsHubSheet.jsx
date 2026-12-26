@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Activity,
   Bike,
+  Box,
   CloudSun,
   Coins,
   Compass,
@@ -28,6 +29,8 @@ export default function ToolsHubSheet({
   liveData,
   cityLive,
   jpyRates,
+  mapMode = '2d',
+  onSetMapMode,
   onOpenCommandPalette,
   onOpenJourneyPlanner,
   onOpenRouteSearch,
@@ -119,6 +122,16 @@ export default function ToolsHubSheet({
               <Sparkles size={13} /> {tr(L, '防災・生活', '防災・生活', 'Hazard & Life')}
               {newsCount > 0 && <span className="tab-badge" style={{ marginLeft: 4 }}>{newsCount}</span>}
             </button>
+            {onSetMapMode && (
+              <button
+                type="button"
+                className={`btn btn-sm ${mapMode === '3d' ? 'btn-active' : ''}`}
+                onClick={() => runAction(() => onSetMapMode(mapMode === '3d' ? '2d' : '3d'))}
+                title={tr(L, '切換 2D / 3D 立體地圖', '2D / 3D地図切替', 'Toggle 2D / 3D Map')}
+              >
+                <Box size={13} /> {mapMode === '3d' ? '2D' : '3D'}
+              </button>
+            )}
             {onOpenCommandPalette && (
               <button
                 type="button"

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Clock, Crosshair, Map as MapIcon, MapPin, TrainFront, X } from 'lucide-react';
+import { ArrowLeft, Clock, Crosshair, Map as MapIcon, TrainFront, X } from 'lucide-react';
 import { normalizeLang, tr } from '../utils/i18n';
 import { getContrastTextColor } from '../utils/jpRailTimetable';
 

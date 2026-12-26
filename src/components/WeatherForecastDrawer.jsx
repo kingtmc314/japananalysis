@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CloudRain, CloudSun, Flame, MapPin, RefreshCw, Snowflake, Wind, X } from 'lucide-react';
+import { CloudRain, CloudSun, MapPin, RefreshCw, X } from 'lucide-react';
 import { JP_PREFECTURES, PREF_BY_ID } from '../data/jpData';
 import { fetchPrefectureForecast, wmoCodeLabel } from '../services/jpRealtimeApi';
 import { getAqiBadgeStyle } from '../utils/metrics';
@@ -18,23 +18,24 @@ export default function WeatherForecastDrawer({
   const L = normalizeLang(lang);
   const [tab, setTab] = useState('forecast'); // 'forecast' | 'extremes' | 'warnings'
   const [selectedPrefId, setSelectedPrefId] = useState(13);
-  const [forecast, setForecast] = useState(null);
-  const [loadingFc, setLoadingFc] = useState(false);
+  const [forecastState, setForecastState] = useState({ prefId: null, data: null });
 
   useEffect(() => {
     let active = true;
-    setLoadingFc(true);
     fetchPrefectureForecast(selectedPrefId)
       .then((d) => {
-        if (active) setForecast(d);
+        if (active) setForecastState({ prefId: selectedPrefId, data: d });
       })
-      .finally(() => {
-        if (active) setLoadingFc(false);
+      .catch(() => {
+        if (active) setForecastState({ prefId: selectedPrefId, data: null });
       });
     return () => {
       active = false;
     };
   }, [selectedPrefId]);
+
+  const forecast = forecastState.prefId === selectedPrefId ? forecastState.data : null;
+  const loadingFc = forecastState.prefId !== selectedPrefId;
 
   const pref = PREF_BY_ID[selectedPrefId] || PREF_BY_ID[13];
   const amedasPref = liveData?.amedas?.byPref?.[selectedPrefId];

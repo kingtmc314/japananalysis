@@ -19,39 +19,36 @@ export default function CheckinModal({
   const L = normalizeLang(lang);
   const isEdit = Boolean(existingVisit);
 
-  const [hasDate, setHasDate] = useState(true);
-  const [visitedDate, setVisitedDate] = useState(() => getHongKongDateKey());
-  const [rating, setRating] = useState(null);
-  const [companions, setCompanions] = useState([]);
+  const [hasDate, setHasDate] = useState(() => (existingVisit ? Boolean(existingVisit.visitedDate) : true));
+  const [visitedDate, setVisitedDate] = useState(() => existingVisit?.visitedDate || getHongKongDateKey());
+  const [rating, setRating] = useState(() => existingVisit?.rating ?? null);
+  const [companions, setCompanions] = useState(() =>
+    Array.isArray(existingVisit?.companions) ? [...existingVisit.companions] : []
+  );
   const [compInput, setCompInput] = useState('');
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(() => existingVisit?.notes || '');
   const [photoPreview, setPhotoPreview] = useState(null);
   const [photoFile, setPhotoFile] = useState(null);
   const [removedPhoto, setRemovedPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    setHasDate(existingVisit ? Boolean(existingVisit.visitedDate) : true);
-    setVisitedDate(existingVisit?.visitedDate || getHongKongDateKey());
-    setRating(existingVisit?.rating ?? null);
-    setCompanions(Array.isArray(existingVisit?.companions) ? [...existingVisit.companions] : []);
-    setCompInput('');
-    setNotes(existingVisit?.notes || '');
-    setPhotoFile(null);
-    setRemovedPhoto(false);
-    setPhotoPreview(null);
+    if (!open) return undefined;
+    let active = true;
     if (existingVisit?.photoId) {
       getCheckinPhoto(existingVisit.photoId).then((url) => {
-        if (url) setPhotoPreview(url);
+        if (active && url) setPhotoPreview(url);
       });
     }
     const onKey = (e) => {
       if (e.key === 'Escape') onClose?.();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, existingVisit, spot, onClose]);
+    return () => {
+      active = false;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, existingVisit?.photoId, onClose]);
 
   if (!open || !spot) return null;
 

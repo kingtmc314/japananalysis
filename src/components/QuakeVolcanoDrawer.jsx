@@ -26,23 +26,29 @@ export default function QuakeVolcanoDrawer({
   const L = normalizeLang(lang);
   const [tab, setTab] = useState('quakes'); // 'quakes' | 'volcanoes' | 'nuclear' | 'prob_faults'
   const [quakeRange, setQuakeRange] = useState('live'); // 'live' | 'usgs7' | 'usgs30'
-  const [usgsQuakes, setUsgsQuakes] = useState([]);
-  const [loadingUsgs, setLoadingUsgs] = useState(false);
+  const [usgsState, setUsgsState] = useState({ range: 'live', list: [] });
   const [minShindo, setMinShindo] = useState(0);
   const [volcLevelOnly, setVolcLevelOnly] = useState(false);
   const [faultRankFilter, setFaultRankFilter] = useState('ALL');
   const [faultQuery, setFaultQuery] = useState('');
 
   useEffect(() => {
-    if (quakeRange === 'live') return;
+    if (quakeRange === 'live') return undefined;
     let active = true;
-    setLoadingUsgs(true);
     fetchUsgsJapanEarthquakes(quakeRange === 'usgs30' ? 30 : 7)
-      .then((list) => { if (active) setUsgsQuakes(list); })
-      .catch(() => { if (active) setUsgsQuakes([]); })
-      .finally(() => { if (active) setLoadingUsgs(false); });
-    return () => { active = false; };
+      .then((list) => {
+        if (active) setUsgsState({ range: quakeRange, list });
+      })
+      .catch(() => {
+        if (active) setUsgsState({ range: quakeRange, list: [] });
+      });
+    return () => {
+      active = false;
+    };
   }, [quakeRange]);
+
+  const usgsQuakes = usgsState.range === quakeRange ? usgsState.list : [];
+  const loadingUsgs = quakeRange !== 'live' && usgsState.range !== quakeRange;
 
   const quakes = useMemo(
     () => (liveData?.quakes || []).filter((q) => (q.maxScale || 0) >= minShindo),

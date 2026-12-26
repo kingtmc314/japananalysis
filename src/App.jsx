@@ -4,7 +4,7 @@ import { Toaster, toast } from 'sonner';
 import AnalyticsNavBar from './components/AnalyticsNavBar';
 import DrawerStage from './components/DrawerStage';
 import JPMapCanvas from './components/JPMapCanvas';
-import LeftControlPanel from './components/LeftControlPanel';
+import LeftControlPanel, { SCENARIOS } from './components/LeftControlPanel';
 import ToolsHubSheet from './components/ToolsHubSheet';
 import TopBar from './components/TopBar';
 import { APP_VERSION } from './data/changelogData';
@@ -39,7 +39,8 @@ import {
   sliceTrackBetween,
 } from './utils/polylineCodec';
 
-// Lazy-loaded full-page views, secondary drawers & modals (code-split via Vite manualChunks)
+// Lazy-loaded full-page views, 3D WebGL engine, secondary drawers & modals (code-split via Vite manualChunks)
+const JPMap3DCanvas = lazy(() => import('./components/JPMap3DCanvas'));
 const CheckinHubView = lazy(() => import('./components/CheckinHubView'));
 const DisasterCommandView = lazy(() => import('./components/DisasterCommandView'));
 const ComparisonView = lazy(() => import('./components/ComparisonView'));
@@ -188,6 +189,52 @@ export default function App() {
 
   const [activeMetric, setActiveMetric] = useState('none');
   const [basemap, setBasemap] = useState('gsi_pale');
+  const [mapMode, setMapMode] = useState(() => {
+    try {
+      return localStorage.getItem('jp_pulse_map_mode') === '3d' ? '3d' : '2d';
+    } catch {
+      return '2d';
+    }
+  });
+  const mapViewRef = useRef({ lat: 36.4, lng: 137.8, zoom: 5.5 });
+  const [syncedMapView, setSyncedMapView] = useState({ lat: 36.4, lng: 137.8, zoom: 5.5 });
+  const [camera3DPreset, setCamera3DPreset] = useState(null);
+
+  const handleMapViewChange = useCallback((view) => {
+    if (view && Number.isFinite(view.lat) && Number.isFinite(view.lng)) {
+      mapViewRef.current = view;
+    }
+  }, []);
+
+  const handleSetMapMode = useCallback(
+    (nextMode) => {
+      const mode = nextMode === '3d' ? '3d' : '2d';
+      setSyncedMapView(mapViewRef.current);
+      setMapMode(mode);
+      if (mode === '2d' && basemap === 'vector_3d') {
+        setBasemap('gsi_pale');
+      }
+      try {
+        localStorage.setItem('jp_pulse_map_mode', mode);
+      } catch {
+        // ignore storage errors
+      }
+    },
+    [basemap]
+  );
+
+  const handleFly3DPreset = useCallback((preset) => {
+    if (!preset) return;
+    setSyncedMapView({ lat: preset.lat, lng: preset.lng, zoom: (preset.zoom || 12) + 0.7 });
+    setMapMode('3d');
+    setCamera3DPreset({ ...preset, ts: Date.now() });
+    try {
+      localStorage.setItem('jp_pulse_map_mode', '3d');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   const [overlays, setOverlays] = useState(() => ({ ...DEFAULT_OVERLAYS }));
   const [activeScenario, setActiveScenario] = useState('clean');
   const [selectedShinkansen, setSelectedShinkansen] = useState(() => ALL_SHINKANSEN_LINES.map((l) => l.code));
@@ -663,20 +710,21 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    [
-      'michi_no_eki',
-      'fuel_stations',
-      'ev_chargers',
-      'public_toilets',
-      'water_stations',
-      'shopping_malls',
-      'hotels_stays',
-      'convenience_stores',
-      'restaurants_dining',
-      'cafes_sweets',
-      'supermarkets_drugs',
-    ].forEach((k) => {
-      if (overlays[k]) ensureAmenityLoaded(k);
+    const flags = [
+      ['michi_no_eki', overlays.michi_no_eki],
+      ['fuel_stations', overlays.fuel_stations],
+      ['ev_chargers', overlays.ev_chargers],
+      ['public_toilets', overlays.public_toilets],
+      ['water_stations', overlays.water_stations],
+      ['shopping_malls', overlays.shopping_malls],
+      ['hotels_stays', overlays.hotels_stays],
+      ['convenience_stores', overlays.convenience_stores],
+      ['restaurants_dining', overlays.restaurants_dining],
+      ['cafes_sweets', overlays.cafes_sweets],
+      ['supermarkets_drugs', overlays.supermarkets_drugs],
+    ];
+    flags.forEach(([k, on]) => {
+      if (on) ensureAmenityLoaded(k);
     });
   }, [
     overlays.michi_no_eki,
@@ -737,7 +785,9 @@ export default function App() {
     [enrichedPrefectures, selectedPrefId]
   );
 
-  const handleApplyScenario = useCallback((sc) => {
+  const handleApplyScenario = useCallback((scOrId) => {
+    const sc = typeof scOrId === 'string' ? SCENARIOS.find((item) => item.id === scOrId) : scOrId;
+    if (!sc) return;
     setActiveScenario(sc.id);
     setActiveMetric(sc.metric || 'none');
     setOverlays({ ...DEFAULT_OVERLAYS, ...(sc.overlays || {}) });
@@ -1739,78 +1789,145 @@ export default function App() {
             measureMode={measureMode}
             setMeasureMode={setMeasureMode}
             totalLayerCount={Object.keys(DEFAULT_OVERLAYS).length}
+            mapMode={mapMode}
+            setMapMode={handleSetMapMode}
+            onFly3DPreset={handleFly3DPreset}
           />
 
-          <JPMapCanvas
-            lang={lang}
-            basemap={basemap}
-            setBasemap={setBasemap}
-            activeMetric={activeMetric}
-            setActiveMetric={setActiveMetric}
-            prefectures={enrichedPrefectures}
-            prefGeoJson={prefGeoJson}
-            railGeo={railGeo}
-            expresswaysGeo={expresswaysGeo}
-            allRailwaysData={allRailwaysData}
-            allStationsData={allStationsData}
-            futureInfraData={futureInfraData}
-            loadingFutureInfra={loadingFutureInfra}
-            loadingAllRail={loadingAllRail}
-            amenityData={amenityData}
-            loadingAmenities={loadingAmenities}
-            selectedRailCats={selectedRailCats}
-            selectedPrefId={selectedPrefId}
-            onSelectPrefecture={handleSelectPrefecture}
-            overlays={overlays}
-            setOverlays={handleSetOverlays}
-            selectedShinkansen={selectedShinkansen}
-            geoSeismicData={geoSeismicData}
-            liveData={liveData}
-            cityLive={cityLive}
-            transitLive={transitLive}
-            marineLive={marineLive}
-            skiSnowLive={skiSnowLive}
-            flyTarget={flyTarget}
-            activeRouteOverlay={activeRouteOverlay}
-            activeTrailOverlay={activeTrailOverlay}
-            onClearRouteOverlay={() => setActiveRouteOverlay(null)}
-            onClearTrailOverlay={() => setActiveTrailOverlay(null)}
-            onSelectPoi={handleSelectPoi}
-            onSelectShinkansenStation={handleSelectShinkansenStation}
-            onExpandPoi={handleExpandPoi}
-            userLocation={userLocation}
-            onLocateMe={handleLocateMe}
-            onOpenJourneyPlanner={() => {
-              closeAllDrawers();
-              setShowJourneyDrawer(true);
-            }}
-            onResetMetric={() => setActiveMetric('none')}
-            measureMode={measureMode}
-            setMeasureMode={setMeasureMode}
-            trackedVehicleId={effTrackedVehicleId}
-            followVehicle={followVehicle}
-            onTrackVehicle={(id, follow = true) => {
-              setTrackedVehicleId(id);
-              setFollowVehicle(Boolean(follow));
-            }}
-            onToggleFollowVehicle={() => setFollowVehicle((p) => !p)}
-            onStopTrackingVehicle={() => {
-              setTrackedVehicleId(null);
-              setFollowVehicle(false);
-            }}
-            desktopSidebarCollapsed={desktopSidebarCollapsed}
-            onExpandSidebar={() => {
-              setDesktopSidebarCollapsed(false);
-              setSidebarOpen(true);
-            }}
-            onOpenMobileSearch={() => {
-              setToolsHubMode(null);
-              setSidebarOpen(true);
-              setSidebarSearchSignal((n) => n + 1);
-            }}
-            checkinCatalog={checkinCatalog}
-            checkinVisits={checkinVisits}
-          />
+          {mapMode === '3d' ? (
+            <Suspense fallback={lazyFallback}>
+              <JPMap3DCanvas
+                lang={lang}
+                basemap={basemap}
+                setBasemap={setBasemap}
+                activeMetric={activeMetric}
+                prefectures={enrichedPrefectures}
+                prefGeoJson={prefGeoJson}
+                railGeo={railGeo}
+                expresswaysGeo={expresswaysGeo}
+                allRailwaysData={allRailwaysData}
+                allStationsData={allStationsData}
+                futureInfraData={futureInfraData}
+                loadingFutureInfra={loadingFutureInfra}
+                loadingAllRail={loadingAllRail}
+                amenityData={amenityData}
+                loadingAmenities={loadingAmenities}
+                selectedRailCats={selectedRailCats}
+                selectedPrefId={selectedPrefId}
+                onSelectPrefecture={handleSelectPrefecture}
+                overlays={overlays}
+                selectedShinkansen={selectedShinkansen}
+                geoSeismicData={geoSeismicData}
+                liveData={liveData}
+                cityLive={cityLive}
+                transitLive={transitLive}
+                flyTarget={flyTarget}
+                camera3DPreset={camera3DPreset}
+                activeRouteOverlay={activeRouteOverlay}
+                activeTrailOverlay={activeTrailOverlay}
+                onClearRouteOverlay={() => setActiveRouteOverlay(null)}
+                onClearTrailOverlay={() => setActiveTrailOverlay(null)}
+                onSelectPoi={handleSelectPoi}
+                onSelectShinkansenStation={handleSelectShinkansenStation}
+                userLocation={userLocation}
+                onLocateMe={handleLocateMe}
+                onOpenJourneyPlanner={() => {
+                  closeAllDrawers();
+                  setShowJourneyDrawer(true);
+                }}
+                onResetMetric={() => setActiveMetric('none')}
+                desktopSidebarCollapsed={desktopSidebarCollapsed}
+                onExpandSidebar={() => {
+                  setDesktopSidebarCollapsed(false);
+                  setSidebarOpen(true);
+                }}
+                onOpenMobileSearch={() => {
+                  setToolsHubMode(null);
+                  setSidebarOpen(true);
+                  setSidebarSearchSignal((n) => n + 1);
+                }}
+                checkinCatalog={checkinCatalog}
+                checkinVisits={checkinVisits}
+                initialView={syncedMapView}
+                onViewChange={handleMapViewChange}
+                onSetMapMode={handleSetMapMode}
+              />
+            </Suspense>
+          ) : (
+            <JPMapCanvas
+              lang={lang}
+              basemap={basemap}
+              setBasemap={setBasemap}
+              activeMetric={activeMetric}
+              setActiveMetric={setActiveMetric}
+              prefectures={enrichedPrefectures}
+              prefGeoJson={prefGeoJson}
+              railGeo={railGeo}
+              expresswaysGeo={expresswaysGeo}
+              allRailwaysData={allRailwaysData}
+              allStationsData={allStationsData}
+              futureInfraData={futureInfraData}
+              loadingFutureInfra={loadingFutureInfra}
+              loadingAllRail={loadingAllRail}
+              amenityData={amenityData}
+              loadingAmenities={loadingAmenities}
+              selectedRailCats={selectedRailCats}
+              selectedPrefId={selectedPrefId}
+              onSelectPrefecture={handleSelectPrefecture}
+              overlays={overlays}
+              setOverlays={handleSetOverlays}
+              selectedShinkansen={selectedShinkansen}
+              geoSeismicData={geoSeismicData}
+              liveData={liveData}
+              cityLive={cityLive}
+              transitLive={transitLive}
+              marineLive={marineLive}
+              skiSnowLive={skiSnowLive}
+              flyTarget={flyTarget}
+              activeRouteOverlay={activeRouteOverlay}
+              activeTrailOverlay={activeTrailOverlay}
+              onClearRouteOverlay={() => setActiveRouteOverlay(null)}
+              onClearTrailOverlay={() => setActiveTrailOverlay(null)}
+              onSelectPoi={handleSelectPoi}
+              onSelectShinkansenStation={handleSelectShinkansenStation}
+              onExpandPoi={handleExpandPoi}
+              userLocation={userLocation}
+              onLocateMe={handleLocateMe}
+              onOpenJourneyPlanner={() => {
+                closeAllDrawers();
+                setShowJourneyDrawer(true);
+              }}
+              onResetMetric={() => setActiveMetric('none')}
+              measureMode={measureMode}
+              setMeasureMode={setMeasureMode}
+              trackedVehicleId={effTrackedVehicleId}
+              followVehicle={followVehicle}
+              onTrackVehicle={(id, follow = true) => {
+                setTrackedVehicleId(id);
+                setFollowVehicle(Boolean(follow));
+              }}
+              onToggleFollowVehicle={() => setFollowVehicle((p) => !p)}
+              onStopTrackingVehicle={() => {
+                setTrackedVehicleId(null);
+                setFollowVehicle(false);
+              }}
+              desktopSidebarCollapsed={desktopSidebarCollapsed}
+              onExpandSidebar={() => {
+                setDesktopSidebarCollapsed(false);
+                setSidebarOpen(true);
+              }}
+              onOpenMobileSearch={() => {
+                setToolsHubMode(null);
+                setSidebarOpen(true);
+                setSidebarSearchSignal((n) => n + 1);
+              }}
+              checkinCatalog={checkinCatalog}
+              checkinVisits={checkinVisits}
+              initialView={syncedMapView}
+              onViewChange={handleMapViewChange}
+              onSetMapMode={handleSetMapMode}
+            />
+          )}
 
           {rightDrawerNode && (
             <DrawerStage
@@ -1968,6 +2085,8 @@ export default function App() {
         liveData={liveData}
         cityLive={cityLive}
         jpyRates={jpyRates}
+        mapMode={mapMode}
+        onSetMapMode={handleSetMapMode}
         onOpenCommandPalette={() => setCmdkOpen(true)}
         onOpenJourneyPlanner={() => {
           closeAllDrawers();
@@ -2169,6 +2288,9 @@ export default function App() {
             }}
             onSwitchView={switchView}
             onSetLang={setLang}
+            mapMode={mapMode}
+            onSetMapMode={handleSetMapMode}
+            onFly3DPreset={handleFly3DPreset}
             checkinCatalog={checkinCatalog}
             allRailwaysData={allRailwaysData}
             allStationsData={allStationsData}
@@ -2179,6 +2301,7 @@ export default function App() {
 
         {checkinModal.open && (
           <CheckinModal
+            key={`${checkinModal.spot?.id || ''}_${checkinModal.existingVisit?.id || 'new'}`}
             lang={lang}
             open={checkinModal.open}
             spot={checkinModal.spot}
@@ -2190,6 +2313,7 @@ export default function App() {
 
         {rideModal.open && (
           <RideRecordModal
+            key={rideModal.initialLine?.lineKey || 'ride_new'}
             lang={lang}
             open={rideModal.open}
             initialLine={rideModal.initialLine}
