@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AttributionControl, Map as MapLibreMap, Popup } from 'maplibre-gl';
+import { AttributionControl, Map as MapLibreMap, Popup, setWorkerUrl } from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
+
+if (typeof window !== 'undefined' && maplibreWorkerUrl) {
+  try {
+    setWorkerUrl(new URL(maplibreWorkerUrl, window.location.href).href);
+  } catch {
+    setWorkerUrl(maplibreWorkerUrl);
+  }
+}
 import {
   Box,
   Building2,
@@ -329,6 +338,7 @@ export default function JPMap3DCanvas({
   const langCode = normalizeLang(lang);
   const mapElRef = useRef(null);
   const mapRef = useRef(null);
+  const styleReadyRef = useRef(false);
   const basemapMenuRef = useRef(null);
   const popupRef = useRef(null);
   const poiRegistryRef = useRef(new Map());
@@ -424,6 +434,7 @@ export default function JPMap3DCanvas({
     mapRef.current = map;
 
     const onStyleLoad = () => {
+      styleReadyRef.current = true;
       // Ensure DEM terrain source is always available (including on OpenFreeMap vector style)
       if (!map.getSource('terrain-dem')) {
         map.addSource('terrain-dem', {
@@ -601,6 +612,7 @@ export default function JPMap3DCanvas({
     });
 
     return () => {
+      styleReadyRef.current = false;
       if (orbitRafRef.current) cancelAnimationFrame(orbitRafRef.current);
       if (popupRef.current) {
         popupRef.current.remove();
@@ -616,13 +628,14 @@ export default function JPMap3DCanvas({
     const map = mapRef.current;
     if (!map || basemap === initialBasemapRef.current) return;
     initialBasemapRef.current = basemap;
+    styleReadyRef.current = false;
     map.setStyle(buildMap3DStyle(basemap));
   }, [basemap]);
 
   // 3. Apply 3D Terrain DEM, Exaggeration, Sky Atmosphere, Projection & 3D Buildings visibility
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || styleTick === 0 || !map.isStyleLoaded()) return;
+    if (!map || styleTick === 0 || !styleReadyRef.current) return;
 
     // Terrain
     try {
@@ -700,7 +713,7 @@ export default function JPMap3DCanvas({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || styleTick === 0 || !map.isStyleLoaded()) return;
+    if (!map || styleTick === 0 || !styleReadyRef.current) return;
 
     const beforeLayer = map.getLayer('jp3d-buildings')
       ? 'jp3d-buildings'
@@ -793,7 +806,7 @@ export default function JPMap3DCanvas({
   // 6. 47 Prefectures Choropleth (3D Extruded Statistical Prisms when activeMetric !== 'none', clean outline otherwise)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || styleTick === 0 || !map.isStyleLoaded() || !prefGeoJson) return;
+    if (!map || styleTick === 0 || !styleReadyRef.current || !prefGeoJson) return;
 
     const isClean = activeMetric === 'none' || !metricDef;
     const span = Math.max(1e-6, maxVal - minVal);
@@ -864,7 +877,7 @@ export default function JPMap3DCanvas({
   // 7. Vector Line Layers (Railways, Expressways, Future Infra Dashed, Active Faults, Transit Corridors, Route/Trail)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || styleTick === 0 || !map.isStyleLoaded()) return;
+    if (!map || styleTick === 0 || !styleReadyRef.current) return;
 
     const solidFeatures = [];
     const dashedFeatures = [];
@@ -1131,7 +1144,7 @@ export default function JPMap3DCanvas({
   // 8. Interactive Point Overlays (Shinkansen Stations, 100 Castles, Visited Footprint, Quakes, Volcanoes, Airports, POIs, User Location)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || styleTick === 0 || !map.isStyleLoaded()) return;
+    if (!map || styleTick === 0 || !styleReadyRef.current) return;
 
     const shkFeatures = [];
     if (overlays.shinkansen) {
@@ -1469,7 +1482,7 @@ export default function JPMap3DCanvas({
   // 9. Dense OSM Amenities with Native WebGL GPU Clustering (335,000+ POIs)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || styleTick === 0 || !map.isStyleLoaded()) return;
+    if (!map || styleTick === 0 || !styleReadyRef.current) return;
 
     AMENITY_3D_CONFIG.forEach((cfg) => {
       const srcId = `jp3d-am-${cfg.key}`;
@@ -1562,7 +1575,7 @@ export default function JPMap3DCanvas({
   // 10. Live Animated Multi-Modal Vehicles in 3D (refreshes every 2.5s when overlays.live_trains is ON)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || styleTick === 0 || !map.isStyleLoaded()) return undefined;
+    if (!map || styleTick === 0 || !styleReadyRef.current) return undefined;
 
     const clearLive = () => {
       safeRemoveLayer(map, 'jp3d-live-vehicles-label');
@@ -1577,7 +1590,7 @@ export default function JPMap3DCanvas({
 
     const updateVehicles = () => {
       const m = mapRef.current;
-      if (!m || !m.isStyleLoaded()) return;
+      if (!m || !styleReadyRef.current) return;
       const b = m.getBounds();
       const specs = buildLiveTransitSpecs({
         overlays,

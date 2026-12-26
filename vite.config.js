@@ -28,8 +28,11 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,svg}'],
+        globPatterns: ['**/*.{js,css,html,svg,mjs}'],
         runtimeCaching: [
           {
             urlPattern: /\/data\/jp-(47-prefectures|volcanoes-base|geo-seismic|rail-geo|expressways-geo|future-infra|checkin-catalog)\./i,
