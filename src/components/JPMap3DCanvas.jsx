@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AttributionControl, Map as MapLibreMap, Popup, setWorkerUrl } from 'maplibre-gl';
-import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 if (typeof window !== 'undefined' && maplibreWorkerUrl) {
@@ -477,6 +477,8 @@ export default function JPMap3DCanvas({
       const msg = String(e?.error?.message || '');
       if (msg.toLowerCase().includes('webgl')) {
         setWebglError(msg);
+      } else if (msg && !msg.includes('AJAXError') && !msg.includes('Failed to fetch')) {
+        console.warn('[JP Pulse 3D]', msg);
       }
     });
 
