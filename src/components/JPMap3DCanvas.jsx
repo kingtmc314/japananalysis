@@ -205,9 +205,9 @@ function buildMap3DStyle(basemap) {
         type: 'hillshade',
         source: 'hillshade-dem',
         paint: {
-          'hillshade-exaggeration': spec.isDark ? 0.24 : 0.36,
-          'hillshade-shadow-color': spec.isDark ? '#020617' : '#334155',
-          'hillshade-highlight-color': spec.isDark ? '#64748b' : '#ffffff',
+          'hillshade-exaggeration': spec.isDark ? 0.34 : 0.56,
+          'hillshade-shadow-color': spec.isDark ? '#020617' : '#1e293b',
+          'hillshade-highlight-color': spec.isDark ? '#94a3b8' : '#ffffff',
           'hillshade-accent-color': '#1e3a8a',
         },
       },
@@ -420,7 +420,7 @@ export default function JPMap3DCanvas({
       return undefined;
     }
 
-    map.addControl(new AttributionControl({ compact: true }), 'bottom-left');
+    map.addControl(new AttributionControl({ compact: true }), 'bottom-right');
     mapRef.current = map;
 
     const onStyleLoad = () => {
@@ -654,17 +654,17 @@ export default function JPMap3DCanvas({
       // fallback safely
     }
 
-    // Atmospheric Sky
+    // Atmospheric Sky (keep ground razor-sharp; subtle atmospheric rim only at the far horizon)
     const isDark = basemap === 'dark' || basemap === 'gsi_aerial';
     try {
       map.setSky({
-        'sky-color': isDark ? '#0f172a' : '#7dd3fc',
-        'sky-horizon-blend': 0.55,
+        'sky-color': isDark ? '#0f172a' : '#38bdf8',
+        'sky-horizon-blend': 0.35,
         'horizon-color': isDark ? '#1e293b' : '#e0f2fe',
-        'horizon-fog-blend': 0.5,
+        'horizon-fog-blend': 0.14,
         'fog-color': isDark ? '#0b1120' : '#f1f5f9',
-        'fog-ground-blend': 0.4,
-        'atmosphere-blend': globeOn ? 0.9 : 0.45,
+        'fog-ground-blend': 0.94,
+        'atmosphere-blend': globeOn ? 0.85 : 0.25,
       });
     } catch {
       // older GPU fallback
@@ -2034,7 +2034,7 @@ export default function JPMap3DCanvas({
         <div className="hud-card map3d-hover-pill">
           <strong>{pickName(hoveredPrefObj, langCode)}</strong>
           <span>
-            {tr(langCode, metricDef.zh, metricDef.ja, metricDef.en)}:{' '}
+            {tr(langCode, metricDef.label_zh, metricDef.label_ja, metricDef.label_en)}:{' '}
             <b className="num">
               {hoveredPrefObj[activeMetric] != null ? metricDef.format(hoveredPrefObj[activeMetric], langCode) : '—'}
             </b>
@@ -2068,7 +2068,7 @@ export default function JPMap3DCanvas({
           >
             <strong style={{ fontSize: 11.2 }}>
               {metricDef
-                ? `📊 ${tr(langCode, metricDef.zh, metricDef.ja, metricDef.en)} (3D)`
+                ? `📊 ${tr(langCode, metricDef.label_zh, metricDef.label_ja, metricDef.label_en)} (3D)`
                 : tr(langCode, '3D 圖層圖例', '3Dレイヤー凡例', '3D Layer Legend')}
             </strong>
             {legendCollapsed ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
